@@ -12,7 +12,7 @@ Rectangle {
     property bool interactive: true
     property bool active: false
     property bool subtle: false
-    property real horizontalPadding: Theme.pillPaddingHorizontal * Config.uiScale
+    property real horizontalPadding: Math.round(Theme.pillPaddingHorizontal * Config.uiScale)
     property string tooltipText: ""
 
     signal clicked()
@@ -21,7 +21,7 @@ Rectangle {
     readonly property bool hovered: mouseArea.containsMouse
 
     implicitHeight: Math.round(Theme.pillHeight * Config.uiScale)
-    implicitWidth: innerContainer.implicitWidth + horizontalPadding * 2
+    implicitWidth: Math.round(innerContainer.implicitWidth + horizontalPadding * 2)
     radius: Theme.radiusPill
 
     color: {
@@ -76,8 +76,8 @@ Rectangle {
     PopupWindow {
         visible: root.hostWindow !== null && root.tooltipText.length > 0 && root.hovered
         color: Theme.transparent
-        implicitWidth: tipText.implicitWidth + Math.round(16 * Config.uiScale)
-        implicitHeight: tipText.implicitHeight + Math.round(10 * Config.uiScale)
+        implicitWidth: Math.round(tipText.implicitWidth + Math.round(16 * Config.uiScale))
+        implicitHeight: Math.round(tipText.implicitHeight + Math.round(10 * Config.uiScale))
 
         anchor.window: root.hostWindow
         anchor.item: root
@@ -98,6 +98,7 @@ Rectangle {
                 id: tipText
                 anchors.centerIn: parent
                 text: root.tooltipText
+                renderType: Text.NativeRendering
                 color: Theme.textPrimary
                 font.family: Theme.monoFamily
                 font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)

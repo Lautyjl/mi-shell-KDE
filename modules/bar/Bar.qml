@@ -1,22 +1,64 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Widgets
 import "../../config"
 import "../../services"
 import "../../theme"
+import "../media"
 
 PanelWindow {
     id: barWindow
 
     property bool calendarOpen: false
     property bool sessionOpen: false
+    property bool musicOpen: false
+    property bool controlCenterOpen: false
+
+    readonly property Item controlCenterAnchor: controlCenterPill
 
     signal launcherRequested()
+    signal controlCenterRequested()
 
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int scaledBarHeight: Math.round(Theme.barHeight * Config.uiScale)
     readonly property int scaledMarginH: Config.barFloating ? Math.round(Theme.barMarginHorizontal * Config.uiScale) : 0
     readonly property int scaledMarginV: Config.barFloating ? Math.round(Theme.barMarginVertical * Config.uiScale) : 0
+
+    readonly property var pinnedApps: {
+        // Reactivo tanto a Config.pinnedApps como a AppsService.apps
+        const _all = AppsService.apps;
+        const ids = Config.pinnedApps || [];
+        const out = [];
+        for (let i = 0; i < ids.length; i++) {
+            const app = AppsService.findById(ids[i]);
+            if (app)
+                out.push(app);
+        }
+        return out;
+    }
+
+    function closeLocalPopups() {
+        barWindow.calendarOpen = false;
+        barWindow.sessionOpen = false;
+        barWindow.musicOpen = false;
+    }
+
+    Connections {
+        target: MediaService
+        function onHasActiveMediaChanged() {
+            if (!MediaService.hasActiveMedia && barWindow.musicOpen)
+                barWindow.musicOpen = false;
+        }
+    }
+
+    Connections {
+        target: Config
+        function onBarShowMediaChanged() {
+            if (!Config.barShowMedia && barWindow.musicOpen)
+                barWindow.musicOpen = false;
+        }
+    }
 
     anchors {
         left: true
@@ -42,7 +84,7 @@ PanelWindow {
         border.width: Theme.borderWidth
         border.color: Theme.borderSubtle
 
-        // --- Sección izquierda: inicio + escritorios virtuales + Vista General ---
+        // --- Sección izquierda: launcher + escritorios + Vista General + apps ancladas ---
         RowLayout {
             id: leftSection
             anchors.left: parent.left
@@ -56,8 +98,7 @@ PanelWindow {
                 horizontalPadding: Math.round(9 * Config.uiScale)
                 tooltipText: "Aplicaciones"
                 onClicked: {
-                    barWindow.calendarOpen = false;
-                    barWindow.sessionOpen = false;
+                    barWindow.closeLocalPopups();
                     barWindow.launcherRequested();
                 }
 
@@ -73,7 +114,7 @@ PanelWindow {
                 id: desktopsGroup
                 visible: Config.showVirtualDesktops && KWinService.desktopCount > 0
                 implicitHeight: Math.round(Theme.pillHeight * Config.uiScale)
-                implicitWidth: desktopsRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale)
+                implicitWidth: Math.round(desktopsRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale))
                 radius: Theme.radiusPill
                 color: Theme.pillBackground
                 border.width: Theme.borderWidth
@@ -109,10 +150,10 @@ PanelWindow {
                                 : String(index + 1)
 
                             implicitHeight: Math.round((Theme.pillHeight - 6) * Config.uiScale)
-                            implicitWidth: Math.max(
+                            implicitWidth: Math.round(Math.max(
                                 Math.round(24 * Config.uiScale),
                                 wsLabel.implicitWidth + Math.round(12 * Config.uiScale)
-                            )
+                            ))
                             radius: Theme.radiusPill
                             color: wsBtn.isCurrent
                                 ? Theme.surfaceAccent
@@ -126,6 +167,7 @@ PanelWindow {
                                 id: wsLabel
                                 anchors.centerIn: parent
                                 text: wsBtn.labelText
+                                renderType: Text.NativeRendering
                                 color: wsBtn.isCurrent
                                     ? Theme.textInverse
                                     : (wsMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
@@ -140,8 +182,7 @@ PanelWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    barWindow.calendarOpen = false;
-                                    barWindow.sessionOpen = false;
+                                    barWindow.closeLocalPopups();
                                     KWinService.switchDesktop(wsBtn.modelData.id);
                                 }
                             }
@@ -159,8 +200,7 @@ PanelWindow {
                 horizontalPadding: Math.round(8 * Config.uiScale)
                 tooltipText: "Vista general"
                 onClicked: {
-                    barWindow.calendarOpen = false;
-                    barWindow.sessionOpen = false;
+                    barWindow.closeLocalPopups();
                     KWinService.toggleOverview();
                 }
 
@@ -168,6 +208,139 @@ PanelWindow {
                     name: "overview"
                     size: Math.round(Theme.iconSize * Config.uiScale)
                     strokeColor: overviewPill.hovered ? Theme.textPrimary : Theme.textSecondary
+                }
+            }
+
+            // Separador sutil antes de las apps ancladas
+            Rectangle {
+                visible: Config.barShowPinnedApps && barWindow.pinnedApps.length > 0
+                implicitWidth: Theme.borderWidth
+                implicitHeight: Math.round(Theme.barDividerHeight * Config.uiScale)
+                color: Theme.divider
+                Layout.leftMargin: Math.round(2 * Config.uiScale)
+                Layout.rightMargin: Math.round(2 * Config.uiScale)
+            }
+
+            // Fila compacta de aplicaciones ancladas (iconos reales)
+            RowLayout {
+                id: pinnedAppsRow
+                visible: Config.barShowPinnedApps && barWindow.pinnedApps.length > 0
+                spacing: Math.round(2 * Config.uiScale)
+
+                Repeater {
+                    model: barWindow.pinnedApps
+
+                    Item {
+                        id: appSlot
+                        required property var modelData
+
+                        readonly property int btnSize: Math.round(Theme.barAppButtonSize * Config.uiScale)
+                        readonly property int iconSize: Math.round(Theme.barAppIconSize * Config.uiScale)
+
+                        implicitWidth: appSlot.btnSize
+                        implicitHeight: appSlot.btnSize
+                        width: appSlot.btnSize
+                        height: appSlot.btnSize
+
+                        Rectangle {
+                            id: appButton
+                            anchors.fill: parent
+                            radius: Theme.radiusSm
+                            color: appMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                            border.width: appMouse.containsMouse ? Theme.borderWidth : 0
+                            border.color: Theme.borderSubtle
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
+
+                            Item {
+                                anchors.centerIn: parent
+                                width: appSlot.iconSize
+                                height: appSlot.iconSize
+                                scale: appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.1 : 1.0)
+
+                                Behavior on scale {
+                                    NumberAnimation {
+                                        duration: Theme.animFast
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
+
+                                IconImage {
+                                    anchors.fill: parent
+                                    visible: appSlot.modelData.iconSource.length > 0
+                                    source: appSlot.modelData.iconSource
+                                    asynchronous: true
+                                    mipmap: true
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: appSlot.modelData.iconSource.length === 0
+                                    radius: Theme.radiusSm
+                                    color: Theme.badgeBackground
+                                    border.width: Theme.borderWidth
+                                    border.color: Theme.borderSubtle
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: appSlot.modelData.initial
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: appMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    barWindow.closeLocalPopups();
+                                    AppsService.launch(appSlot.modelData);
+                                }
+                            }
+                        }
+
+                        PopupWindow {
+                            visible: appMouse.containsMouse
+                            color: Theme.transparent
+                            implicitWidth: Math.round(appTipText.implicitWidth + Math.round(16 * Config.uiScale))
+                            implicitHeight: Math.round(appTipText.implicitHeight + Math.round(10 * Config.uiScale))
+
+                            anchor.window: barWindow
+                            anchor.item: appSlot
+                            anchor.edges: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.gravity: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.adjustment: PopupAdjustment.Slide
+                            anchor.margins.top: barWindow.isBottom ? 0 : Math.round(Theme.spacingSm * Config.uiScale)
+                            anchor.margins.bottom: barWindow.isBottom ? Math.round(Theme.spacingSm * Config.uiScale) : 0
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Theme.radiusSm
+                                color: Theme.popupBackground
+                                border.width: Theme.borderWidth
+                                border.color: Theme.borderStrong
+
+                                Text {
+                                    id: appTipText
+                                    anchors.centerIn: parent
+                                    text: appSlot.modelData.name
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -190,59 +363,161 @@ PanelWindow {
 
                     Text {
                         text: SystemService.activeWindowTitle
+                        renderType: Text.NativeRendering
                         color: SystemService.hasLiveWindowTitle ? Theme.textPrimary : Theme.textSecondary
                         font.family: Theme.fontFamily
                         font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
                         font.weight: Font.Medium
                         elide: Text.ElideRight
-                        Layout.maximumWidth: Math.round(340 * Config.uiScale)
+                        Layout.maximumWidth: Math.round(300 * Config.uiScale)
                     }
                 }
             }
         }
 
-        // --- Sección central: fecha y hora (clic abre calendario) ---
-        BarPill {
-            id: clockPill
+        // --- Sección central: fecha/hora + cápsula compacta de música MPRIS ---
+        RowLayout {
+            id: centerSection
             anchors.centerIn: parent
-            active: barWindow.calendarOpen
-            horizontalPadding: Math.round(12 * Config.uiScale)
+            spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-            onClicked: {
-                barWindow.sessionOpen = false;
-                barWindow.calendarOpen = !barWindow.calendarOpen;
+            BarPill {
+                id: clockPill
+                active: barWindow.calendarOpen
+                horizontalPadding: Math.round(12 * Config.uiScale)
+
+                onClicked: {
+                    const next = !barWindow.calendarOpen;
+                    barWindow.closeLocalPopups();
+                    barWindow.calendarOpen = next;
+                }
+
+                RowLayout {
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                    Text {
+                        visible: Config.showDate
+                        text: TimeService.dateShortText
+                        renderType: Text.NativeRendering
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                    }
+
+                    Rectangle {
+                        visible: Config.showDate
+                        implicitWidth: Math.round(3 * Config.uiScale)
+                        implicitHeight: Math.round(3 * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: Theme.textMuted
+                    }
+
+                    Text {
+                        text: TimeService.timeText
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                        font.weight: Font.DemiBold
+                    }
+                }
             }
 
-            RowLayout {
-                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+            // Cápsula compacta de música MPRIS (solo visible si hay media activa)
+            Rectangle {
+                id: mediaPill
+                visible: Config.barShowMedia && MediaService.hasActiveMedia
+                implicitHeight: Math.round(Theme.pillHeight * Config.uiScale)
+                implicitWidth: Math.min(
+                    Math.round(Theme.barMediaMaxWidth * Config.uiScale),
+                    Math.round(mediaRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale) + Math.round(4 * Config.uiScale))
+                )
+                radius: Theme.radiusPill
+                color: barWindow.musicOpen
+                    ? Theme.pillActiveBackground
+                    : (mediaHover.hovered ? Theme.pillHoverBackground : Theme.pillBackground)
+                border.width: Theme.borderWidth
+                border.color: (barWindow.musicOpen || mediaHover.hovered) ? Theme.borderStrong : Theme.borderSubtle
 
-                Text {
-                    visible: Config.showDate
-                    text: TimeService.dateShortText
-                    color: Theme.textSecondary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                Behavior on color {
+                    ColorAnimation { duration: Theme.animFast }
+                }
+                Behavior on border.color {
+                    ColorAnimation { duration: Theme.animFast }
                 }
 
-                Rectangle {
-                    visible: Config.showDate
-                    implicitWidth: 3
-                    implicitHeight: 3
-                    radius: Theme.radiusPill
-                    color: Theme.textMuted
+                HoverHandler {
+                    id: mediaHover
                 }
 
-                Text {
-                    text: TimeService.timeText
-                    color: Theme.textPrimary
-                    font.family: Theme.monoFamily
-                    font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                    font.weight: Font.DemiBold
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const next = !barWindow.musicOpen;
+                        barWindow.closeLocalPopups();
+                        barWindow.musicOpen = next;
+                    }
+                }
+
+                RowLayout {
+                    id: mediaRow
+                    anchors.fill: parent
+                    anchors.leftMargin: Math.round(4 * Config.uiScale)
+                    anchors.rightMargin: Math.round(4 * Config.uiScale)
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                    RoundedImage {
+                        implicitWidth: Math.round(Theme.barMediaArtSize * Config.uiScale)
+                        implicitHeight: Math.round(Theme.barMediaArtSize * Config.uiScale)
+                        radius: Theme.radiusPill
+                        source: MediaService.artUrl
+                        fallbackIconSize: Math.round(11 * Config.uiScale)
+                        fallbackIconColor: Theme.textSecondary
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: Math.round(Theme.barMediaTitleMaxWidth * Config.uiScale)
+                        text: MediaService.displayTitle
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
+
+                    Rectangle {
+                        implicitWidth: Math.round(Theme.barMediaButtonSize * Config.uiScale)
+                        implicitHeight: Math.round(Theme.barMediaButtonSize * Config.uiScale)
+                        radius: Theme.radiusPill
+                        opacity: MediaService.canTogglePlaying ? 1.0 : Theme.mutedOpacity
+                        color: barPlayMouse.containsMouse ? Theme.surfaceActive : Theme.surfaceHover
+                        border.width: Theme.borderWidth
+                        border.color: Theme.borderSubtle
+
+                        MediaGlyph {
+                            anchors.centerIn: parent
+                            name: MediaService.isPlaying ? "pause" : "play"
+                            size: Math.round(9 * Config.uiScale)
+                            strokeColor: Theme.textPrimary
+                        }
+
+                        MouseArea {
+                            id: barPlayMouse
+                            anchors.fill: parent
+                            enabled: MediaService.canTogglePlaying
+                            hoverEnabled: enabled
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: MediaService.playPause()
+                        }
+                    }
                 }
             }
         }
 
-        // --- Sección derecha: CPU/RAM, volumen y sesión ---
+        // --- Sección derecha: CPU/RAM, volumen, Ajustes Rápidos y sesión ---
         RowLayout {
             id: rightSection
             anchors.right: parent.right
@@ -269,6 +544,7 @@ PanelWindow {
 
                         Text {
                             text: "CPU"
+                            renderType: Text.NativeRendering
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -277,6 +553,7 @@ PanelWindow {
 
                         Text {
                             text: `${String(SystemService.cpuUsage).padStart(2, "0")}%`
+                            renderType: Text.NativeRendering
                             color: Theme.textPrimary
                             font.family: Theme.monoFamily
                             font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
@@ -284,7 +561,7 @@ PanelWindow {
                     }
 
                     Rectangle {
-                        implicitWidth: 1
+                        implicitWidth: Theme.borderWidth
                         implicitHeight: Math.round(12 * Config.uiScale)
                         color: Theme.divider
                     }
@@ -294,6 +571,7 @@ PanelWindow {
 
                         Text {
                             text: "RAM"
+                            renderType: Text.NativeRendering
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -302,6 +580,7 @@ PanelWindow {
 
                         Text {
                             text: `${String(SystemService.ramUsage).padStart(2, "0")}%`
+                            renderType: Text.NativeRendering
                             color: Theme.textPrimary
                             font.family: Theme.monoFamily
                             font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
@@ -340,10 +619,32 @@ PanelWindow {
                         text: SystemService.isMuted
                             ? "Mute"
                             : `${String(SystemService.volumePercent).padStart(2, "0")}%`
+                        renderType: Text.NativeRendering
                         color: SystemService.isMuted ? Theme.textMuted : Theme.textPrimary
                         font.family: Theme.monoFamily
                         font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
                     }
+                }
+            }
+
+            // Botón de Centro de Ajustes Rápidos (Fase 4)
+            BarPill {
+                id: controlCenterPill
+                hostWindow: barWindow
+                visible: Config.enableControlCenter
+                active: barWindow.controlCenterOpen
+                horizontalPadding: Math.round(9 * Config.uiScale)
+                tooltipText: "Ajustes rápidos"
+
+                onClicked: {
+                    barWindow.closeLocalPopups();
+                    barWindow.controlCenterRequested();
+                }
+
+                IconGlyph {
+                    name: "sliders"
+                    size: Math.round(Theme.iconSize * Config.uiScale)
+                    strokeColor: Theme.textPrimary
                 }
             }
 
@@ -354,8 +655,9 @@ PanelWindow {
                 horizontalPadding: Math.round(9 * Config.uiScale)
 
                 onClicked: {
-                    barWindow.calendarOpen = false;
-                    barWindow.sessionOpen = !barWindow.sessionOpen;
+                    const next = !barWindow.sessionOpen;
+                    barWindow.closeLocalPopups();
+                    barWindow.sessionOpen = next;
                 }
 
                 IconGlyph {
@@ -373,6 +675,14 @@ PanelWindow {
         anchorItem: clockPill
         open: barWindow.calendarOpen
         onCloseRequested: barWindow.calendarOpen = false
+    }
+
+    MusicPopup {
+        hostWindow: barWindow
+        anchorMode: "bar"
+        anchorItem: mediaPill
+        open: barWindow.musicOpen
+        onCloseRequested: barWindow.musicOpen = false
     }
 
     SessionPopup {

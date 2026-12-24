@@ -93,15 +93,15 @@ PanelWindow {
 
     Rectangle {
         id: card
-        x: root.cardX
-        y: root.isBottom
+        x: Math.round(root.cardX)
+        y: Math.round(root.isBottom
             ? Math.max(root.edgePad, root.height - height - root.cardGap)
-            : root.cardGap
+            : root.cardGap)
         width: root.cardWidth
-        height: Math.min(
+        height: Math.round(Math.min(
             layout.implicitHeight + Math.round(Theme.popupPadding * Config.uiScale) * 2,
             Math.max(100, root.height - root.cardGap - root.edgePad)
-        )
+        ))
         radius: Theme.radiusLg
         color: Theme.popupBackground
         border.width: Theme.borderWidth
@@ -138,6 +138,7 @@ PanelWindow {
 
                 Text {
                     text: "Sesión"
+                    renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -169,6 +170,7 @@ PanelWindow {
                         Text {
                             Layout.fillWidth: true
                             text: "Bloquear"
+                            renderType: Text.NativeRendering
                             color: Theme.textPrimary
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
@@ -211,6 +213,7 @@ PanelWindow {
                         Text {
                             Layout.fillWidth: true
                             text: "Reiniciar"
+                            renderType: Text.NativeRendering
                             color: Theme.textPrimary
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
@@ -250,6 +253,7 @@ PanelWindow {
                         Text {
                             Layout.fillWidth: true
                             text: "Apagar"
+                            renderType: Text.NativeRendering
                             color: powerMouse.containsMouse ? Theme.danger : Theme.textPrimary
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
@@ -278,6 +282,7 @@ PanelWindow {
                     text: root.pendingAction === "reboot"
                         ? "¿Confirmar reinicio del equipo?"
                         : "¿Confirmar apagado del equipo?"
+                    renderType: Text.NativeRendering
                     color: Theme.textPrimary
                     font.family: Theme.fontFamily
                     font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
@@ -299,6 +304,7 @@ PanelWindow {
                         Text {
                             anchors.centerIn: parent
                             text: "Cancelar"
+                            renderType: Text.NativeRendering
                             color: Theme.textSecondary
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
@@ -324,6 +330,7 @@ PanelWindow {
                         Text {
                             anchors.centerIn: parent
                             text: "Confirmar"
+                            renderType: Text.NativeRendering
                             color: confirmMouse.containsMouse ? Theme.textPrimary : Theme.danger
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)

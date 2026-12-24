@@ -87,6 +87,26 @@ Singleton {
     readonly property int musicProgressHeight: 6
     readonly property int musicProgressHitHeight: 18
 
+    // Barra única (apps ancladas y cápsula compacta de música)
+    readonly property int barDividerHeight: 16
+    readonly property int barAppButtonSize: 28
+    readonly property int barAppIconSize: 20
+    readonly property int barMediaArtSize: 20
+    readonly property int barMediaButtonSize: 22
+    readonly property int barMediaTitleMaxWidth: 132
+    readonly property int barMediaMaxWidth: 210
+
+    // Centro de Ajustes Rápidos (Fase 4)
+    readonly property int controlCenterWidth: 364
+    readonly property int controlCenterMaxHeight: 640
+    readonly property int controlCenterToggleHeight: 54
+    readonly property int controlCenterSliderHeight: 6
+    readonly property int controlCenterSliderHitHeight: 20
+    readonly property int controlCenterThumbSize: 14
+    readonly property int controlCenterIconBadgeSize: 30
+    readonly property int controlCenterRowHeight: 38
+    readonly property int controlCenterListMaxHeight: 196
+
     // Duraciones de animación (ms)
     readonly property int animFast: 120
     readonly property int animNormal: 180
@@ -101,4 +121,5 @@ Singleton {
     readonly property color pillHoverBackground: Qt.rgba(surfaceHover.r, surfaceHover.g, surfaceHover.b, 0.96)
     readonly property color pillActiveBackground: Qt.rgba(surfaceActive.r, surfaceActive.g, surfaceActive.b, 1.0)
     readonly property color badgeBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.95)
+    readonly property color accentHoverOverlay: Qt.rgba(textInverse.r, textInverse.g, textInverse.b, 0.10)
 }

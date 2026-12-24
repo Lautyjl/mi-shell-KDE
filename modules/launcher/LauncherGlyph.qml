@@ -7,13 +7,13 @@ Canvas {
 
     property string name: ""
     property color strokeColor: Theme.textPrimary
-    property real size: Theme.iconSize * Config.uiScale
+    property real size: Math.round(Theme.iconSize * Config.uiScale)
     property real strokeWidth: 1.6
 
-    implicitWidth: size
-    implicitHeight: size
-    width: size
-    height: size
+    implicitWidth: Math.round(size)
+    implicitHeight: Math.round(size)
+    width: Math.round(size)
+    height: Math.round(size)
     antialiasing: true
     renderTarget: Canvas.FramebufferObject
 

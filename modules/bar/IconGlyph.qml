@@ -7,13 +7,13 @@ Canvas {
 
     property string name: ""
     property color strokeColor: Theme.textPrimary
-    property real size: Theme.iconSize * Config.uiScale
+    property real size: Math.round(Theme.iconSize * Config.uiScale)
     property real strokeWidth: 1.6
 
-    implicitWidth: size
-    implicitHeight: size
-    width: size
-    height: size
+    implicitWidth: Math.round(size)
+    implicitHeight: Math.round(size)
+    width: Math.round(size)
+    height: Math.round(size)
     antialiasing: true
     renderTarget: Canvas.FramebufferObject
 
@@ -154,6 +154,22 @@ Canvas {
             ctx.roundedRect(8.8, 2.6, 5.4, 4.6, 1.1, 1.1);
             ctx.roundedRect(4.2, 8.8, 7.6, 4.6, 1.1, 1.1);
             ctx.stroke();
+            break;
+
+        case "sliders":
+            // Icono minimalista de ajustes rápidos (dos deslizadores)
+            ctx.beginPath();
+            ctx.moveTo(2.4, 5.0);
+            ctx.lineTo(13.6, 5.0);
+            ctx.moveTo(2.4, 11.0);
+            ctx.lineTo(13.6, 11.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(6.0, 5.0, 1.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(10.2, 11.0, 1.9, 0, Math.PI * 2);
+            ctx.fill();
             break;
 
         case "close":

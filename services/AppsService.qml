@@ -48,6 +48,10 @@ Singleton {
         const raw = String(iconName).trim();
         if (raw.length === 0)
             return "";
+        if (raw.startsWith("file://"))
+            return raw;
+        if (raw.startsWith("/"))
+            return "file://" + raw;
         const resolved = Quickshell.iconPath(raw, true);
         return resolved ? String(resolved) : "";
     }

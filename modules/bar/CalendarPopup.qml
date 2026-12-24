@@ -111,15 +111,15 @@ PanelWindow {
 
     Rectangle {
         id: card
-        x: root.cardX
-        y: root.isBottom
+        x: Math.round(root.cardX)
+        y: Math.round(root.isBottom
             ? Math.max(root.edgePad, root.height - height - root.cardGap)
-            : root.cardGap
+            : root.cardGap)
         width: root.cardWidth
-        height: Math.min(
+        height: Math.round(Math.min(
             layout.implicitHeight + Math.round(Theme.popupPadding * Config.uiScale) * 2,
             Math.max(120, root.height - root.cardGap - root.edgePad)
-        )
+        ))
         radius: Theme.radiusLg
         color: Theme.popupBackground
         border.width: Theme.borderWidth
@@ -154,6 +154,7 @@ PanelWindow {
 
                     Text {
                         text: TimeService.timeText
+                        renderType: Text.NativeRendering
                         color: Theme.textPrimary
                         font.family: Theme.monoFamily
                         font.pixelSize: Math.round((Theme.fontSizeTitle + 5) * Config.uiScale)
@@ -162,6 +163,7 @@ PanelWindow {
 
                     Text {
                         text: TimeService.dateLongText
+                        renderType: Text.NativeRendering
                         color: Theme.textSecondary
                         font.family: Theme.fontFamily
                         font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
@@ -206,6 +208,7 @@ PanelWindow {
                 Text {
                     Layout.fillWidth: true
                     text: TimeService.monthLabel(root.viewYear, root.viewMonth)
+                    renderType: Text.NativeRendering
                     color: Theme.textPrimary
                     font.family: Theme.fontFamily
                     font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
@@ -214,7 +217,7 @@ PanelWindow {
 
                 Rectangle {
                     visible: !root.isViewingCurrentMonth
-                    implicitWidth: todayLabel.implicitWidth + Math.round(12 * Config.uiScale)
+                    implicitWidth: Math.round(todayLabel.implicitWidth + Math.round(12 * Config.uiScale))
                     implicitHeight: Math.round(24 * Config.uiScale)
                     radius: Theme.radiusSm
                     color: todayMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
@@ -225,6 +228,7 @@ PanelWindow {
                         id: todayLabel
                         anchors.centerIn: parent
                         text: "Hoy"
+                        renderType: Text.NativeRendering
                         color: Theme.textPrimary
                         font.family: Theme.fontFamily
                         font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -302,6 +306,7 @@ PanelWindow {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         text: modelData
+                        renderType: Text.NativeRendering
                         color: Theme.textMuted
                         font.family: Theme.fontFamily
                         font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -332,6 +337,7 @@ PanelWindow {
                         Text {
                             anchors.centerIn: parent
                             text: String(modelData.day)
+                            renderType: Text.NativeRendering
                             color: {
                                 if (modelData.isToday)
                                     return Theme.textInverse;

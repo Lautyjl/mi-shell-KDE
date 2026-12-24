@@ -177,7 +177,7 @@ PanelWindow {
 
                 Rectangle {
                     implicitHeight: Math.round(Theme.pillHeight * Config.uiScale)
-                    implicitWidth: tabsRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale)
+                    implicitWidth: Math.round(tabsRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale))
                     radius: Theme.radiusPill
                     color: Theme.background
                     border.width: Theme.borderWidth
@@ -192,7 +192,7 @@ PanelWindow {
                         Rectangle {
                             readonly property bool isActive: root.activeTab === "apps"
                             implicitHeight: Math.round((Theme.pillHeight - 6) * Config.uiScale)
-                            implicitWidth: appsTabRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale)
+                            implicitWidth: Math.round(appsTabRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
                             radius: Theme.radiusPill
                             color: isActive
                                 ? Theme.pillActiveBackground
@@ -211,6 +211,7 @@ PanelWindow {
 
                                 Text {
                                     text: "Aplicaciones"
+                                    renderType: Text.NativeRendering
                                     color: root.activeTab === "apps" ? Theme.textPrimary : Theme.textSecondary
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
@@ -231,7 +232,7 @@ PanelWindow {
                         Rectangle {
                             readonly property bool isActive: root.activeTab === "clipboard"
                             implicitHeight: Math.round((Theme.pillHeight - 6) * Config.uiScale)
-                            implicitWidth: clipTabRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale)
+                            implicitWidth: Math.round(clipTabRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
                             radius: Theme.radiusPill
                             color: isActive
                                 ? Theme.pillActiveBackground
@@ -250,6 +251,7 @@ PanelWindow {
 
                                 Text {
                                     text: "Portapapeles"
+                                    renderType: Text.NativeRendering
                                     color: root.activeTab === "clipboard" ? Theme.textPrimary : Theme.textSecondary
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
@@ -274,7 +276,7 @@ PanelWindow {
                 Rectangle {
                     visible: root.activeTab === "clipboard" && ClipboardService.count > 0
                     implicitHeight: Math.round(26 * Config.uiScale)
-                    implicitWidth: clearRow.implicitWidth + Math.round(Theme.spacingMd * Config.uiScale)
+                    implicitWidth: Math.round(clearRow.implicitWidth + Math.round(Theme.spacingMd * Config.uiScale))
                     radius: Theme.radiusSm
                     color: root.confirmClearClipboard
                         ? Theme.dangerSurface
@@ -295,6 +297,7 @@ PanelWindow {
 
                         Text {
                             text: root.confirmClearClipboard ? "¿Confirmar?" : "Limpiar"
+                            renderType: Text.NativeRendering
                             color: root.confirmClearClipboard ? Theme.danger : Theme.textSecondary
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -322,6 +325,7 @@ PanelWindow {
                 // Contador discreto
                 Text {
                     text: String(root.results.length)
+                    renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -380,6 +384,7 @@ PanelWindow {
                             id: searchInput
                             anchors.fill: parent
                             verticalAlignment: TextInput.AlignVCenter
+                            renderType: Text.NativeRendering
                             color: Theme.textPrimary
                             selectionColor: Theme.surfaceActive
                             selectedTextColor: Theme.textPrimary
@@ -439,6 +444,7 @@ PanelWindow {
                             text: root.activeTab === "apps"
                                 ? "Buscar aplicaciones..."
                                 : "Filtrar historial del portapapeles..."
+                            renderType: Text.NativeRendering
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeLg * Config.uiScale)
@@ -537,6 +543,7 @@ PanelWindow {
                                     text: rowItem.isApp
                                         ? rowItem.modelData.initial
                                         : String(rowItem.index + 1)
+                                    renderType: Text.NativeRendering
                                     color: rowItem.isSelected ? Theme.textPrimary : Theme.textSecondary
                                     font.family: rowItem.isApp ? Theme.fontFamily : Theme.monoFamily
                                     font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
@@ -554,6 +561,7 @@ PanelWindow {
                                     text: rowItem.isApp
                                         ? rowItem.modelData.name
                                         : rowItem.modelData.preview
+                                    renderType: Text.NativeRendering
                                     color: Theme.textPrimary
                                     font.family: rowItem.isApp ? Theme.fontFamily : Theme.monoFamily
                                     font.pixelSize: Math.round((rowItem.isApp ? Theme.fontSizeMd : Theme.fontSizeSm) * Config.uiScale)
@@ -575,6 +583,7 @@ PanelWindow {
                                             ? `${lines} líneas · ${chars} caracteres`
                                             : `${chars} caracteres`;
                                     }
+                                    renderType: Text.NativeRendering
                                     color: Theme.textMuted
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -585,7 +594,7 @@ PanelWindow {
                             // Etiqueta Flatpak discreta
                             Rectangle {
                                 visible: rowItem.isApp && rowItem.modelData.isFlatpak
-                                implicitWidth: flatpakLabel.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale)
+                                implicitWidth: Math.round(flatpakLabel.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
                                 implicitHeight: Math.round(20 * Config.uiScale)
                                 radius: Theme.radiusPill
                                 color: Theme.badgeBackground
@@ -596,6 +605,7 @@ PanelWindow {
                                     id: flatpakLabel
                                     anchors.centerIn: parent
                                     text: "Flatpak"
+                                    renderType: Text.NativeRendering
                                     color: Theme.textSecondary
                                     font.family: Theme.monoFamily
                                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -622,6 +632,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     visible: root.results.length === 0
                     horizontalAlignment: Text.AlignHCenter
+                    renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
@@ -651,6 +662,7 @@ PanelWindow {
 
                 Text {
                     text: "↑↓ Navegar"
+                    renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -658,6 +670,7 @@ PanelWindow {
 
                 Text {
                     text: root.activeTab === "apps" ? "Enter Abrir" : "Enter Copiar"
+                    renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -665,6 +678,7 @@ PanelWindow {
 
                 Text {
                     text: "Tab Cambiar pestaña"
+                    renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
@@ -674,6 +688,7 @@ PanelWindow {
 
                 Text {
                     text: "Esc Cerrar"
+                    renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)

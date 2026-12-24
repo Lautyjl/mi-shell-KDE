@@ -1,5 +1,3 @@
 module dock
 Dock 1.0 Dock.qml
 DockGlyph 1.0 DockGlyph.qml
-RoundedImage 1.0 RoundedImage.qml
-MusicPopup 1.0 MusicPopup.qml

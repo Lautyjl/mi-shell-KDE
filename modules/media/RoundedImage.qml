@@ -52,7 +52,7 @@ Item {
         maskSpreadAtMin: 1.0
     }
 
-    DockGlyph {
+    MediaGlyph {
         anchors.centerIn: parent
         visible: !root.hasImage
         name: root.fallbackIconName

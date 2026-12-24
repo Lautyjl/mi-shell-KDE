@@ -6,6 +6,7 @@ import Quickshell.Widgets
 import "../../config"
 import "../../services"
 import "../../theme"
+import "../media"
 
 PanelWindow {
     id: dockWindow
@@ -568,9 +569,10 @@ PanelWindow {
         }
     }
 
-    // Popup completo de música MPRIS (Overlay, Esc + clic afuera)
+    // Popup completo de música MPRIS compartido (Overlay, Esc + clic afuera)
     MusicPopup {
-        dockWindow: dockWindow
+        hostWindow: dockWindow
+        anchorMode: "dock"
         anchorItem: musicCapsule
         open: dockWindow.musicOpen
         onCloseRequested: dockWindow.musicOpen = false

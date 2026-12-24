@@ -8,9 +8,9 @@ Singleton {
 
     // Interruptores de módulos (solo los activos se cargan desde shell.qml)
     property bool enableBar: true
-    property bool enableDock: true
+    property bool enableDock: false
     property bool enableLauncher: true
-    property bool enableControlCenter: false
+    property bool enableControlCenter: true
     property bool enableNotifications: false
 
     // Posición y escala general
@@ -27,6 +27,8 @@ Singleton {
     property bool showOverviewButton: true
     property bool showActiveWindow: false
     property bool showDate: true
+    property bool barShowPinnedApps: true
+    property bool barShowMedia: true
 
     // Intervalos de actualización (en ms)
     property int statsIntervalMs: 2000
@@ -41,19 +43,24 @@ Singleton {
     // Configuración del launcher (Fase 2)
     property int clipboardMaxItems: 50
 
-    // Configuración del dock flotante (Fase 3)
+    // Aplicaciones ancladas compartidas (barra única y dock opcional)
+    // IDs .desktop reales instalados en Fedora
+    property var pinnedApps: [
+        "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
+        "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
+        "org.kde.dolphin.desktop",       // Gestor de archivos
+        "dev.zed.Zed.desktop",           // Editor de texto/código (Zed)
+        "md.obsidian.Obsidian.desktop",  // Notas (Flatpak)
+        "systemsettings.desktop"         // Preferencias del sistema
+    ]
+
+    // Alias de compatibilidad para el módulo dock opcional (Fase 3)
+    property alias dockPinnedApps: root.pinnedApps
+
+    // Configuración del dock flotante opcional (Fase 3)
     // Valores soportados para dockPosition: "bottom" | "left" | "right"
     property string dockPosition: "bottom"
     property bool dockAutoHide: false
     // Margen inferior en px (bajar a 8 cuando se oculte el panel nativo de KDE para evitar superposición)
     property int dockBottomOffset: 56
-    // IDs .desktop reales instalados en Fedora
-    property var dockPinnedApps: [
-        "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
-        "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
-        "org.kde.dolphin.desktop",       // Gestor de archivos
-        "org.kde.kwrite.desktop",        // Editor de texto/código
-        "md.obsidian.Obsidian.desktop",  // Notas (Flatpak)
-        "systemsettings.desktop"         // Preferencias del sistema
-    ]
 }

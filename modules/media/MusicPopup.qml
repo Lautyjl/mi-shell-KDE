@@ -9,8 +9,13 @@ import "../../theme"
 PanelWindow {
     id: root
 
+    // Ventana anfitriona: puede ser Bar (modo "bar") o Dock (modo "dock")
+    property var hostWindow: null
+    // Compatibilidad con llamadas existentes desde Dock.qml
     property var dockWindow: null
     property Item anchorItem: null
+    // "auto" | "bar" | "dock"
+    property string anchorMode: "auto"
     property bool open: false
 
     property real cardX: 0
@@ -18,10 +23,17 @@ PanelWindow {
     property bool seeking: false
     property real seekFraction: 0
 
-    readonly property string positionMode: Config.dockPosition
+    readonly property var effectiveWindow: root.hostWindow || root.dockWindow
+    readonly property bool isDockMode: root.anchorMode === "dock" || (root.anchorMode === "auto" && root.dockWindow !== null && root.hostWindow === null)
+    readonly property bool isBarBottom: Config.barPosition === "bottom"
     readonly property int cardWidth: Math.round(Theme.musicPopupWidth * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
-    readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
+    readonly property int cardGap: root.isDockMode
+        ? Math.round(Theme.popupGap * Config.uiScale)
+        : Math.max(
+            0,
+            Math.round(Theme.popupGap * Config.uiScale) - ((root.effectiveWindow && root.effectiveWindow.scaledMarginV !== undefined) ? root.effectiveWindow.scaledMarginV : 0)
+        )
     readonly property real displayedProgress: root.seeking ? root.seekFraction : MediaService.progress
     readonly property real displayedPosition: root.seeking
         ? (MediaService.duration * root.seekFraction)
@@ -29,7 +41,7 @@ PanelWindow {
 
     signal closeRequested()
 
-    screen: root.dockWindow ? root.dockWindow.screen : null
+    screen: root.effectiveWindow ? root.effectiveWindow.screen : null
     visible: root.open && MediaService.hasActiveMedia
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
@@ -39,6 +51,16 @@ PanelWindow {
         right: true
         top: true
         bottom: true
+    }
+
+    // En modo barra, respetar márgenes igual que CalendarPopup / SessionPopup
+    margins {
+        top: (!root.isDockMode && !root.isBarBottom && root.effectiveWindow)
+            ? root.effectiveWindow.implicitHeight
+            : 0
+        bottom: (!root.isDockMode && root.isBarBottom && root.effectiveWindow)
+            ? root.effectiveWindow.implicitHeight
+            : 0
     }
 
     WlrLayershell.layer: WlrLayer.Overlay
@@ -83,20 +105,11 @@ PanelWindow {
     }
 
     function updateCardPosition() {
-        if (!root.dockWindow || !root.anchorItem || root.width <= 0 || root.height <= 0)
+        const win = root.effectiveWindow;
+        if (!win || !root.anchorItem || root.width <= 0 || root.height <= 0)
             return;
 
-        const dw = root.dockWindow;
-        const pos = root.anchorItem.mapToItem(dw.contentItem, 0, 0);
-        const dockWinX = dw.isLeft
-            ? dw.sideMargin
-            : (dw.isRight ? (root.width - dw.width - dw.sideMargin) : Math.round((root.width - dw.width) / 2));
-        const dockWinY = dw.isBottom
-            ? (root.height - dw.height - dw.bottomOffset)
-            : Math.round((root.height - dw.height) / 2);
-
-        const anchorX = dockWinX + pos.x;
-        const anchorY = dockWinY + pos.y;
+        const pos = root.anchorItem.mapToItem(win.contentItem, 0, 0);
         const anchorW = root.anchorItem.width;
         const anchorH = root.anchorItem.height;
         const cardH = Math.max(Math.round(120 * Config.uiScale), card.height);
@@ -104,22 +117,40 @@ PanelWindow {
         let rawX = 0;
         let rawY = 0;
 
-        if (dw.isLeft) {
-            rawX = anchorX + anchorW + root.cardGap;
-            rawY = anchorY + anchorH - cardH;
-        } else if (dw.isRight) {
-            rawX = anchorX - root.cardWidth - root.cardGap;
-            rawY = anchorY + anchorH - cardH;
+        if (root.isDockMode) {
+            const dockWinX = win.isLeft
+                ? win.sideMargin
+                : (win.isRight ? (root.width - win.width - win.sideMargin) : Math.round((root.width - win.width) / 2));
+            const dockWinY = win.isBottom
+                ? (root.height - win.height - win.bottomOffset)
+                : Math.round((root.height - win.height) / 2);
+
+            const anchorX = dockWinX + pos.x;
+            const anchorY = dockWinY + pos.y;
+
+            if (win.isLeft) {
+                rawX = anchorX + anchorW + root.cardGap;
+                rawY = anchorY + anchorH - cardH;
+            } else if (win.isRight) {
+                rawX = anchorX - root.cardWidth - root.cardGap;
+                rawY = anchorY + anchorH - cardH;
+            } else {
+                rawX = anchorX + (anchorW - root.cardWidth) / 2;
+                rawY = anchorY - cardH - root.cardGap;
+            }
+
+            const maxX = Math.max(root.edgePad, root.width - root.cardWidth - root.edgePad);
+            const maxY = Math.max(root.edgePad, root.height - cardH - root.edgePad);
+            root.cardX = Math.max(root.edgePad, Math.min(maxX, Math.round(rawX)));
+            root.cardY = Math.max(root.edgePad, Math.min(maxY, Math.round(rawY)));
         } else {
-            rawX = anchorX + (anchorW - root.cardWidth) / 2;
-            rawY = anchorY - cardH - root.cardGap;
+            rawX = pos.x + (anchorW - root.cardWidth) / 2;
+            const maxX = Math.max(root.edgePad, root.width - root.cardWidth - root.edgePad);
+            root.cardX = Math.max(root.edgePad, Math.min(maxX, Math.round(rawX)));
+            root.cardY = root.isBarBottom
+                ? Math.max(root.edgePad, Math.round(root.height - cardH - root.cardGap))
+                : Math.round(root.cardGap);
         }
-
-        const maxX = Math.max(root.edgePad, root.width - root.cardWidth - root.edgePad);
-        const maxY = Math.max(root.edgePad, root.height - cardH - root.edgePad);
-
-        root.cardX = Math.max(root.edgePad, Math.min(maxX, Math.round(rawX)));
-        root.cardY = Math.max(root.edgePad, Math.min(maxY, Math.round(rawY)));
     }
 
     function commitSeek(mouseX, trackWidth) {
@@ -188,7 +219,7 @@ PanelWindow {
                         anchors.centerIn: parent
                         spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
-                        DockGlyph {
+                        MediaGlyph {
                             name: "music"
                             size: Math.round(11 * Config.uiScale)
                             strokeColor: MediaService.isPlaying ? Theme.textPrimary : Theme.textMuted
@@ -224,7 +255,7 @@ PanelWindow {
                     radius: Theme.radiusSm
                     color: raiseMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
 
-                    DockGlyph {
+                    MediaGlyph {
                         anchors.centerIn: parent
                         name: "external"
                         size: Math.round(12 * Config.uiScale)
@@ -249,7 +280,7 @@ PanelWindow {
                     radius: Theme.radiusSm
                     color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
 
-                    DockGlyph {
+                    MediaGlyph {
                         anchors.centerIn: parent
                         name: "close"
                         size: Math.round(12 * Config.uiScale)
@@ -485,7 +516,7 @@ PanelWindow {
                         ColorAnimation { duration: Theme.animFast }
                     }
 
-                    DockGlyph {
+                    MediaGlyph {
                         anchors.centerIn: parent
                         name: "prev"
                         size: Math.round(14 * Config.uiScale)
@@ -518,7 +549,7 @@ PanelWindow {
                         }
                     }
 
-                    DockGlyph {
+                    MediaGlyph {
                         anchors.centerIn: parent
                         name: MediaService.isPlaying ? "pause" : "play"
                         size: Math.round(16 * Config.uiScale)
@@ -553,7 +584,7 @@ PanelWindow {
                         ColorAnimation { duration: Theme.animFast }
                     }
 
-                    DockGlyph {
+                    MediaGlyph {
                         anchors.centerIn: parent
                         name: "next"
                         size: Math.round(14 * Config.uiScale)
