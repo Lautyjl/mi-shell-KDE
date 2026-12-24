@@ -649,6 +649,36 @@ PanelWindow {
                                 }
                             }
 
+                            // Botón rápido Eliminar elemento individual del portapapeles
+                            Rectangle {
+                                id: removeClipBtn
+                                visible: !rowItem.isApp && (rowItem.isSelected || rowMouse.containsMouse || removeClipMouse.containsMouse)
+                                implicitWidth: Math.round(Theme.launcherPinButtonSize * Config.uiScale)
+                                implicitHeight: Math.round(Theme.launcherPinButtonSize * Config.uiScale)
+                                radius: Theme.radiusSm
+                                color: removeClipMouse.containsMouse ? Theme.dangerSurface : Theme.transparent
+                                border.width: removeClipMouse.containsMouse ? Theme.borderWidth : 0
+                                border.color: Theme.dangerBorder
+
+                                LauncherGlyph {
+                                    anchors.centerIn: parent
+                                    name: "close"
+                                    size: Math.round((Theme.iconSize - 3) * Config.uiScale)
+                                    strokeColor: removeClipMouse.containsMouse ? Theme.danger : Theme.textMuted
+                                }
+
+                                MouseArea {
+                                    id: removeClipMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        ClipboardService.removeItem(rowItem.modelData.index);
+                                        searchInput.forceActiveFocus();
+                                    }
+                                }
+                            }
+
                             // Botón rápido Anclar / Desanclar en la barra de tareas
                             Rectangle {
                                 id: pinBtn
@@ -699,7 +729,7 @@ PanelWindow {
                     text: {
                         if (root.activeTab === "clipboard") {
                             if (!ClipboardService.available)
-                                return "Klipper no está disponible en esta sesión.";
+                                return "wl-clipboard no está disponible en esta sesión.";
                             return searchInput.text.length > 0
                                 ? "Sin coincidencias en el portapapeles."
                                 : "El historial del portapapeles está vacío.";
