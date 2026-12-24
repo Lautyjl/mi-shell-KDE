@@ -1,0 +1,156 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import "../../config"
+import "../../services"
+import "../../theme"
+import "../controlcenter"
+
+PanelWindow {
+    id: root
+
+    property var barWindow: null
+
+    readonly property bool isVisibleState: Config.enableOsd && !Config.enableDynamicIsland && OsdService.active
+    property real openProgress: root.isVisibleState ? 1.0 : 0.0
+
+    Behavior on openProgress {
+        NumberAnimation {
+            duration: root.isVisibleState ? Theme.animNormal : Theme.animFast
+            easing.type: root.isVisibleState ? Easing.OutCubic : Easing.InCubic
+        }
+    }
+
+    readonly property int cardWidth: Math.round(Theme.osdWidth * Config.uiScale)
+    readonly property int cardHeight: Math.round(Theme.osdHeight * Config.uiScale)
+    readonly property int bottomOffset: {
+        const base = Math.round(Theme.osdBottomMargin * Config.uiScale);
+        if (Config.barPosition === "bottom" && root.barWindow)
+            return root.barWindow.popupEdgeOffset + Math.round(Theme.spacingLg * Config.uiScale);
+        return base;
+    }
+
+    screen: root.barWindow ? root.barWindow.screen : null
+    visible: root.isVisibleState || root.openProgress > 0.001
+    color: Theme.transparent
+    exclusionMode: ExclusionMode.Ignore
+
+    anchors {
+        bottom: true
+    }
+
+    margins {
+        bottom: root.bottomOffset
+    }
+
+    implicitWidth: root.cardWidth
+    implicitHeight: root.cardHeight + Math.round(Theme.animSlideOffset * Config.uiScale)
+
+    // Totalmente transparente al mouse y sin robar foco de teclado
+    mask: Region {}
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "mi-shell-osd"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    Rectangle {
+        id: card
+        width: root.cardWidth
+        height: root.cardHeight
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        radius: Theme.radiusLg
+        color: Theme.popupBackground
+        border.width: Theme.borderWidth
+        border.color: Theme.borderStrong
+        opacity: root.openProgress
+        scale: Theme.animationsEnabled ? (0.95 + 0.05 * root.openProgress) : 1.0
+        transform: Translate {
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
+                : 0
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Math.round(Theme.spacingLg * Config.uiScale)
+            anchors.rightMargin: Math.round(Theme.spacingLg * Config.uiScale)
+            spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+            Rectangle {
+                implicitWidth: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
+                implicitHeight: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
+                radius: Theme.radiusPill
+                color: OsdService.muted ? Theme.surfaceHover : Theme.accentSubtle
+                border.width: Theme.borderWidth
+                border.color: OsdService.muted ? Theme.borderSubtle : Theme.accentBorder
+
+                ControlGlyph {
+                    anchors.centerIn: parent
+                    name: OsdService.iconName
+                    size: Math.round(Theme.osdIconSize * Config.uiScale)
+                    strokeColor: OsdService.muted ? Theme.textMuted : Theme.surfaceAccent
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: OsdService.label
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        text: OsdService.valueText
+                        renderType: Text.NativeRendering
+                        color: OsdService.muted ? Theme.textMuted : Theme.textSecondary
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                Rectangle {
+                    id: track
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(Theme.osdBarHeight * Config.uiScale)
+                    radius: Theme.radiusPill
+                    color: Theme.surfaceHover
+                    clip: true
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: Math.round(track.width * Math.max(0.0, Math.min(1.0, OsdService.value)))
+                        radius: Theme.radiusPill
+                        color: OsdService.muted ? Theme.textMuted : Theme.surfaceAccent
+
+                        Behavior on width {
+                            NumberAnimation {
+                                duration: Theme.animFast
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
