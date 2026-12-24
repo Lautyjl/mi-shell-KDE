@@ -71,6 +71,7 @@ Singleton {
     readonly property int animNormal: 180
 
     // Colores calculados con opacidad lista para usar en módulos
+    readonly property color transparent: "transparent"
     readonly property color barBackground: Qt.rgba(background.r, background.g, background.b, barOpacity)
     readonly property color popupBackground: Qt.rgba(surface.r, surface.g, surface.b, popupOpacity)
     readonly property color pillBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.85)

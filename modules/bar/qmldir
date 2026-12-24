@@ -1,0 +1,6 @@
+module bar
+Bar 1.0 Bar.qml
+BarPill 1.0 BarPill.qml
+IconGlyph 1.0 IconGlyph.qml
+CalendarPopup 1.0 CalendarPopup.qml
+SessionPopup 1.0 SessionPopup.qml
