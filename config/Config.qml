@@ -9,7 +9,7 @@ Singleton {
     // Interruptores de módulos (solo los activos se cargan desde shell.qml)
     property bool enableBar: true
     property bool enableDock: false
-    property bool enableLauncher: false
+    property bool enableLauncher: true
     property bool enableControlCenter: false
     property bool enableNotifications: false
 

@@ -7,18 +7,19 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - Instalación de `quickshell 0.2.1` desde el repositorio oficial de Fedora 45.
 - Verificación de PipeWire (`wpctl`) y herramientas del sistema.
 
-## Fase 1 — Arquitectura modular + MVP funcional (Actual)
+## Fase 1 — Arquitectura modular + MVP funcional (Completada)
 - Estructura desacoplada: `shell.qml`, `config/Config.qml`, `theme/Theme.qml`, `services/`, `modules/bar/`, `scripts/`.
-- Barra superior minimalista oscura:
-  - Izquierda: botón/logo de inicio (abre KRunner) + título de ventana activa con fallback limpio para KWin.
-  - Centro: fecha y hora con popup de calendario mensual navegable.
-  - Derecha: CPU y RAM, control de volumen PipeWire (clic para mutear, rueda para ajustar) y menú de sesión (bloquear, reiniciar, apagar con confirmación).
+- Barra minimalista oscura configurable (`"top"` / `"bottom"`, opacidad `0.92`):
+  - Izquierda: botón/logo de inicio, indicador interactivo de escritorios virtuales reales de KWin (D-Bus) y botón de Vista General (`Overview`).
+  - Centro: fecha y hora con popup de calendario mensual navegable (`Esc` + clic afuera).
+  - Derecha: CPU y RAM, control de volumen PipeWire (clic para mutear, rueda para ajustar) y menú de sesión (bloquear, reiniciar, apagar con confirmación, `Esc` + clic afuera).
 - Scripts `install.sh` (symlink) y `dev.sh` (ejecución con logs en terminal).
 
-## Fase 2 — Launcher de apps + historial del portapapeles
-- `modules/launcher/`: lanzador rápido de aplicaciones (`DesktopEntries`) con búsqueda difusa y navegación por teclado.
-- `services/ClipboardService.qml` y popup de historial del portapapeles integrado con Wayland.
-- Atajos de teclado globales y toggle desde `Config.qml` (`enableLauncher`).
+## Fase 2 — Launcher de apps + historial del portapapeles (Completada)
+- `modules/launcher/`: lanzador rápido de aplicaciones (`DesktopEntries`: sistema, usuario y Flatpak) con búsqueda instantánea/difusa, iconos reales y navegación completa por teclado.
+- `services/AppsService.qml` y `services/ClipboardService.qml` integrados con KDE Klipper (vía `busctl` / `qdbus-qt6` / `dbus-monitor`).
+- Pestaña secundaria para historial del portapapeles (búsqueda, copiar con clic/`Enter` y limpiar historial con confirmación).
+- Toggle desde `Config.qml` (`enableLauncher`) y comandos IPC (`quickshell ipc -c mi-shell-KDE call launcher ...`).
 
 ## Fase 3 — Dock + widget de música MPRIS
 - `modules/dock/`: dock inferior minimalista configurable (con opción de no interferir con el panel nativo de KDE).

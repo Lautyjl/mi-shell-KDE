@@ -1,0 +1,110 @@
+import QtQuick
+import "../../config"
+import "../../theme"
+
+Canvas {
+    id: root
+
+    property string name: ""
+    property color strokeColor: Theme.textPrimary
+    property real size: Theme.iconSize * Config.uiScale
+    property real strokeWidth: 1.6
+
+    implicitWidth: size
+    implicitHeight: size
+    width: size
+    height: size
+    antialiasing: true
+    renderTarget: Canvas.FramebufferObject
+
+    onNameChanged: requestPaint()
+    onStrokeColorChanged: requestPaint()
+    onSizeChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onHeightChanged: requestPaint()
+
+    onPaint: {
+        const ctx = getContext("2d");
+        const w = width;
+        const h = height;
+        ctx.reset();
+        if (w <= 0 || h <= 0)
+            return;
+
+        ctx.strokeStyle = strokeColor;
+        ctx.fillStyle = strokeColor;
+        ctx.lineWidth = Math.max(1.2, strokeWidth * (w / 16.0));
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        const s = Math.min(w, h) / 16.0;
+        ctx.save();
+        ctx.translate((w - 16 * s) / 2, (h - 16 * s) / 2);
+        ctx.scale(s, s);
+
+        switch (root.name) {
+        case "search":
+            ctx.beginPath();
+            ctx.arc(6.8, 6.8, 4.4, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(10.1, 10.1);
+            ctx.lineTo(13.8, 13.8);
+            ctx.stroke();
+            break;
+
+        case "apps":
+            ctx.beginPath();
+            ctx.roundedRect(2.2, 2.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.roundedRect(9.2, 2.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.roundedRect(2.2, 9.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.roundedRect(9.2, 9.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.stroke();
+            break;
+
+        case "clipboard":
+            ctx.beginPath();
+            ctx.roundedRect(3.2, 3.6, 9.6, 10.4, 1.6, 1.6);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.roundedRect(5.6, 1.8, 4.8, 2.8, 1.0, 1.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(5.6, 8.0);
+            ctx.lineTo(10.4, 8.0);
+            ctx.moveTo(5.6, 10.8);
+            ctx.lineTo(9.0, 10.8);
+            ctx.stroke();
+            break;
+
+        case "close":
+            ctx.beginPath();
+            ctx.moveTo(4.0, 4.0);
+            ctx.lineTo(12.0, 12.0);
+            ctx.moveTo(12.0, 4.0);
+            ctx.lineTo(4.0, 12.0);
+            ctx.stroke();
+            break;
+
+        case "trash":
+            ctx.beginPath();
+            ctx.moveTo(2.8, 4.6);
+            ctx.lineTo(13.2, 4.6);
+            ctx.moveTo(5.8, 2.4);
+            ctx.lineTo(10.2, 2.4);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.roundedRect(4.0, 4.6, 8.0, 9.0, 1.2, 1.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(6.8, 7.2);
+            ctx.lineTo(6.8, 11.2);
+            ctx.moveTo(9.2, 7.2);
+            ctx.lineTo(9.2, 11.2);
+            ctx.stroke();
+            break;
+        }
+
+        ctx.restore();
+    }
+}

@@ -2,3 +2,5 @@ module services
 singleton TimeService 1.0 TimeService.qml
 singleton SystemService 1.0 SystemService.qml
 singleton KWinService 1.0 KWinService.qml
+singleton AppsService 1.0 AppsService.qml
+singleton ClipboardService 1.0 ClipboardService.qml

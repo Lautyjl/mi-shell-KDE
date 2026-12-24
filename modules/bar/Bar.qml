@@ -11,6 +11,8 @@ PanelWindow {
     property bool calendarOpen: false
     property bool sessionOpen: false
 
+    signal launcherRequested()
+
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int scaledBarHeight: Math.round(Theme.barHeight * Config.uiScale)
     readonly property int scaledMarginH: Config.barFloating ? Math.round(Theme.barMarginHorizontal * Config.uiScale) : 0
@@ -56,7 +58,7 @@ PanelWindow {
                 onClicked: {
                     barWindow.calendarOpen = false;
                     barWindow.sessionOpen = false;
-                    SystemService.openLauncher();
+                    barWindow.launcherRequested();
                 }
 
                 IconGlyph {
