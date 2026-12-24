@@ -2,6 +2,8 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import "../config"
+import "../services"
 
 Singleton {
     id: root
@@ -12,13 +14,36 @@ Singleton {
     readonly property color surfaceElevated: "#1c1f26"
     readonly property color surfaceHover: "#252932"
     readonly property color surfaceActive: "#2f3440"
-    readonly property color surfaceAccent: "#f2f4f7"
+
+    // Color de acento: monocromático por defecto o sincronizado con KDE Plasma
+    readonly property color _defaultAccent: "#f2f4f7"
+    readonly property bool usingKdeAccent: Config.syncKdeAccent && KdeThemeService.hasAccent
+    readonly property color surfaceAccent: root.usingKdeAccent
+        ? KdeThemeService.accentColor
+        : root._defaultAccent
+    readonly property real _accentLuminance: (
+        0.2126 * root.surfaceAccent.r
+        + 0.7152 * root.surfaceAccent.g
+        + 0.0722 * root.surfaceAccent.b
+    )
+    readonly property color accentSubtle: Qt.rgba(
+        root.surfaceAccent.r,
+        root.surfaceAccent.g,
+        root.surfaceAccent.b,
+        0.16
+    )
+    readonly property color accentBorder: Qt.rgba(
+        root.surfaceAccent.r,
+        root.surfaceAccent.g,
+        root.surfaceAccent.b,
+        0.48
+    )
 
     // Texto
     readonly property color textPrimary: "#f5f7fa"
     readonly property color textSecondary: "#b0b7c3"
     readonly property color textMuted: "#737b89"
-    readonly property color textInverse: "#0d0e11"
+    readonly property color textInverse: root._accentLuminance > 0.52 ? "#0d0e11" : "#f5f7fa"
 
     // Bordes y divisores
     readonly property color borderSubtle: Qt.rgba(1, 1, 1, 0.08)
@@ -30,8 +55,8 @@ Singleton {
     readonly property color dangerSurface: Qt.rgba(0.878, 0.424, 0.459, 0.16)
     readonly property color dangerBorder: Qt.rgba(0.878, 0.424, 0.459, 0.40)
 
-    // Opacidad global
-    readonly property real barOpacity: 0.92
+    // Opacidad global (barOpacity conectada en vivo a Config.barOpacity)
+    readonly property real barOpacity: Config.barOpacity
     readonly property real popupOpacity: 0.96
     readonly property real mutedOpacity: 0.55
     readonly property real scrimOpacity: 0.45
@@ -113,6 +138,26 @@ Singleton {
     readonly property int controlCenterIconBadgeSize: 30
     readonly property int controlCenterRowHeight: 38
     readonly property int controlCenterListMaxHeight: 196
+
+    // Bandeja del sistema (Fase 5)
+    readonly property int trayButtonSize: 24
+    readonly property int trayIconSize: 16
+    readonly property int trayMenuWidth: 248
+    readonly property int trayMenuRowHeight: 30
+    readonly property int trayMenuMaxHeight: 440
+    readonly property int trayMenuIconSize: 16
+    readonly property int trayMenuCheckSize: 14
+
+    // Panel de configuración visual (Fase 5)
+    readonly property int settingsWidth: 460
+    readonly property int settingsMaxHeight: 720
+    readonly property int settingsRowHeight: 42
+    readonly property int settingsSwitchWidth: 38
+    readonly property int settingsSwitchHeight: 22
+    readonly property int settingsSwitchThumbSize: 16
+    readonly property int settingsSegmentHeight: 30
+    readonly property int settingsSwatchSize: 16
+    readonly property int settingsScrollBarWidth: 4
 
     // Duraciones de animación (ms)
     readonly property int animFast: 120

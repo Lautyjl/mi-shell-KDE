@@ -17,17 +17,40 @@ Singleton {
     property bool userConfigLoaded: false
     property bool _pendingSave: false
 
+    // Valores por defecto persistentes (usados al iniciar y en resetToDefaults)
+    readonly property string defaultBarPosition: "top"
+    readonly property real defaultUiScale: 1.0
+    readonly property real defaultBarOpacity: 0.92
+    readonly property bool defaultBarShowPinnedApps: true
+    readonly property bool defaultBarShowMedia: true
+    readonly property bool defaultBarShowTray: true
+    readonly property bool defaultEnableDock: false
+    readonly property bool defaultDockAutoHide: false
+    readonly property int defaultDockBottomOffset: 56
+    readonly property bool defaultSyncKdeAccent: false
+    readonly property var defaultPinnedApps: [
+        "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
+        "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
+        "org.kde.dolphin.desktop",       // Gestor de archivos
+        "dev.zed.Zed.desktop",           // Editor de texto/código (Zed)
+        "md.obsidian.Obsidian.desktop",  // Notas (Flatpak)
+        "systemsettings.desktop"         // Preferencias del sistema
+    ]
+
     // Interruptores de módulos (solo los activos se cargan desde shell.qml)
     property bool enableBar: true
-    property bool enableDock: false
+    property bool enableDock: root.defaultEnableDock
     property bool enableLauncher: true
     property bool enableControlCenter: true
+    property bool enableSettings: true
     property bool enableNotifications: false
 
-    // Posición y escala general
+    // Posición, escala y estilo general
     // Valores soportados para barPosition: "top" | "bottom"
-    property string barPosition: "top"
-    property real uiScale: 1.0
+    property string barPosition: root.defaultBarPosition
+    property real uiScale: root.defaultUiScale
+    property real barOpacity: root.defaultBarOpacity
+    property bool syncKdeAccent: root.defaultSyncKdeAccent
 
     // Comportamiento de la barra
     property bool barFloating: true
@@ -38,8 +61,9 @@ Singleton {
     property bool showOverviewButton: true
     property bool showActiveWindow: false
     property bool showDate: true
-    property bool barShowPinnedApps: true
-    property bool barShowMedia: true
+    property bool barShowPinnedApps: root.defaultBarShowPinnedApps
+    property bool barShowMedia: root.defaultBarShowMedia
+    property bool barShowTray: root.defaultBarShowTray
 
     // Intervalos de actualización (en ms)
     property int statsIntervalMs: 2000
@@ -56,14 +80,7 @@ Singleton {
 
     // Aplicaciones ancladas compartidas (barra única y dock opcional)
     // IDs .desktop reales instalados en Fedora
-    property var pinnedApps: [
-        "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
-        "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
-        "org.kde.dolphin.desktop",       // Gestor de archivos
-        "dev.zed.Zed.desktop",           // Editor de texto/código (Zed)
-        "md.obsidian.Obsidian.desktop",  // Notas (Flatpak)
-        "systemsettings.desktop"         // Preferencias del sistema
-    ]
+    property var pinnedApps: root.defaultPinnedApps.slice()
 
     // Alias de compatibilidad para el módulo dock opcional (Fase 3)
     property alias dockPinnedApps: root.pinnedApps
@@ -71,9 +88,9 @@ Singleton {
     // Configuración del dock flotante opcional (Fase 3)
     // Valores soportados para dockPosition: "bottom" | "left" | "right"
     property string dockPosition: "bottom"
-    property bool dockAutoHide: false
+    property bool dockAutoHide: root.defaultDockAutoHide
     // Margen inferior en px (bajar a 8 cuando se oculte el panel nativo de KDE para evitar superposición)
-    property int dockBottomOffset: 56
+    property int dockBottomOffset: root.defaultDockBottomOffset
 
     Component.onCompleted: root.loadUserConfig()
 
@@ -106,6 +123,38 @@ Singleton {
                 root.saveUserConfig();
             }
         }
+    }
+
+    Timer {
+        id: saveDebounceTimer
+        interval: 180
+        repeat: false
+        onTriggered: root.saveUserConfig()
+    }
+
+    function _sanitizeBarPosition(value) {
+        return value === "bottom" ? "bottom" : "top";
+    }
+
+    function _sanitizeUiScale(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultUiScale;
+        return Math.round(Math.max(0.85, Math.min(1.5, n)) * 100) / 100;
+    }
+
+    function _sanitizeBarOpacity(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultBarOpacity;
+        return Math.round(Math.max(0.4, Math.min(1.0, n)) * 100) / 100;
+    }
+
+    function _sanitizeDockBottomOffset(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultDockBottomOffset;
+        return Math.round(Math.max(0, Math.min(200, n)));
     }
 
     function normalizeDesktopId(desktopId) {
@@ -190,10 +239,84 @@ Singleton {
         return true;
     }
 
+    function setBarPosition(position) {
+        root.barPosition = root._sanitizeBarPosition(position);
+        root.saveUserConfig();
+    }
+
+    function setUiScale(scale) {
+        root.uiScale = root._sanitizeUiScale(scale);
+        root.saveUserConfig();
+    }
+
+    function setBarOpacity(opacity) {
+        root.barOpacity = root._sanitizeBarOpacity(opacity);
+        root.saveUserConfigDebounced();
+    }
+
+    function setBarShowPinnedApps(enabled) {
+        root.barShowPinnedApps = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setBarShowMedia(enabled) {
+        root.barShowMedia = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setBarShowTray(enabled) {
+        root.barShowTray = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setEnableDock(enabled) {
+        root.enableDock = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setDockAutoHide(enabled) {
+        root.dockAutoHide = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setDockBottomOffset(offset) {
+        root.dockBottomOffset = root._sanitizeDockBottomOffset(offset);
+        root.saveUserConfigDebounced();
+    }
+
+    function setSyncKdeAccent(enabled) {
+        root.syncKdeAccent = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function resetToDefaults() {
+        root.barPosition = root.defaultBarPosition;
+        root.uiScale = root.defaultUiScale;
+        root.barOpacity = root.defaultBarOpacity;
+        root.barShowPinnedApps = root.defaultBarShowPinnedApps;
+        root.barShowMedia = root.defaultBarShowMedia;
+        root.barShowTray = root.defaultBarShowTray;
+        root.enableDock = root.defaultEnableDock;
+        root.dockAutoHide = root.defaultDockAutoHide;
+        root.dockBottomOffset = root.defaultDockBottomOffset;
+        root.syncKdeAccent = root.defaultSyncKdeAccent;
+        root.pinnedApps = root.defaultPinnedApps.slice();
+        root.saveUserConfig();
+    }
+
     function buildUserConfigPayload() {
-        // Estructura extensible para guardar preferencias adicionales en Fase 5
         return {
-            version: 1,
+            version: 2,
+            barPosition: root._sanitizeBarPosition(root.barPosition),
+            uiScale: root._sanitizeUiScale(root.uiScale),
+            barOpacity: root._sanitizeBarOpacity(root.barOpacity),
+            barShowPinnedApps: Boolean(root.barShowPinnedApps),
+            barShowMedia: Boolean(root.barShowMedia),
+            barShowTray: Boolean(root.barShowTray),
+            enableDock: Boolean(root.enableDock),
+            dockAutoHide: Boolean(root.dockAutoHide),
+            dockBottomOffset: root._sanitizeDockBottomOffset(root.dockBottomOffset),
+            syncKdeAccent: Boolean(root.syncKdeAccent),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
     }
@@ -205,11 +328,35 @@ Singleton {
             const parsed = JSON.parse(rawText);
             if (!parsed || typeof parsed !== "object")
                 return;
+            if (typeof parsed.barPosition === "string")
+                root.barPosition = root._sanitizeBarPosition(parsed.barPosition);
+            if (typeof parsed.uiScale === "number")
+                root.uiScale = root._sanitizeUiScale(parsed.uiScale);
+            if (typeof parsed.barOpacity === "number")
+                root.barOpacity = root._sanitizeBarOpacity(parsed.barOpacity);
+            if (typeof parsed.barShowPinnedApps === "boolean")
+                root.barShowPinnedApps = parsed.barShowPinnedApps;
+            if (typeof parsed.barShowMedia === "boolean")
+                root.barShowMedia = parsed.barShowMedia;
+            if (typeof parsed.barShowTray === "boolean")
+                root.barShowTray = parsed.barShowTray;
+            if (typeof parsed.enableDock === "boolean")
+                root.enableDock = parsed.enableDock;
+            if (typeof parsed.dockAutoHide === "boolean")
+                root.dockAutoHide = parsed.dockAutoHide;
+            if (typeof parsed.dockBottomOffset === "number")
+                root.dockBottomOffset = root._sanitizeDockBottomOffset(parsed.dockBottomOffset);
+            if (typeof parsed.syncKdeAccent === "boolean")
+                root.syncKdeAccent = parsed.syncKdeAccent;
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {
             // Si el JSON está dañado, conservar valores por defecto sin bloquear el inicio
         }
+    }
+
+    function saveUserConfigDebounced() {
+        saveDebounceTimer.restart();
     }
 
     function loadUserConfig() {
@@ -218,6 +365,7 @@ Singleton {
     }
 
     function saveUserConfig() {
+        saveDebounceTimer.stop();
         if ((!root.userConfigLoaded && loadConfigProcess.running) || saveConfigProcess.running) {
             root._pendingSave = true;
             return;
