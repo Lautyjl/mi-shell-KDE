@@ -10,7 +10,8 @@ Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KD
 - Qt 6.12.1
 - Quickshell `0.2.1` (`sudo dnf install -y quickshell`)
 - PipeWire (`wpctl` / `Quickshell.Services.Pipewire`)
-- Herramientas de red, Bluetooth y sistema: `nmcli`, `bluetoothctl`, `systemd-inhibit`, `kwriteconfig6`, `qdbus-qt6`, `busctl`, `dbus-monitor`
+- Opcional para ecualizador de música: `cava` (`0.10.2` verificado en Fedora 45, salida `raw/ascii`)
+- Herramientas de red, Bluetooth y sistema: `nmcli`, `bluetoothctl`, `systemd-inhibit`, `kwriteconfig6`, `kcmshell6`, `qdbus-qt6`, `busctl`, `dbus-monitor`
 - Perfiles de energía vía D-Bus (`org.freedesktop.UPower.PowerProfiles` / `tuned-ppd` en Fedora 45)
 - Fuentes usadas por el tema: `Noto Sans` y `Fira Code`
 
@@ -36,7 +37,8 @@ mi-shell-KDE/
 │   ├── BluetoothService.qml    # Adaptador y dispositivos emparejados vía bluetoothctl
 │   ├── ControlService.qml      # Perfiles de energía (D-Bus), Luz nocturna (KWin) y Keep Awake
 │   ├── WindowService.qml       # Ventanas abiertas y tareas reales (KWin 6 bridge)
-│   └── KdeThemeService.qml     # Lectura reactiva del color de énfasis desde kdeglobals
+│   ├── KdeThemeService.qml     # Lectura reactiva del color de énfasis desde kdeglobals
+│   └── AudioVisualizerService.qml # Ecualizador en vivo con cava (solo mientras reproduce)
 ├── modules/
 │   ├── bar/
 │   │   ├── qmldir
@@ -56,6 +58,7 @@ mi-shell-KDE/
 │   │   ├── qmldir
 │   │   ├── MediaGlyph.qml      # Iconos vectoriales monocromos de música
 │   │   ├── RoundedImage.qml    # Contenedor con esquinas redondeadas (carátula + respaldo)
+│   │   ├── AudioVisualizer.qml # Barras minimalistas de ecualizador (normal y compacto)
 │   │   └── MusicPopup.qml      # Popup MPRIS compartido (anclado en barra o dock)
 │   ├── controlcenter/
 │   │   ├── qmldir
@@ -171,12 +174,13 @@ quickshell ipc -c mi-shell-KDE call settings toggle
 ```
 
 Todos los cambios se aplican en vivo y se guardan automáticamente fuera del repositorio en `~/.config/mi-shell-KDE/user-config.json`:
-- `barPosition` (`"top"` / `"bottom"`), `uiScale` (`0.9`, `1.0`, `1.1`, `1.15`, `1.25`), `barOpacity` (`0.40` – `1.00`).
-- Interruptores: `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableDock`, `dockAutoHide` y `syncKdeAccent`.
+- **Barra:** `barPosition` (`"top"` / `"bottom"`), `barStyle` (`"docked"` acoplada sin espacio muerto / `"floating"` flotante), `barFloatingMargin` (`2`–`24 px`, visible en modo flotante), `uiScale` (`0.9`, `1.0`, `1.1`, `1.15`, `1.25`), `barOpacity` (`0.40` – `1.00`).
+- **Interruptores:** `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableMusicVisualizer` (ecualizador con `cava`), `enableDock`, `dockAutoHide` y `syncKdeAccent`.
+- **Apariencia y animaciones (Fase 6):** `colorPreset` (`"monochrome"`, `"tokyo-night"`, `"catppuccin-mocha"`, `"nord"`, `"gruvbox-dark"`) con muestras visuales, `animationPreset` (`"smooth"`, `"snappy"`, `"none"`) y botón directo **"Efectos de ventanas de KDE"** (`kcmshell6 kcm_kwin_effects`).
 - `dockBottomOffset` y `pinnedApps`.
 - Botón **"Restaurar valores por defecto"** con confirmación inline (`Config.resetToDefaults()`).
 
-Con `syncKdeAccent` activado (apagado por defecto para conservar el estilo monocromático), `services/KdeThemeService.qml` lee y vigila `~/.config/kdeglobals` (`[General] → AccentColor`, con respaldo en `[Colors:Selection] → BackgroundNormal`) y lo aplica como color de acento en `theme/Theme.qml` ajustando automáticamente el contraste del texto (`Theme.textInverse`).
+Con `syncKdeAccent` activado (apagado por defecto para conservar el acento de cada paleta), `services/KdeThemeService.qml` lee y vigila `~/.config/kdeglobals` (`[General] → AccentColor`, con respaldo en `[Colors:Selection] → BackgroundNormal`) y pisa **solo** el color de acento en `theme/Theme.qml` ajustando automáticamente el contraste del texto (`Theme.textInverse`).
 
 ## Uso diario en KDE Plasma
 
