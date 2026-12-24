@@ -19,11 +19,16 @@ Singleton {
 
     // Valores por defecto persistentes (usados al iniciar y en resetToDefaults)
     readonly property string defaultBarPosition: "top"
+    readonly property string defaultBarStyle: "docked"
+    readonly property int defaultBarFloatingMargin: 6
     readonly property real defaultUiScale: 1.0
     readonly property real defaultBarOpacity: 0.92
+    readonly property string defaultColorPreset: "monochrome"
+    readonly property string defaultAnimationPreset: "smooth"
     readonly property bool defaultBarShowPinnedApps: true
     readonly property bool defaultBarShowMedia: true
     readonly property bool defaultBarShowTray: true
+    readonly property bool defaultEnableMusicVisualizer: true
     readonly property bool defaultEnableDock: false
     readonly property bool defaultDockAutoHide: false
     readonly property int defaultDockBottomOffset: 56
@@ -48,12 +53,19 @@ Singleton {
     // Posición, escala y estilo general
     // Valores soportados para barPosition: "top" | "bottom"
     property string barPosition: root.defaultBarPosition
+    // Valores soportados para barStyle: "docked" | "floating"
+    property string barStyle: root.defaultBarStyle
+    property int barFloatingMargin: root.defaultBarFloatingMargin
     property real uiScale: root.defaultUiScale
     property real barOpacity: root.defaultBarOpacity
+    // Valores soportados para colorPreset: "monochrome" | "tokyo-night" | "catppuccin-mocha" | "nord" | "gruvbox-dark"
+    property string colorPreset: root.defaultColorPreset
+    // Valores soportados para animationPreset: "smooth" | "snappy" | "none"
+    property string animationPreset: root.defaultAnimationPreset
     property bool syncKdeAccent: root.defaultSyncKdeAccent
 
     // Comportamiento de la barra
-    property bool barFloating: true
+    readonly property bool barFloating: root.barStyle === "floating"
     property bool barReserveSpace: true
     property bool showSeconds: false
     property bool showCpuRam: true
@@ -64,6 +76,7 @@ Singleton {
     property bool barShowPinnedApps: root.defaultBarShowPinnedApps
     property bool barShowMedia: root.defaultBarShowMedia
     property bool barShowTray: root.defaultBarShowTray
+    property bool enableMusicVisualizer: root.defaultEnableMusicVisualizer
 
     // Intervalos de actualización (en ms)
     property int statsIntervalMs: 2000
@@ -134,6 +147,27 @@ Singleton {
 
     function _sanitizeBarPosition(value) {
         return value === "bottom" ? "bottom" : "top";
+    }
+
+    function _sanitizeBarStyle(value) {
+        return value === "floating" ? "floating" : "docked";
+    }
+
+    function _sanitizeBarFloatingMargin(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultBarFloatingMargin;
+        return Math.round(Math.max(2, Math.min(24, n)));
+    }
+
+    function _sanitizeColorPreset(value) {
+        const allowed = ["monochrome", "tokyo-night", "catppuccin-mocha", "nord", "gruvbox-dark"];
+        return allowed.indexOf(value) !== -1 ? value : root.defaultColorPreset;
+    }
+
+    function _sanitizeAnimationPreset(value) {
+        const allowed = ["smooth", "snappy", "none"];
+        return allowed.indexOf(value) !== -1 ? value : root.defaultAnimationPreset;
     }
 
     function _sanitizeUiScale(value) {
@@ -244,6 +278,31 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setBarStyle(style) {
+        root.barStyle = root._sanitizeBarStyle(style);
+        root.saveUserConfig();
+    }
+
+    function setBarFloatingMargin(margin) {
+        root.barFloatingMargin = root._sanitizeBarFloatingMargin(margin);
+        root.saveUserConfigDebounced();
+    }
+
+    function setColorPreset(preset) {
+        root.colorPreset = root._sanitizeColorPreset(preset);
+        root.saveUserConfig();
+    }
+
+    function setAnimationPreset(preset) {
+        root.animationPreset = root._sanitizeAnimationPreset(preset);
+        root.saveUserConfig();
+    }
+
+    function setEnableMusicVisualizer(enabled) {
+        root.enableMusicVisualizer = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
     function setUiScale(scale) {
         root.uiScale = root._sanitizeUiScale(scale);
         root.saveUserConfig();
@@ -291,11 +350,16 @@ Singleton {
 
     function resetToDefaults() {
         root.barPosition = root.defaultBarPosition;
+        root.barStyle = root.defaultBarStyle;
+        root.barFloatingMargin = root.defaultBarFloatingMargin;
         root.uiScale = root.defaultUiScale;
         root.barOpacity = root.defaultBarOpacity;
+        root.colorPreset = root.defaultColorPreset;
+        root.animationPreset = root.defaultAnimationPreset;
         root.barShowPinnedApps = root.defaultBarShowPinnedApps;
         root.barShowMedia = root.defaultBarShowMedia;
         root.barShowTray = root.defaultBarShowTray;
+        root.enableMusicVisualizer = root.defaultEnableMusicVisualizer;
         root.enableDock = root.defaultEnableDock;
         root.dockAutoHide = root.defaultDockAutoHide;
         root.dockBottomOffset = root.defaultDockBottomOffset;
@@ -306,13 +370,18 @@ Singleton {
 
     function buildUserConfigPayload() {
         return {
-            version: 2,
+            version: 3,
             barPosition: root._sanitizeBarPosition(root.barPosition),
+            barStyle: root._sanitizeBarStyle(root.barStyle),
+            barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
             uiScale: root._sanitizeUiScale(root.uiScale),
             barOpacity: root._sanitizeBarOpacity(root.barOpacity),
+            colorPreset: root._sanitizeColorPreset(root.colorPreset),
+            animationPreset: root._sanitizeAnimationPreset(root.animationPreset),
             barShowPinnedApps: Boolean(root.barShowPinnedApps),
             barShowMedia: Boolean(root.barShowMedia),
             barShowTray: Boolean(root.barShowTray),
+            enableMusicVisualizer: Boolean(root.enableMusicVisualizer),
             enableDock: Boolean(root.enableDock),
             dockAutoHide: Boolean(root.dockAutoHide),
             dockBottomOffset: root._sanitizeDockBottomOffset(root.dockBottomOffset),
@@ -330,16 +399,26 @@ Singleton {
                 return;
             if (typeof parsed.barPosition === "string")
                 root.barPosition = root._sanitizeBarPosition(parsed.barPosition);
+            if (typeof parsed.barStyle === "string")
+                root.barStyle = root._sanitizeBarStyle(parsed.barStyle);
+            if (typeof parsed.barFloatingMargin === "number")
+                root.barFloatingMargin = root._sanitizeBarFloatingMargin(parsed.barFloatingMargin);
             if (typeof parsed.uiScale === "number")
                 root.uiScale = root._sanitizeUiScale(parsed.uiScale);
             if (typeof parsed.barOpacity === "number")
                 root.barOpacity = root._sanitizeBarOpacity(parsed.barOpacity);
+            if (typeof parsed.colorPreset === "string")
+                root.colorPreset = root._sanitizeColorPreset(parsed.colorPreset);
+            if (typeof parsed.animationPreset === "string")
+                root.animationPreset = root._sanitizeAnimationPreset(parsed.animationPreset);
             if (typeof parsed.barShowPinnedApps === "boolean")
                 root.barShowPinnedApps = parsed.barShowPinnedApps;
             if (typeof parsed.barShowMedia === "boolean")
                 root.barShowMedia = parsed.barShowMedia;
             if (typeof parsed.barShowTray === "boolean")
                 root.barShowTray = parsed.barShowTray;
+            if (typeof parsed.enableMusicVisualizer === "boolean")
+                root.enableMusicVisualizer = parsed.enableMusicVisualizer;
             if (typeof parsed.enableDock === "boolean")
                 root.enableDock = parsed.enableDock;
             if (typeof parsed.dockAutoHide === "boolean")

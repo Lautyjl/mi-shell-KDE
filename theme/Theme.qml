@@ -8,15 +8,98 @@ import "../services"
 Singleton {
     id: root
 
-    // Paleta minimalista oscura (negro / grafito / blanco)
-    readonly property color background: "#0d0e11"
-    readonly property color surface: "#15171c"
-    readonly property color surfaceElevated: "#1c1f26"
-    readonly property color surfaceHover: "#252932"
-    readonly property color surfaceActive: "#2f3440"
+    // Paletas oscuras equilibradas para uso diario (fuente única para Theme y Settings)
+    readonly property var colorPresets: [
+        {
+            id: "monochrome",
+            label: "Monocromo",
+            background: "#0d0e11",
+            surface: "#15171c",
+            surfaceElevated: "#1c1f26",
+            surfaceHover: "#252932",
+            surfaceActive: "#2f3440",
+            accent: "#f2f4f7",
+            textPrimary: "#f5f7fa",
+            textSecondary: "#b0b7c3",
+            textMuted: "#737b89",
+            danger: "#e06c75"
+        },
+        {
+            id: "tokyo-night",
+            label: "Tokyo Night",
+            background: "#1a1b26",
+            surface: "#1f2335",
+            surfaceElevated: "#24283b",
+            surfaceHover: "#2f3549",
+            surfaceActive: "#3b4261",
+            accent: "#7aa2f7",
+            textPrimary: "#c0caf5",
+            textSecondary: "#9aa5ce",
+            textMuted: "#6f7799",
+            danger: "#f7768e"
+        },
+        {
+            id: "catppuccin-mocha",
+            label: "Catppuccin",
+            background: "#11111b",
+            surface: "#181825",
+            surfaceElevated: "#1e1e2e",
+            surfaceHover: "#313244",
+            surfaceActive: "#45475a",
+            accent: "#cba6f7",
+            textPrimary: "#cdd6f4",
+            textSecondary: "#a6adc8",
+            textMuted: "#73778d",
+            danger: "#f38ba8"
+        },
+        {
+            id: "nord",
+            label: "Nord",
+            background: "#242933",
+            surface: "#2e3440",
+            surfaceElevated: "#353c4a",
+            surfaceHover: "#3b4252",
+            surfaceActive: "#434c5e",
+            accent: "#88c0d0",
+            textPrimary: "#eceff4",
+            textSecondary: "#d8dee9",
+            textMuted: "#8e99ad",
+            danger: "#bf616a"
+        },
+        {
+            id: "gruvbox-dark",
+            label: "Gruvbox",
+            background: "#1d2021",
+            surface: "#282828",
+            surfaceElevated: "#32302f",
+            surfaceHover: "#3c3836",
+            surfaceActive: "#504945",
+            accent: "#fabd2f",
+            textPrimary: "#ebdbb2",
+            textSecondary: "#bdae93",
+            textMuted: "#8d8174",
+            danger: "#fb4934"
+        }
+    ]
 
-    // Color de acento: monocromático por defecto o sincronizado con KDE Plasma
-    readonly property color _defaultAccent: "#f2f4f7"
+    readonly property var activePalette: {
+        const list = root.colorPresets;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === Config.colorPreset)
+                return list[i];
+        }
+        return list[0];
+    }
+
+    // Superficies base reactivas al preset activo
+    readonly property color background: root.activePalette.background
+    readonly property color surface: root.activePalette.surface
+    readonly property color surfaceElevated: root.activePalette.surfaceElevated
+    readonly property color surfaceHover: root.activePalette.surfaceHover
+    readonly property color surfaceActive: root.activePalette.surfaceActive
+
+    // Color de acento: preset activo o sincronizado con KDE Plasma
+    readonly property color _defaultAccent: root.activePalette.accent
     readonly property bool usingKdeAccent: Config.syncKdeAccent && KdeThemeService.hasAccent
     readonly property color surfaceAccent: root.usingKdeAccent
         ? KdeThemeService.accentColor
@@ -40,20 +123,20 @@ Singleton {
     )
 
     // Texto
-    readonly property color textPrimary: "#f5f7fa"
-    readonly property color textSecondary: "#b0b7c3"
-    readonly property color textMuted: "#737b89"
-    readonly property color textInverse: root._accentLuminance > 0.52 ? "#0d0e11" : "#f5f7fa"
+    readonly property color textPrimary: root.activePalette.textPrimary
+    readonly property color textSecondary: root.activePalette.textSecondary
+    readonly property color textMuted: root.activePalette.textMuted
+    readonly property color textInverse: root._accentLuminance > 0.52 ? root.background : root.textPrimary
 
     // Bordes y divisores
-    readonly property color borderSubtle: Qt.rgba(1, 1, 1, 0.08)
-    readonly property color borderStrong: Qt.rgba(1, 1, 1, 0.16)
-    readonly property color divider: Qt.rgba(1, 1, 1, 0.12)
+    readonly property color borderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.09)
+    readonly property color borderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.17)
+    readonly property color divider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.12)
 
     // Acentos semánticos discretos (solo para confirmaciones / estados críticos)
-    readonly property color danger: "#e06c75"
-    readonly property color dangerSurface: Qt.rgba(0.878, 0.424, 0.459, 0.16)
-    readonly property color dangerBorder: Qt.rgba(0.878, 0.424, 0.459, 0.40)
+    readonly property color danger: root.activePalette.danger
+    readonly property color dangerSurface: Qt.rgba(danger.r, danger.g, danger.b, 0.16)
+    readonly property color dangerBorder: Qt.rgba(danger.r, danger.g, danger.b, 0.42)
 
     // Opacidad global (barOpacity conectada en vivo a Config.barOpacity)
     readonly property real barOpacity: Config.barOpacity
@@ -126,7 +209,15 @@ Singleton {
     readonly property int barMediaArtSize: 20
     readonly property int barMediaButtonSize: 22
     readonly property int barMediaTitleMaxWidth: 132
-    readonly property int barMediaMaxWidth: 210
+    readonly property int barMediaMaxWidth: 236
+
+    // Ecualizador de música (Fase 6)
+    readonly property int vizBarWidth: 3
+    readonly property int vizBarGap: 3
+    readonly property int vizPopupHeight: 28
+    readonly property int vizMiniBarWidth: 2
+    readonly property int vizMiniBarGap: 2
+    readonly property int vizMiniHeight: 14
 
     // Centro de Ajustes Rápidos (Fase 4)
     readonly property int controlCenterWidth: 364
@@ -159,10 +250,30 @@ Singleton {
     readonly property int settingsSwatchSize: 16
     readonly property int settingsScrollBarWidth: 4
 
-    // Duraciones de animación (ms)
-    readonly property int animFast: 120
-    readonly property int animNormal: 180
-    readonly property int animSlow: 240
+    // Duraciones de animación (ms) vinculadas a Config.animationPreset
+    readonly property bool animationsEnabled: Config.animationPreset !== "none"
+    readonly property int animFast: {
+        if (Config.animationPreset === "none")
+            return 0;
+        if (Config.animationPreset === "snappy")
+            return 75;
+        return 130;
+    }
+    readonly property int animNormal: {
+        if (Config.animationPreset === "none")
+            return 0;
+        if (Config.animationPreset === "snappy")
+            return 110;
+        return 200;
+    }
+    readonly property int animSlow: {
+        if (Config.animationPreset === "none")
+            return 0;
+        if (Config.animationPreset === "snappy")
+            return 160;
+        return 280;
+    }
+    readonly property int animSlideOffset: 8
 
     // Colores calculados con opacidad lista para usar en módulos
     readonly property color transparent: "transparent"
