@@ -10,3 +10,4 @@ singleton BluetoothService 1.0 BluetoothService.qml
 singleton ControlService 1.0 ControlService.qml
 singleton WindowService 1.0 WindowService.qml
 singleton KdeThemeService 1.0 KdeThemeService.qml
+singleton AudioVisualizerService 1.0 AudioVisualizerService.qml

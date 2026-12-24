@@ -22,18 +22,22 @@ PanelWindow {
     property real cardY: 0
     property bool seeking: false
     property real seekFraction: 0
+    readonly property bool isActiveVisible: root.open && MediaService.hasActiveMedia
+    property real openProgress: root.isActiveVisible ? 1.0 : 0.0
+
+    Behavior on openProgress {
+        NumberAnimation {
+            duration: root.isActiveVisible ? Theme.animNormal : Theme.animFast
+            easing.type: root.isActiveVisible ? Easing.OutCubic : Easing.InCubic
+        }
+    }
 
     readonly property var effectiveWindow: root.hostWindow || root.dockWindow
     readonly property bool isDockMode: root.anchorMode === "dock" || (root.anchorMode === "auto" && root.dockWindow !== null && root.hostWindow === null)
     readonly property bool isBarBottom: Config.barPosition === "bottom"
     readonly property int cardWidth: Math.round(Theme.musicPopupWidth * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
-    readonly property int cardGap: root.isDockMode
-        ? Math.round(Theme.popupGap * Config.uiScale)
-        : Math.max(
-            0,
-            Math.round(Theme.popupGap * Config.uiScale) - ((root.effectiveWindow && root.effectiveWindow.scaledMarginV !== undefined) ? root.effectiveWindow.scaledMarginV : 0)
-        )
+    readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
     readonly property real displayedProgress: root.seeking ? root.seekFraction : MediaService.progress
     readonly property real displayedPosition: root.seeking
         ? (MediaService.duration * root.seekFraction)
@@ -42,7 +46,7 @@ PanelWindow {
     signal closeRequested()
 
     screen: root.effectiveWindow ? root.effectiveWindow.screen : null
-    visible: root.open && MediaService.hasActiveMedia
+    visible: root.isActiveVisible || root.openProgress > 0.001
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -53,23 +57,23 @@ PanelWindow {
         bottom: true
     }
 
-    // En modo barra, respetar márgenes igual que CalendarPopup / SessionPopup
+    // En modo barra, respetar exactamente el borde visible de la barra (docked o floating)
     margins {
         top: (!root.isDockMode && !root.isBarBottom && root.effectiveWindow)
-            ? root.effectiveWindow.implicitHeight
+            ? (root.effectiveWindow.popupEdgeOffset !== undefined ? root.effectiveWindow.popupEdgeOffset : root.effectiveWindow.implicitHeight)
             : 0
         bottom: (!root.isDockMode && root.isBarBottom && root.effectiveWindow)
-            ? root.effectiveWindow.implicitHeight
+            ? (root.effectiveWindow.popupEdgeOffset !== undefined ? root.effectiveWindow.popupEdgeOffset : root.effectiveWindow.implicitHeight)
             : 0
     }
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-music"
-    WlrLayershell.keyboardFocus: root.visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.isActiveVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    onVisibleChanged: {
+    onIsActiveVisibleChanged: {
         root.seeking = false;
-        if (root.visible) {
+        if (root.isActiveVisible) {
             MediaService.syncPosition();
             Qt.callLater(function() {
                 root.updateCardPosition();
@@ -180,6 +184,13 @@ PanelWindow {
         border.color: Theme.borderStrong
         focus: true
         clip: true
+        opacity: root.openProgress
+        scale: Theme.animationsEnabled ? (0.97 + 0.03 * root.openProgress) : 1.0
+        transform: Translate {
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * ((root.isDockMode || root.isBarBottom) ? 1 : -1) * Theme.animSlideOffset * Config.uiScale)
+                : 0
+        }
 
         Keys.onEscapePressed: root.closeRequested()
         Keys.onSpacePressed: function(event) {
@@ -402,6 +413,13 @@ PanelWindow {
                         elide: Text.ElideRight
                     }
                 }
+            }
+
+            // Ecualizador sutil (solo cuando está habilitado y cava está disponible)
+            AudioVisualizer {
+                visible: Config.enableMusicVisualizer && AudioVisualizerService.available
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: Math.round(2 * Config.uiScale)
             }
 
             // Barra de progreso interactiva (cuando el reproductor reporta posición/duración)

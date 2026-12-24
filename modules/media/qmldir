@@ -2,3 +2,4 @@ module media
 MediaGlyph 1.0 MediaGlyph.qml
 RoundedImage 1.0 RoundedImage.qml
 MusicPopup 1.0 MusicPopup.qml
+AudioVisualizer 1.0 AudioVisualizer.qml
