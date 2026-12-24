@@ -7,7 +7,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Ventanas reales reportadas por KWin 6.8.4 Wayland vía scripts/kwin-window-bridge.py
+    // Ventanas reales reportadas por KWin 6.8.4 Wayland vía el binario nativo en Rust
     // Formato: [{ id, title, resourceClass, resourceName, desktopFileName, active, minimized, pid }]
     property var windows: []
     property string activeWindowId: ""
@@ -17,8 +17,8 @@ Singleton {
     property var _windowOrder: ({})
     property int _orderSeq: 0
 
-    // Resuelve la ruta real del script incluso a través del symlink de ~/.config/quickshell
-    readonly property string _bridgePath: Quickshell.shellDir + "/scripts/kwin-window-bridge.py"
+    // Binario nativo instalado por scripts/build-native.sh fuera del repositorio
+    readonly property string _bridgePath: Quickshell.env("HOME") + "/.local/bin/mi-shell-kde-window-bridge"
 
     Component.onDestruction: {
         if (bridgeProcess.running) {
@@ -29,7 +29,7 @@ Singleton {
 
     Process {
         id: bridgeProcess
-        command: ["python3", "-u", root._bridgePath]
+        command: [root._bridgePath]
         stdinEnabled: true
         running: true
         stdout: SplitParser {
