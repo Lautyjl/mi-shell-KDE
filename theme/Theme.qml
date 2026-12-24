@@ -1,0 +1,79 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+
+Singleton {
+    id: root
+
+    // Paleta minimalista oscura (negro / grafito / blanco)
+    readonly property color background: "#0d0e11"
+    readonly property color surface: "#15171c"
+    readonly property color surfaceElevated: "#1c1f26"
+    readonly property color surfaceHover: "#252932"
+    readonly property color surfaceActive: "#2f3440"
+    readonly property color surfaceAccent: "#f2f4f7"
+
+    // Texto
+    readonly property color textPrimary: "#f5f7fa"
+    readonly property color textSecondary: "#b0b7c3"
+    readonly property color textMuted: "#737b89"
+    readonly property color textInverse: "#0d0e11"
+
+    // Bordes y divisores
+    readonly property color borderSubtle: Qt.rgba(1, 1, 1, 0.08)
+    readonly property color borderStrong: Qt.rgba(1, 1, 1, 0.16)
+    readonly property color divider: Qt.rgba(1, 1, 1, 0.12)
+
+    // Acentos semánticos discretos (solo para confirmaciones / estados críticos)
+    readonly property color danger: "#e06c75"
+    readonly property color dangerSurface: Qt.rgba(0.878, 0.424, 0.459, 0.16)
+    readonly property color dangerBorder: Qt.rgba(0.878, 0.424, 0.459, 0.40)
+
+    // Opacidad global
+    readonly property real barOpacity: 0.90
+    readonly property real popupOpacity: 0.96
+    readonly property real mutedOpacity: 0.55
+
+    // Tipografía (fuentes instaladas verificadas en Fedora)
+    readonly property string fontFamily: "Noto Sans"
+    readonly property string monoFamily: "Fira Code"
+    readonly property int fontSizeXs: 10
+    readonly property int fontSizeSm: 11
+    readonly property int fontSizeMd: 12
+    readonly property int fontSizeLg: 14
+    readonly property int fontSizeTitle: 15
+
+    // Radios de borde
+    readonly property int radiusSm: 6
+    readonly property int radiusMd: 10
+    readonly property int radiusLg: 14
+    readonly property int radiusPill: 999
+
+    // Espaciados y dimensiones base (se multiplican por Config.uiScale)
+    readonly property int barHeight: 38
+    readonly property int barMarginHorizontal: 10
+    readonly property int barMarginVertical: 6
+    readonly property int barPaddingHorizontal: 8
+    readonly property int pillHeight: 28
+    readonly property int pillPaddingHorizontal: 10
+    readonly property int spacingXs: 4
+    readonly property int spacingSm: 6
+    readonly property int spacingMd: 10
+    readonly property int spacingLg: 14
+    readonly property int popupGap: 8
+    readonly property int popupPadding: 14
+    readonly property int iconSize: 14
+    readonly property int borderWidth: 1
+
+    // Duraciones de animación (ms)
+    readonly property int animFast: 120
+    readonly property int animNormal: 180
+
+    // Colores calculados con opacidad lista para usar en módulos
+    readonly property color barBackground: Qt.rgba(background.r, background.g, background.b, barOpacity)
+    readonly property color popupBackground: Qt.rgba(surface.r, surface.g, surface.b, popupOpacity)
+    readonly property color pillBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.85)
+    readonly property color pillHoverBackground: Qt.rgba(surfaceHover.r, surfaceHover.g, surfaceHover.b, 0.95)
+    readonly property color pillActiveBackground: Qt.rgba(surfaceActive.r, surfaceActive.g, surfaceActive.b, 1.0)
+}

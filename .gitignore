@@ -1,0 +1,22 @@
+# Archivos temporales y de editor
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.zed/
+
+# Logs locales de depuración
+*.log
+/tmp/
+
+# Cachés de QML / Qt
+*.qmlc
+*.jsc
+.qt/
+
+# Overrides locales del usuario (opcional, no versionar secretos)
+config/local.qml
+.env
