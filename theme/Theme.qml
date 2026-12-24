@@ -250,6 +250,39 @@ Singleton {
     readonly property int settingsSwatchSize: 16
     readonly property int settingsScrollBarWidth: 4
 
+    // OSD en pantalla (Fase 8)
+    readonly property int osdWidth: 252
+    readonly property int osdHeight: 56
+    readonly property int osdBottomMargin: 76
+    readonly property int osdIconSize: 18
+    readonly property int osdBarHeight: 6
+
+    // Notificaciones e historial (Fase 8)
+    readonly property int notifWidth: 344
+    readonly property int notifEdgeGap: 12
+    readonly property int notifStackSpacing: 8
+    readonly property int notifIconSize: 32
+    readonly property int notifActionHeight: 26
+    readonly property int notifHistoryWidth: 376
+    readonly property int notifHistoryMaxHeight: 540
+    readonly property int notifBadgeSize: 6
+    readonly property int notifUrgencyBarWidth: 3
+    readonly property int notifProgressHeight: 2
+
+    // Isla Dinámica opcional (Fase 8)
+    readonly property int islandTopMargin: 8
+    readonly property int islandCompactHeight: 34
+    readonly property int islandCompactMinWidth: 88
+    readonly property int islandCompactMaxWidth: 236
+    readonly property int islandOsdWidth: 276
+    readonly property int islandOsdHeight: 50
+    readonly property int islandExpandedWidth: 344
+    readonly property int islandMediaArtSize: 44
+    readonly property int islandMiniArtSize: 18
+    readonly property int islandControlSize: 30
+    readonly property int islandPlaySize: 34
+    readonly property int islandRadiusExpanded: 20
+
     // Duraciones de animación (ms) vinculadas a Config.animationPreset
     readonly property bool animationsEnabled: Config.animationPreset !== "none"
     readonly property int animFast: {

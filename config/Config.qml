@@ -33,6 +33,10 @@ Singleton {
     readonly property bool defaultDockAutoHide: false
     readonly property int defaultDockBottomOffset: 56
     readonly property bool defaultSyncKdeAccent: false
+    readonly property bool defaultEnableOsd: true
+    readonly property bool defaultEnableNotifications: true
+    readonly property bool defaultDoNotDisturb: false
+    readonly property bool defaultEnableDynamicIsland: false
     readonly property var defaultPinnedApps: [
         "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
         "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
@@ -48,7 +52,10 @@ Singleton {
     property bool enableLauncher: true
     property bool enableControlCenter: true
     property bool enableSettings: true
-    property bool enableNotifications: false
+    property bool enableOsd: root.defaultEnableOsd
+    property bool enableNotifications: root.defaultEnableNotifications
+    property bool doNotDisturb: root.defaultDoNotDisturb
+    property bool enableDynamicIsland: root.defaultEnableDynamicIsland
 
     // Posición, escala y estilo general
     // Valores soportados para barPosition: "top" | "bottom"
@@ -90,6 +97,12 @@ Singleton {
 
     // Configuración del launcher (Fase 2)
     property int clipboardMaxItems: 50
+
+    // Configuración de OSD, notificaciones e Isla Dinámica (Fase 8)
+    property int osdTimeoutMs: 1800
+    property int notificationTimeoutMs: 5500
+    property int notificationMaxVisible: 4
+    property int notificationMaxHistory: 60
 
     // Aplicaciones ancladas compartidas (barra única y dock opcional)
     // IDs .desktop reales instalados en Fedora
@@ -348,6 +361,30 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setEnableOsd(enabled) {
+        root.enableOsd = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setEnableNotifications(enabled) {
+        root.enableNotifications = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setDoNotDisturb(enabled) {
+        root.doNotDisturb = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function toggleDoNotDisturb() {
+        root.setDoNotDisturb(!root.doNotDisturb);
+    }
+
+    function setEnableDynamicIsland(enabled) {
+        root.enableDynamicIsland = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
     function resetToDefaults() {
         root.barPosition = root.defaultBarPosition;
         root.barStyle = root.defaultBarStyle;
@@ -364,13 +401,17 @@ Singleton {
         root.dockAutoHide = root.defaultDockAutoHide;
         root.dockBottomOffset = root.defaultDockBottomOffset;
         root.syncKdeAccent = root.defaultSyncKdeAccent;
+        root.enableOsd = root.defaultEnableOsd;
+        root.enableNotifications = root.defaultEnableNotifications;
+        root.doNotDisturb = root.defaultDoNotDisturb;
+        root.enableDynamicIsland = root.defaultEnableDynamicIsland;
         root.pinnedApps = root.defaultPinnedApps.slice();
         root.saveUserConfig();
     }
 
     function buildUserConfigPayload() {
         return {
-            version: 3,
+            version: 4,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -386,6 +427,10 @@ Singleton {
             dockAutoHide: Boolean(root.dockAutoHide),
             dockBottomOffset: root._sanitizeDockBottomOffset(root.dockBottomOffset),
             syncKdeAccent: Boolean(root.syncKdeAccent),
+            enableOsd: Boolean(root.enableOsd),
+            enableNotifications: Boolean(root.enableNotifications),
+            doNotDisturb: Boolean(root.doNotDisturb),
+            enableDynamicIsland: Boolean(root.enableDynamicIsland),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
     }
@@ -427,6 +472,14 @@ Singleton {
                 root.dockBottomOffset = root._sanitizeDockBottomOffset(parsed.dockBottomOffset);
             if (typeof parsed.syncKdeAccent === "boolean")
                 root.syncKdeAccent = parsed.syncKdeAccent;
+            if (typeof parsed.enableOsd === "boolean")
+                root.enableOsd = parsed.enableOsd;
+            if (typeof parsed.enableNotifications === "boolean")
+                root.enableNotifications = parsed.enableNotifications;
+            if (typeof parsed.doNotDisturb === "boolean")
+                root.doNotDisturb = parsed.doNotDisturb;
+            if (typeof parsed.enableDynamicIsland === "boolean")
+                root.enableDynamicIsland = parsed.enableDynamicIsland;
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {
