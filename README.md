@@ -39,7 +39,9 @@ mi-shell-KDE/
 │   ├── ControlService.qml      # Perfiles de energía (D-Bus), Luz nocturna (KWin) y Keep Awake
 │   ├── WindowService.qml       # Ventanas abiertas y tareas reales (KWin 6 bridge)
 │   ├── KdeThemeService.qml     # Lectura reactiva del color de énfasis desde kdeglobals
-│   └── AudioVisualizerService.qml # Ecualizador en vivo con cava (solo mientras reproduce)
+│   ├── AudioVisualizerService.qml # Ecualizador en vivo con cava (solo mientras reproduce)
+│   ├── OsdService.qml          # Estado centralizado del OSD (volumen, mic, Luz nocturna)
+│   └── NotificationService.qml # NotificationServer (con chequeo D-Bus) + historial y DND
 ├── modules/
 │   ├── bar/
 │   │   ├── qmldir
@@ -55,6 +57,18 @@ mi-shell-KDE/
 │   │   ├── qmldir
 │   │   ├── Settings.qml        # Panel visual de configuración en vivo (Overlay, Esc + clic afuera)
 │   │   └── SettingsSwitch.qml  # Interruptor reutilizable estilizado con Theme.qml
+│   ├── osd/
+│   │   ├── qmldir
+│   │   └── Osd.qml             # Cartel OSD minimalista (Overlay, click-through, sin foco)
+│   ├── notifications/
+│   │   ├── qmldir
+│   │   ├── NotificationGlyph.qml   # Iconos vectoriales monocromos de notificaciones
+│   │   ├── NotificationToast.qml   # Toast individual con acciones reales y pausa en hover
+│   │   ├── NotificationPopups.qml  # Pila superior derecha respetando barPosition
+│   │   └── NotificationHistory.qml # Panel de historial con DND y "Limpiar todo"
+│   ├── island/
+│   │   ├── qmldir
+│   │   └── DynamicIsland.qml   # Cápsula opcional arriba-centro (música + OSD integrado)
 │   ├── media/
 │   │   ├── qmldir
 │   │   ├── MediaGlyph.qml      # Iconos vectoriales monocromos de música
@@ -108,15 +122,19 @@ mi-shell-KDE/
   - Botón/logo de inicio: abre/cierra el **launcher propio** (si `Config.enableLauncher` es `false`, usa KRunner como respaldo).
   - Indicador interactivo de **escritorios virtuales reales de KDE Plasma 6** (vía KWin D-Bus): **clic** para cambiar de escritorio, **rueda del ratón** para recorrerlos.
   - Botón discreto de **Vista General (`Overview`)**: muestra todas las ventanas abiertas con un clic.
-  - Separador sutil y fila compacta de **apps ancladas** (`Config.barShowPinnedApps`, iconos reales desde `Config.pinnedApps`, incluye `dev.zed.Zed.desktop`).
+  - Separador sutil y **barra de tareas real** (`Config.barShowPinnedApps`, apps ancladas de `Config.pinnedApps` + ventanas abiertas agrupadas sin duplicar):
+    - **Clic izquierdo inteligente:** si la app no está abierta la lanza; si tiene 1 ventana la minimiza si es la activa visible o la enfoca/desminimiza; si tiene 2 o más ventanas cicla entre ellas (priorizando ventanas no minimizadas si ninguna estaba activa).
+    - **Clic medio:** abre una nueva instancia de la app (si tiene entrada `.desktop`).
+    - **Clic derecho:** abre el menú contextual (`TaskContextMenu`) con acciones de ventana y opción para anclar/desanclar.
 - **Centro:**
   - Fecha y hora: clic para abrir/cerrar el calendario mensual (flechas `‹` / `›`, botón `Hoy`, cierre con `Esc` o clic afuera).
-  - Cápsula compacta de **música MPRIS** (`Config.barShowMedia`, visible solo cuando hay reproducción activa): mini carátula, título corto con elipsis, botón rápido play/pause y clic para abrir el `MusicPopup` compartido (funciona tanto con `barPosition: "top"` como `"bottom"`).
+  - Cápsula compacta de **música MPRIS** (`Config.barShowMedia`, visible solo cuando hay reproducción activa): mini carátula, título corto con elipsis, mini ecualizador (`cava`), botón rápido play/pause y clic para abrir el `MusicPopup` compartido (funciona tanto con `barPosition: "top"` como `"bottom"`).
 - **Derecha:**
   - **Bandeja del sistema** (`Config.barShowTray`): iconos reales de aplicaciones en segundo plano (`Quickshell.Services.SystemTray`: Flameshot, Steam, etc.) con tooltip al pasar el cursor, clic izquierdo para activar, clic medio para acción secundaria, rueda del ratón para scroll y clic derecho para abrir el menú contextual real (`QsMenuOpener`, con submenús, checkboxes, cierre por `Esc` y clic afuera).
   - Indicadores `CPU` y `RAM` (con tooltip mostrando GB usados/totales).
   - Control de volumen (PipeWire): **clic** para silenciar/activar, **rueda del ratón** para subir/bajar.
-  - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye botón discreto de engranaje en el header para abrir la Configuración).
+  - Botón discreto de **Notificaciones** (campana, visible con `Config.enableNotifications`): muestra puntito indicador si hay avisos sin leer y estado tachado cuando **No molestar** está activo; clic para abrir/cerrar el historial.
+  - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye toggle de **No molestar** y engranaje en el header para abrir la Configuración).
   - Botón de sesión: **Bloquear**, **Reiniciar** y **Apagar** (con confirmación antes de reiniciar o apagar, cierre con `Esc` o clic afuera).
 
 ## Launcher y portapapeles (Fase 2)
@@ -127,6 +145,7 @@ El launcher (`modules/launcher/`) lee las aplicaciones reales instaladas en Fedo
 - **`↑` / `↓` (o `Re Pág` / `Av Pág`):** navega entre resultados.
 - **`Enter`:** abre la aplicación seleccionada o vuelve a copiar el elemento del portapapeles.
 - **`Tab`:** alterna entre las pestañas **Aplicaciones** y **Portapapeles**.
+- **Anclar/desanclar apps desde el launcher:** clic en el icono de **pin** de la fila o **clic derecho** sobre la aplicación (se sincroniza al instante con la barra y `user-config.json`).
 - **`Esc` o clic afuera:** cierra el launcher.
 
 ### Control por IPC (para atajos de teclado en KDE)
@@ -184,12 +203,54 @@ quickshell ipc -c mi-shell-KDE call settings toggle
 
 Todos los cambios se aplican en vivo y se guardan automáticamente fuera del repositorio en `~/.config/mi-shell-KDE/user-config.json`:
 - **Barra:** `barPosition` (`"top"` / `"bottom"`), `barStyle` (`"docked"` acoplada sin espacio muerto / `"floating"` flotante), `barFloatingMargin` (`2`–`24 px`, visible en modo flotante), `uiScale` (`0.9`, `1.0`, `1.1`, `1.15`, `1.25`), `barOpacity` (`0.40` – `1.00`).
-- **Interruptores:** `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableMusicVisualizer` (ecualizador con `cava`), `enableDock`, `dockAutoHide` y `syncKdeAccent`.
+- **Interruptores:** `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableMusicVisualizer` (ecualizador con `cava`), `enableDock`, `dockAutoHide`, `syncKdeAccent`, `enableOsd`, `enableNotifications`, `doNotDisturb` y `enableDynamicIsland`.
 - **Apariencia y animaciones (Fase 6):** `colorPreset` (`"monochrome"`, `"tokyo-night"`, `"catppuccin-mocha"`, `"nord"`, `"gruvbox-dark"`) con muestras visuales, `animationPreset` (`"smooth"`, `"snappy"`, `"none"`) y botón directo **"Efectos de ventanas de KDE"** (`kcmshell6 kcm_kwin_effects`).
 - `dockBottomOffset` y `pinnedApps`.
 - Botón **"Restaurar valores por defecto"** con confirmación inline (`Config.resetToDefaults()`).
 
 Con `syncKdeAccent` activado (apagado por defecto para conservar el acento de cada paleta), `services/KdeThemeService.qml` lee y vigila `~/.config/kdeglobals` (`[General] → AccentColor`, con respaldo en `[Colors:Selection] → BackgroundNormal`) y pisa **solo** el color de acento en `theme/Theme.qml` ajustando automáticamente el contraste del texto (`Theme.textInverse`).
+
+## OSD, Notificaciones propias e Isla Dinámica (Fase 8)
+
+### OSD en pantalla (`modules/osd/`)
+- Activado por defecto (`enableOsd: true`), en capa `Overlay`, completamente transparente al mouse (`mask: Region {}`) y sin robar foco de teclado.
+- Aparece ~1.8 s cuando cambia el **volumen/mute de salida**, el **volumen/mute del micrófono** o el estado de **Luz nocturna** (ignorando las lecturas iniciales al arrancar la shell).
+- Si `enableDynamicIsland` está activa, el OSD flotante aparte se desactiva automáticamente y se muestra dentro de la Isla Dinámica para no duplicar carteles.
+
+### Notificaciones propias (`services/NotificationService.qml` + `modules/notifications/`)
+- Activadas por defecto (`enableNotifications: true`).
+- Antes de montar `NotificationServer`, el servicio comprueba vía D-Bus quién posee `org.freedesktop.Notifications`:
+  - Si está libre (como ocurre cuando el applet de notificaciones de Plasma no está activo), toma el bus automáticamente (`daemonActive: true`).
+  - Si `plasmashell` u otro daemon (`dunst`, `mako`, etc.) ya lo tiene tomado, **no cuelga ni ensucia los logs**: muestra el propietario real (`conflictOwner`) en **Configuración** y en el historial con un botón para reintentar.
+- **Popups (toasts):** esquina superior derecha respetando `barPosition` y `popupEdgeOffset` (máximo 4 visibles), icono real, urgencia sutil, botones de acción reales si la app los incluye, cierre con clic y pausa del temporizador al pasar el mouse.
+- **No molestar (`doNotDisturb`):** toggle persistido disponible en **Ajustes Rápidos**, **Configuración** y el historial; silencia los popups pero sigue guardando las notificaciones en el historial.
+- **Cómo ceder el bus desde KDE Plasma (si en alguna sesión `plasmashell` toma `org.freedesktop.Notifications`):**
+  1. Clic derecho en el panel nativo de Plasma → *Entrar en modo de edición*.
+  2. Quitá el applet **Notificaciones** (o la bandeja del sistema si incluye el servicio de notificaciones) desde *Mostrar elementos* / *Configurar Bandeja del sistema → Elementos → Notificaciones → Desactivado*.
+  3. Cerrá y reabrí sesión (o reiniciá `plasmashell`) y pulsá el botón de reintentar en **Configuración → Notificaciones propias**.
+
+### Isla Dinámica opcional (`modules/island/`)
+- Desactivada por defecto (`enableDynamicIsland: false`), pensada especialmente para usar con `barPosition: "bottom"`.
+- Cápsula flotante arriba-centro en capa `Overlay`: en reposo muestra reloj corto (o mini estado de música + ecualizador cuando reproduce) y al hacer clic (o al entrar un evento OSD) se expande suavemente con controles rápidos de música o el indicador OSD integrado.
+
+### Control por IPC de Fase 8
+```bash
+# Alternar No molestar
+quickshell ipc -c mi-shell-KDE call notifications toggleDnd
+
+# Abrir/cerrar historial de notificaciones
+quickshell ipc -c mi-shell-KDE call notifications toggleHistory
+
+# Limpiar todo el historial
+quickshell ipc -c mi-shell-KDE call notifications clear
+
+# Activar/desactivar la Isla Dinámica opcional
+quickshell ipc -c mi-shell-KDE call island toggle
+
+# Expandir o contraer la Isla Dinámica manualmente
+quickshell ipc -c mi-shell-KDE call island expand
+quickshell ipc -c mi-shell-KDE call island collapse
+```
 
 ## Uso diario en KDE Plasma
 
@@ -216,6 +277,9 @@ En **Preferencias del sistema → Teclado → Atajos → Añadir nuevo → Coman
 | Historial del portapapeles | `Meta+V` | `quickshell ipc -c mi-shell-KDE call launcher openClipboard` |
 | Centro de Ajustes Rápidos | `Meta+A` | `quickshell ipc -c mi-shell-KDE call controlcenter toggle` |
 | Panel de Configuración | `Meta+,` | `quickshell ipc -c mi-shell-KDE call settings toggle` |
+| Historial de notificaciones | `Meta+N` | `quickshell ipc -c mi-shell-KDE call notifications toggleHistory` |
+| No molestar | `Meta+Shift+D` | `quickshell ipc -c mi-shell-KDE call notifications toggleDnd` |
+| Isla Dinámica (activar/ocultar) | `Meta+I` | `quickshell ipc -c mi-shell-KDE call island toggle` |
 
 > Si `Meta+V` ya estaba asignado a Klipper nativo, KDE te preguntará si deseás reasignarlo al nuevo comando.
 
