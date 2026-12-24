@@ -10,6 +10,7 @@ Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KD
 - Qt 6.12.1
 - Quickshell `0.2.1` (`sudo dnf install -y quickshell`)
 - PipeWire (`wpctl` / `Quickshell.Services.Pipewire`)
+- Toolchain de Rust (`cargo` / `rustc`) para compilar el puente nativo de ventanas (`native/kwin-window-bridge/`)
 - Opcional para ecualizador de música: `cava` (`0.10.2` verificado en Fedora 45, salida `raw/ascii`)
 - Herramientas de red, Bluetooth y sistema: `nmcli`, `bluetoothctl`, `systemd-inhibit`, `kwriteconfig6`, `kcmshell6`, `qdbus-qt6`, `busctl`, `dbus-monitor`
 - Perfiles de energía vía D-Bus (`org.freedesktop.UPower.PowerProfiles` / `tuned-ppd` en Fedora 45)
@@ -73,20 +74,28 @@ mi-shell-KDE/
 │       ├── qmldir
 │       ├── Launcher.qml        # Lanzador de apps + historial del portapapeles
 │       └── LauncherGlyph.qml   # Iconos vectoriales monocromos del launcher
+├── native/
+│   └── kwin-window-bridge/     # Crate Rust (zbus/async-io) para el puente D-Bus de ventanas KWin 6
+│       ├── Cargo.toml
+│       └── src/main.rs
 ├── scripts/
-│   ├── install.sh              # Crea symlink en ~/.config/quickshell/mi-shell-KDE
+│   ├── install.sh              # Crea symlink en ~/.config/quickshell/mi-shell-KDE y compila binarios nativos
+│   ├── build-native.sh         # Compila e instala ~/.local/bin/mi-shell-kde-window-bridge (release)
 │   ├── dev.sh                  # Lanza quickshell con logs en la terminal
-│   ├── autostart.sh            # Gestiona el servicio systemd de usuario (enable/disable/status)
-│   └── kwin-window-bridge.py   # Puente D-Bus para listar/activar/cerrar ventanas en KWin 6
+│   └── autostart.sh            # Gestiona el servicio systemd de usuario (enable/disable/status)
 ├── AGENTS.md                   # Reglas permanentes para futuras sesiones
 └── ROADMAP.md                  # Plan de fases futuras
 ```
 
 ## Cómo usarla
 
-1. **Enlazar el proyecto en Quickshell** (sin copiar archivos):
+1. **Enlazar el proyecto en Quickshell y compilar el puente nativo en Rust** (instala `~/.local/bin/mi-shell-kde-window-bridge`, sin copiar archivos de QML):
    ```bash
    ./scripts/install.sh
+   ```
+   Si solo querés recompilar el binario nativo:
+   ```bash
+   ./scripts/build-native.sh
    ```
 2. **Probarla viendo logs en vivo en la terminal:**
    ```bash
