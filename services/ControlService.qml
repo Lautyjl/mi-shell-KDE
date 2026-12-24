@@ -36,11 +36,16 @@ Singleton {
         onTriggered: root.refresh()
     }
 
+    // Refresco de confirmación por si KWin tarda en aplicar la transición
     Timer {
         id: nightLightRefreshTimer
-        interval: 350
+        interval: 450
         repeat: false
-        onTriggered: root.refreshNightLight()
+        onTriggered: {
+            root.refreshNightLight();
+            if (root.nightLightBusy)
+                root.nightLightBusy = false;
+        }
     }
 
     Timer {
@@ -101,7 +106,6 @@ Singleton {
     Process {
         id: nightLightToggleProcess
         onExited: function() {
-            root.nightLightBusy = false;
             nightLightRefreshTimer.restart();
         }
     }
@@ -244,11 +248,34 @@ Singleton {
         const next = !root.nightLightEnabled;
         root.nightLightBusy = true;
         root.nightLightEnabled = next;
-        nightLightToggleProcess.command = [
-            "/usr/bin/sh", "-c",
-            "kwriteconfig6 --file kwinrc --group NightColor --key Active " + (next ? "true" : "false") +
-            " && qdbus-qt6 org.kde.KWin /KWin reconfigure"
-        ];
+
+        // KWin 6.8.4 recarga NightLight vía KConfigWatcher (señal D-Bus de kwriteconfig6 --notify),
+        // no con `qdbus-qt6 org.kde.KWin /KWin reconfigure`.
+        // Además, kwriteconfig6 --notify solo emite si el valor cambia en kwinrc, por eso
+        // forzamos cambio real si kwinrc quedó desincronizado respecto a KWin en ejecución.
+        const script = next
+            ? "DAY=$(kreadconfig6 --file kwinrc --group NightColor --key DayTemperature); " +
+              "NIGHT=$(kreadconfig6 --file kwinrc --group NightColor --key NightTemperature); " +
+              "CUR=$(kreadconfig6 --file kwinrc --group NightColor --key Active); " +
+              "case \"$DAY\" in ''|*[!0-9]*) DAY=6500;; esac; " +
+              "case \"$NIGHT\" in ''|*[!0-9]*) NIGHT=0;; esac; " +
+              "if [ \"$NIGHT\" -le 0 ] || [ \"$NIGHT\" -ge \"$DAY\" ]; then " +
+              "  kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature --type int --notify 3800; " +
+              "fi; " +
+              "kwriteconfig6 --file kwinrc --group NightColor --key Mode --notify Constant; " +
+              "if [ \"$CUR\" = \"true\" ]; then " +
+              "  kwriteconfig6 --file kwinrc --group NightColor --key Active --type bool --notify false; " +
+              "  sleep 0.05; " +
+              "fi; " +
+              "kwriteconfig6 --file kwinrc --group NightColor --key Active --type bool --notify true"
+            : "CUR=$(kreadconfig6 --file kwinrc --group NightColor --key Active); " +
+              "if [ \"$CUR\" = \"false\" ]; then " +
+              "  kwriteconfig6 --file kwinrc --group NightColor --key Active --type bool --notify true; " +
+              "  sleep 0.05; " +
+              "fi; " +
+              "kwriteconfig6 --file kwinrc --group NightColor --key Active --type bool --notify false";
+
+        nightLightToggleProcess.command = ["/usr/bin/sh", "-c", script];
         nightLightToggleProcess.running = true;
     }
 
