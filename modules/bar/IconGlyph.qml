@@ -147,6 +147,15 @@ Canvas {
             ctx.stroke();
             break;
 
+        case "overview":
+            // Tres rectángulos representando la Vista General de ventanas
+            ctx.beginPath();
+            ctx.roundedRect(1.8, 2.6, 5.4, 4.6, 1.1, 1.1);
+            ctx.roundedRect(8.8, 2.6, 5.4, 4.6, 1.1, 1.1);
+            ctx.roundedRect(4.2, 8.8, 7.6, 4.6, 1.1, 1.1);
+            ctx.stroke();
+            break;
+
         case "close":
             ctx.beginPath();
             ctx.moveTo(4.0, 4.0);

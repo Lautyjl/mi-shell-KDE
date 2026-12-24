@@ -23,7 +23,9 @@ Singleton {
     property bool barReserveSpace: true
     property bool showSeconds: false
     property bool showCpuRam: true
-    property bool showActiveWindow: true
+    property bool showVirtualDesktops: true
+    property bool showOverviewButton: true
+    property bool showActiveWindow: false
     property bool showDate: true
 
     // Intervalos de actualización (en ms)
@@ -35,4 +37,7 @@ Singleton {
 
     // Texto alternativo si KWin no expone título de ventana por Wayland
     property string fallbackWindowTitle: "Escritorio"
+
+    // Configuración del launcher (Fase 2)
+    property int clipboardMaxItems: 50
 }

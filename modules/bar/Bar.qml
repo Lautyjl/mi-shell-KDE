@@ -40,7 +40,7 @@ PanelWindow {
         border.width: Theme.borderWidth
         border.color: Theme.borderSubtle
 
-        // --- Sección izquierda: inicio + título de ventana activa ---
+        // --- Sección izquierda: inicio + escritorios virtuales + Vista General ---
         RowLayout {
             id: leftSection
             anchors.left: parent.left
@@ -50,7 +50,9 @@ PanelWindow {
 
             BarPill {
                 id: startPill
+                hostWindow: barWindow
                 horizontalPadding: Math.round(9 * Config.uiScale)
+                tooltipText: "Aplicaciones"
                 onClicked: {
                     barWindow.calendarOpen = false;
                     barWindow.sessionOpen = false;
@@ -64,6 +66,110 @@ PanelWindow {
                 }
             }
 
+            // Indicador interactivo de escritorios virtuales reales de KDE Plasma 6
+            Rectangle {
+                id: desktopsGroup
+                visible: Config.showVirtualDesktops && KWinService.desktopCount > 0
+                implicitHeight: Math.round(Theme.pillHeight * Config.uiScale)
+                implicitWidth: desktopsRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale)
+                radius: Theme.radiusPill
+                color: Theme.pillBackground
+                border.width: Theme.borderWidth
+                border.color: Theme.borderSubtle
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.NoButton
+                    onWheel: function(wheel) {
+                        if (wheel.angleDelta.y !== 0) {
+                            KWinService.cycleDesktop(wheel.angleDelta.y > 0 ? -1 : 1);
+                            wheel.accepted = true;
+                        }
+                    }
+                }
+
+                RowLayout {
+                    id: desktopsRow
+                    anchors.centerIn: parent
+                    spacing: Math.round(2 * Config.uiScale)
+
+                    Repeater {
+                        model: KWinService.desktops
+
+                        Rectangle {
+                            id: wsBtn
+                            required property var modelData
+                            required property int index
+
+                            readonly property bool isCurrent: modelData.id === KWinService.currentDesktopId
+                            readonly property string labelText: KWinService.desktopCount === 1
+                                ? modelData.name
+                                : String(index + 1)
+
+                            implicitHeight: Math.round((Theme.pillHeight - 6) * Config.uiScale)
+                            implicitWidth: Math.max(
+                                Math.round(24 * Config.uiScale),
+                                wsLabel.implicitWidth + Math.round(12 * Config.uiScale)
+                            )
+                            radius: Theme.radiusPill
+                            color: wsBtn.isCurrent
+                                ? Theme.surfaceAccent
+                                : (wsMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
+
+                            Text {
+                                id: wsLabel
+                                anchors.centerIn: parent
+                                text: wsBtn.labelText
+                                color: wsBtn.isCurrent
+                                    ? Theme.textInverse
+                                    : (wsMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                                font.family: KWinService.desktopCount === 1 ? Theme.fontFamily : Theme.monoFamily
+                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                font.weight: wsBtn.isCurrent ? Font.DemiBold : Font.Normal
+                            }
+
+                            MouseArea {
+                                id: wsMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    barWindow.calendarOpen = false;
+                                    barWindow.sessionOpen = false;
+                                    KWinService.switchDesktop(wsBtn.modelData.id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Botón discreto para abrir la Vista General de ventanas de KDE (Overview)
+            BarPill {
+                id: overviewPill
+                hostWindow: barWindow
+                visible: Config.showOverviewButton
+                subtle: true
+                horizontalPadding: Math.round(8 * Config.uiScale)
+                tooltipText: "Vista general"
+                onClicked: {
+                    barWindow.calendarOpen = false;
+                    barWindow.sessionOpen = false;
+                    KWinService.toggleOverview();
+                }
+
+                IconGlyph {
+                    name: "overview"
+                    size: Math.round(Theme.iconSize * Config.uiScale)
+                    strokeColor: overviewPill.hovered ? Theme.textPrimary : Theme.textSecondary
+                }
+            }
+
+            // Título de ventana activa (desactivado por defecto en KWin Wayland)
             BarPill {
                 id: windowPill
                 visible: Config.showActiveWindow

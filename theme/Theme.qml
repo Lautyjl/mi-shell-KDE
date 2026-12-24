@@ -31,9 +31,10 @@ Singleton {
     readonly property color dangerBorder: Qt.rgba(0.878, 0.424, 0.459, 0.40)
 
     // Opacidad global
-    readonly property real barOpacity: 0.90
+    readonly property real barOpacity: 0.92
     readonly property real popupOpacity: 0.96
     readonly property real mutedOpacity: 0.55
+    readonly property real scrimOpacity: 0.45
 
     // Tipografía (fuentes instaladas verificadas en Fedora)
     readonly property string fontFamily: "Noto Sans"
@@ -65,6 +66,11 @@ Singleton {
     readonly property int popupPadding: 14
     readonly property int iconSize: 14
     readonly property int borderWidth: 1
+    readonly property int launcherWidth: 620
+    readonly property int launcherHeight: 500
+    readonly property int launcherItemHeight: 48
+    readonly property int launcherIconSize: 28
+    readonly property int launcherTopOffset: 96
 
     // Duraciones de animación (ms)
     readonly property int animFast: 120
@@ -74,7 +80,9 @@ Singleton {
     readonly property color transparent: "transparent"
     readonly property color barBackground: Qt.rgba(background.r, background.g, background.b, barOpacity)
     readonly property color popupBackground: Qt.rgba(surface.r, surface.g, surface.b, popupOpacity)
-    readonly property color pillBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.85)
-    readonly property color pillHoverBackground: Qt.rgba(surfaceHover.r, surfaceHover.g, surfaceHover.b, 0.95)
+    readonly property color scrimBackground: Qt.rgba(background.r, background.g, background.b, scrimOpacity)
+    readonly property color pillBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.90)
+    readonly property color pillHoverBackground: Qt.rgba(surfaceHover.r, surfaceHover.g, surfaceHover.b, 0.96)
     readonly property color pillActiveBackground: Qt.rgba(surfaceActive.r, surfaceActive.g, surfaceActive.b, 1.0)
+    readonly property color badgeBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.95)
 }

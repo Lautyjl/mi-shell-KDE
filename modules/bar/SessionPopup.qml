@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Wayland
 import "../../config"
 import "../../services"
 import "../../theme"
 
-PopupWindow {
+PanelWindow {
     id: root
 
     property var barWindow: null
@@ -14,26 +15,61 @@ PopupWindow {
 
     // "" | "reboot" | "poweroff"
     property string pendingAction: ""
+    property real cardX: 0
+
+    readonly property bool isBottom: Config.barPosition === "bottom"
+    readonly property int cardWidth: Math.round(230 * Config.uiScale)
+    readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
+    readonly property int cardGap: Math.max(
+        0,
+        Math.round(Theme.popupGap * Config.uiScale) - (root.barWindow ? root.barWindow.scaledMarginV : 0)
+    )
 
     signal closeRequested()
 
+    screen: root.barWindow ? root.barWindow.screen : null
     visible: root.open
     color: Theme.transparent
-    implicitWidth: Math.round(230 * Config.uiScale)
-    implicitHeight: card.implicitHeight
+    exclusionMode: ExclusionMode.Ignore
 
-    anchor.window: root.barWindow
-    anchor.item: root.anchorItem
-    anchor.edges: Config.barPosition === "bottom" ? Edges.Top : Edges.Bottom
-    anchor.gravity: Config.barPosition === "bottom" ? Edges.Top : Edges.Bottom
-    anchor.adjustment: PopupAdjustment.Slide
-    anchor.margins.top: Config.barPosition === "bottom" ? 0 : Math.round(Theme.popupGap * Config.uiScale)
-    anchor.margins.bottom: Config.barPosition === "bottom" ? Math.round(Theme.popupGap * Config.uiScale) : 0
+    anchors {
+        left: true
+        right: true
+        top: true
+        bottom: true
+    }
+
+    margins {
+        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.implicitHeight : 0)
+        bottom: root.isBottom ? (root.barWindow ? root.barWindow.implicitHeight : 0) : 0
+    }
+
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "mi-shell-session"
+    WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     onOpenChanged: {
         root.pendingAction = "";
+        if (root.open) {
+            Qt.callLater(function() {
+                root.updateCardPosition();
+                card.forceActiveFocus();
+            });
+        }
+    }
+
+    onWidthChanged: {
         if (root.open)
-            card.forceActiveFocus();
+            root.updateCardPosition();
+    }
+
+    function updateCardPosition() {
+        if (!root.barWindow || !root.anchorItem || root.width <= 0)
+            return;
+        const pos = root.anchorItem.mapToItem(root.barWindow.contentItem, 0, 0);
+        const rawX = pos.x + root.anchorItem.width - root.cardWidth;
+        const maxX = Math.max(root.edgePad, root.width - root.cardWidth - root.edgePad);
+        root.cardX = Math.max(root.edgePad, Math.min(maxX, Math.round(rawX)));
     }
 
     function executeConfirmedAction() {
@@ -47,15 +83,31 @@ PopupWindow {
         }
     }
 
+    // Capa invisible para cerrar al hacer clic afuera del popup
+    MouseArea {
+        id: clickAwayArea
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onClicked: root.closeRequested()
+    }
+
     Rectangle {
         id: card
-        width: root.implicitWidth
-        implicitHeight: layout.implicitHeight + Math.round(Theme.popupPadding * Config.uiScale) * 2
+        x: root.cardX
+        y: root.isBottom
+            ? Math.max(root.edgePad, root.height - height - root.cardGap)
+            : root.cardGap
+        width: root.cardWidth
+        height: Math.min(
+            layout.implicitHeight + Math.round(Theme.popupPadding * Config.uiScale) * 2,
+            Math.max(100, root.height - root.cardGap - root.edgePad)
+        )
         radius: Theme.radiusLg
         color: Theme.popupBackground
         border.width: Theme.borderWidth
         border.color: Theme.borderStrong
         focus: true
+        clip: true
 
         Keys.onEscapePressed: {
             if (root.pendingAction.length > 0)
@@ -64,9 +116,17 @@ PopupWindow {
                 root.closeRequested();
         }
 
+        // Evita que los clics dentro de la tarjeta cierren el popup
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        }
+
         ColumnLayout {
             id: layout
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: Math.round(Theme.popupPadding * Config.uiScale)
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
