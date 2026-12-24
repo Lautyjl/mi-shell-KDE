@@ -17,6 +17,10 @@ Thumbs.db
 *.jsc
 .qt/
 
+# Artefactos de compilación nativa (Rust)
+native/**/target/
+native/kwin-window-bridge/mi-shell-kde-window-bridge
+
 # Overrides locales del usuario (opcional, no versionar secretos)
 config/local.qml
 .env

@@ -1,0 +1,24 @@
+[package]
+name = "mi-shell-kde-window-bridge"
+version = "0.1.0"
+edition = "2024"
+description = "Puente nativo orientado a eventos entre KWin 6 (Wayland) y mi-shell-KDE"
+publish = false
+
+[[bin]]
+name = "mi-shell-kde-window-bridge"
+path = "src/main.rs"
+
+[dependencies]
+async-io = "2"
+futures-lite = "2"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zbus = { version = "5", default-features = false, features = ["async-io"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
