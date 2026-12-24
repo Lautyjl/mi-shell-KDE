@@ -22,16 +22,19 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - Toggle desde `Config.qml` (`enableLauncher`) y comandos IPC (`quickshell ipc -c mi-shell-KDE call launcher ...`).
 
 ## Fase 3 — Dock + widget de música MPRIS (Completada)
-- `modules/dock/`: dock flotante minimalista configurable (`bottom` / `left` / `right`, `autoHide`, `dockBottomOffset` para no pisar el panel nativo de KDE y `dockPinnedApps` con IDs `.desktop` reales).
+- `modules/dock/`: dock flotante minimalista configurable (`bottom` / `left` / `right`, `autoHide`, `dockBottomOffset` y `pinnedApps` / alias `dockPinnedApps`). Queda como módulo opcional apagado por defecto (`enableDock: false`) al unificarse en la barra única.
+- `modules/media/`: componentes compartidos (`MusicPopup.qml`, `RoundedImage.qml`, `MediaGlyph.qml`) reutilizables tanto desde la barra (`top`/`bottom`) como desde el dock.
 - `services/MediaService.qml` usando `Quickshell.Services.Mpris` (detección de reproductores activos, selector, metadatos, carátula, progreso y controles).
-- Cápsula compacta de música integrada al dock y popup completo (`MusicPopup.qml`) en capa `Overlay` con cierre por `Esc` y clic afuera.
+- Apps ancladas (`dev.zed.Zed.desktop` incluido) y cápsula compacta de música integradas en la barra única.
 
-## Fase 4 — Panel de ajustes rápidos (Control Center)
-- `modules/controlcenter/`: panel desplegable unificado para:
-  - Audio (dispositivos de salida/entrada y volumen por app con PipeWire).
-  - Wi-Fi / Red (`Quickshell.Networking`).
-  - Bluetooth (`Quickshell.Bluetooth`).
-  - Luz nocturna (integración con KDE / KWin Night Light vía DBus).
+## Fase 4 — Panel de ajustes rápidos / Control Center (Completada)
+- Servicios livianos en `services/`:
+  - `NetworkService.qml` (`nmcli`): estado de red Wi-Fi/Ethernet, toggle Wi-Fi y lista rápida de redes cercanas con botón conectar/desconectar.
+  - `BluetoothService.qml` (`bluetoothctl`): estado del adaptador, toggle encender/apagar y dispositivos emparejados con conectar/desconectar.
+  - `SystemService.qml` ampliado (`Quickshell.Services.Pipewire`): salidas y entradas reales de audio, cambio de predeterminado con un clic, volumen y mute de salida y micrófono.
+  - `ControlService.qml`: perfiles de energía vía D-Bus (`tuned-ppd` / `org.freedesktop.UPower.PowerProfiles`), toggle de Luz nocturna de KDE Plasma (KWin D-Bus + `kwriteconfig6`) y toggle "Mantener despierto" (`systemd-inhibit` con liberación limpia).
+- `modules/controlcenter/`: popup flotante minimalista (`Overlay`, `WlrKeyboardFocus.Exclusive`, `Esc` + clic afuera, posicionado tanto en `"top"` como `"bottom"`) con sliders de audio/micrófono, selectores inline de dispositivos, cuadrícula de toggles rápidos y subvistas desplegables para Wi-Fi y Bluetooth.
+- Comando IPC: `quickshell ipc -c mi-shell-KDE call controlcenter toggle`.
 
 ## Fase 5 — Panel de configuración visual + sincronización con KDE
 - Interfaz gráfica para editar opciones de `config/Config.qml` en vivo y guardarlas de forma persistente.

@@ -1,0 +1,4 @@
+module controlcenter
+ControlCenter 1.0 ControlCenter.qml
+ControlGlyph 1.0 ControlGlyph.qml
+ControlSlider 1.0 ControlSlider.qml
