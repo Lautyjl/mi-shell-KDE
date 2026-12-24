@@ -124,9 +124,12 @@ Singleton {
         "sys.stdout.write(json.dumps({'entries': entries, 'hidden': hidden}))\n"
 
     readonly property string _launchScript:
-        "import os, re, subprocess, sys\n" +
+        "import os, re, shutil, subprocess, sys, time\n" +
         "exec_str = sys.argv[1]\n" +
         "work_dir = sys.argv[2] if len(sys.argv) > 2 else ''\n" +
+        "app_id = sys.argv[3] if len(sys.argv) > 3 else ''\n" +
+        "app_name = sys.argv[4] if len(sys.argv) > 4 else ''\n" +
+        "run_in_terminal = (sys.argv[5] == '1') if len(sys.argv) > 5 else False\n" +
         "def split_desktop_exec(s):\n" +
         "    args = []\n" +
         "    buf = []\n" +
@@ -181,6 +184,35 @@ Singleton {
         "    if has_token:\n" +
         "        args.append(''.join(buf))\n" +
         "    return args\n" +
+        "def sanitize_unit_slug(raw):\n" +
+        "    s = (raw or '').strip()\n" +
+        "    if s.lower().endswith('.desktop'):\n" +
+        "        s = s[:-8]\n" +
+        "    s = re.sub(r'[^A-Za-z0-9_.]+', '-', s)\n" +
+        "    s = re.sub(r'-+', '-', s).strip('-.')\n" +
+        "    return (s[:64].rstrip('-.') or 'app')\n" +
+        "def find_systemd_run():\n" +
+        "    sr = shutil.which('systemd-run')\n" +
+        "    if not sr:\n" +
+        "        return None\n" +
+        "    xdg_rt = os.environ.get('XDG_RUNTIME_DIR', '')\n" +
+        "    dbus = os.environ.get('DBUS_SESSION_BUS_ADDRESS', '')\n" +
+        "    has_sock = bool(xdg_rt and os.path.exists(os.path.join(xdg_rt, 'systemd', 'private')))\n" +
+        "    if not dbus and not has_sock:\n" +
+        "        return None\n" +
+        "    return sr\n" +
+        "def wrap_terminal(cmd):\n" +
+        "    for term, args in (\n" +
+        "        ('xdg-terminal-exec', []),\n" +
+        "        ('konsole', ['-e']),\n" +
+        "        ('kitty', ['--']),\n" +
+        "        ('alacritty', ['-e']),\n" +
+        "        ('xterm', ['-e']),\n" +
+        "    ):\n" +
+        "        tbin = shutil.which(term)\n" +
+        "        if tbin:\n" +
+        "            return [tbin] + args + cmd\n" +
+        "    return cmd\n" +
         "tokens = split_desktop_exec(exec_str)\n" +
         "clean = []\n" +
         "field_codes = {'%f','%F','%u','%U','%d','%D','%n','%N','%i','%c','%k','%v','%m'}\n" +
@@ -195,17 +227,53 @@ Singleton {
         "if not clean:\n" +
         "    sys.exit(0)\n" +
         "env = os.environ.copy()\n" +
+        "env_pairs = []\n" +
         "env_assign = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')\n" +
-        "while clean and env_assign.match(clean[0]):\n" +
-        "    k, v = clean.pop(0).split('=', 1)\n" +
+        "if clean[0] in ('env', '/usr/bin/env'):\n" +
+        "    idx = 1\n" +
+        "    while idx < len(clean) and env_assign.match(clean[idx]):\n" +
+        "        idx += 1\n" +
+        "    if idx < len(clean) and not clean[idx].startswith('-'):\n" +
+        "        env_pairs = clean[1:idx]\n" +
+        "        clean = clean[idx:]\n" +
+        "else:\n" +
+        "    idx = 0\n" +
+        "    while idx < len(clean) and env_assign.match(clean[idx]):\n" +
+        "        idx += 1\n" +
+        "    if idx > 0 and idx < len(clean):\n" +
+        "        env_pairs = clean[:idx]\n" +
+        "        clean = clean[idx:]\n" +
+        "for kv in env_pairs:\n" +
+        "    k, v = kv.split('=', 1)\n" +
         "    env[k] = v\n" +
         "if not clean:\n" +
         "    sys.exit(0)\n" +
         "clean[0] = os.path.expanduser(clean[0])\n" +
-        "cwd = os.path.expanduser(work_dir) if work_dir else None\n" +
+        "if run_in_terminal:\n" +
+        "    clean = wrap_terminal(clean)\n" +
+        "cwd = os.path.expanduser(work_dir.strip()) if work_dir else ''\n" +
         "if cwd and not os.path.isdir(cwd):\n" +
-        "    cwd = None\n" +
-        "subprocess.Popen(clean, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)\n"
+        "    cwd = ''\n" +
+        "systemd_run = find_systemd_run()\n" +
+        "if systemd_run:\n" +
+        "    slug = sanitize_unit_slug(app_id or app_name or os.path.basename(clean[0]))\n" +
+        "    unit = f'app-mi-shell-{slug}-{int(time.time() * 1000)}-{os.urandom(2).hex()}'\n" +
+        "    desc = (app_name or slug).replace('\\n', ' ').replace('\\r', ' ').strip() or 'Application'\n" +
+        "    launch_cmd = [\n" +
+        "        systemd_run, '--user', '--scope', '--collect', '--quiet',\n" +
+        "        '--slice=app.slice',\n" +
+        "        f'--unit={unit}',\n" +
+        "        f'--description={desc}',\n" +
+        "    ]\n" +
+        "    if cwd:\n" +
+        "        launch_cmd.append(f'--working-directory={cwd}')\n" +
+        "    for kv in env_pairs:\n" +
+        "        launch_cmd.append(f'--setenv={kv}')\n" +
+        "    launch_cmd.append('--')\n" +
+        "    launch_cmd.extend(clean)\n" +
+        "else:\n" +
+        "    launch_cmd = clean\n" +
+        "subprocess.Popen(launch_cmd, cwd=(cwd or None), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)\n"
 
     Component.onCompleted: {
         root.rebuild();
@@ -647,16 +715,16 @@ Singleton {
     function launch(app) {
         if (!app)
             return;
-        if (app.runInTerminal && app.entry) {
-            app.entry.execute();
-            return;
-        }
         const execStr = String(app.execString || "").trim();
         if (execStr.length > 0) {
+            // Lanza cada app en su propio scope systemd (app.slice) con fallback automático si systemd-run no está disponible
             Quickshell.execDetached([
                 "python3", "-c", root._launchScript,
                 execStr,
-                String(app.workingDirectory || "")
+                String(app.workingDirectory || ""),
+                String(app.id || ""),
+                String(app.name || ""),
+                app.runInTerminal ? "1" : "0"
             ]);
             return;
         }
