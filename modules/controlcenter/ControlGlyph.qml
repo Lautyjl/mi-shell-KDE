@@ -242,6 +242,23 @@ Canvas {
             ctx.lineTo(4.0, 12.0);
             ctx.stroke();
             break;
+
+        case "settings":
+            // Engranaje minimalista
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 2.3, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 4.9, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let i = 0; i < 8; i++) {
+                const a = (Math.PI * 2 * i) / 8;
+                ctx.beginPath();
+                ctx.moveTo(8.0 + Math.cos(a) * 4.9, 8.0 + Math.sin(a) * 4.9);
+                ctx.lineTo(8.0 + Math.cos(a) * 6.5, 8.0 + Math.sin(a) * 6.5);
+                ctx.stroke();
+            }
+            break;
         }
 
         ctx.restore();

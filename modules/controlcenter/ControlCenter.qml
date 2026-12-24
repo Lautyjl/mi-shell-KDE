@@ -32,6 +32,7 @@ PanelWindow {
     )
 
     signal closeRequested()
+    signal settingsRequested()
 
     function openPanel() {
         root.open = true;
@@ -271,6 +272,33 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: BluetoothService.togglePower()
+                    }
+                }
+
+                // Abrir panel de configuración visual (Fase 5)
+                Rectangle {
+                    visible: Config.enableSettings
+                    implicitWidth: Math.round(26 * Config.uiScale)
+                    implicitHeight: Math.round(26 * Config.uiScale)
+                    radius: Theme.radiusSm
+                    color: settingsBtnMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+
+                    ControlGlyph {
+                        anchors.centerIn: parent
+                        name: "settings"
+                        size: Math.round(13 * Config.uiScale)
+                        strokeColor: settingsBtnMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                    }
+
+                    MouseArea {
+                        id: settingsBtnMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.closeRequested();
+                            root.settingsRequested();
+                        }
                     }
                 }
 

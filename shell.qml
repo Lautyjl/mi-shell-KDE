@@ -7,14 +7,17 @@ import "./modules/bar"
 import "./modules/dock"
 import "./modules/launcher"
 import "./modules/controlcenter"
+import "./modules/settings"
 
 ShellRoot {
     id: root
 
     property bool controlCenterOpen: false
+    property bool settingsOpen: false
 
     function toggleLauncher() {
         root.controlCenterOpen = false;
+        root.settingsOpen = false;
         if (barLoader.item)
             barLoader.item.closeLocalPopups();
         if (Config.enableLauncher && launcherLoader.item) {
@@ -27,11 +30,23 @@ ShellRoot {
     function toggleControlCenter() {
         if (!Config.enableControlCenter)
             return;
+        root.settingsOpen = false;
         if (launcherLoader.item)
             launcherLoader.item.close();
         if (barLoader.item)
             barLoader.item.closeLocalPopups();
         root.controlCenterOpen = !root.controlCenterOpen;
+    }
+
+    function toggleSettings() {
+        if (!Config.enableSettings)
+            return;
+        root.controlCenterOpen = false;
+        if (launcherLoader.item)
+            launcherLoader.item.close();
+        if (barLoader.item)
+            barLoader.item.closeLocalPopups();
+        root.settingsOpen = !root.settingsOpen;
     }
 
     // Barra única principal minimalista (Fase 1 + apps ancladas y música MPRIS)
@@ -68,6 +83,22 @@ ShellRoot {
             anchorItem: barLoader.item ? barLoader.item.controlCenterAnchor : null
             open: root.controlCenterOpen
             onCloseRequested: root.controlCenterOpen = false
+            onSettingsRequested: {
+                root.controlCenterOpen = false;
+                if (Config.enableSettings)
+                    root.settingsOpen = true;
+            }
+        }
+    }
+
+    // Panel de Configuración Visual (Fase 5)
+    Loader {
+        id: settingsLoader
+        active: Config.enableSettings
+        sourceComponent: Settings {
+            barWindow: barLoader.item
+            open: root.settingsOpen
+            onCloseRequested: root.settingsOpen = false
         }
     }
 
@@ -82,6 +113,7 @@ ShellRoot {
 
         function open(): void {
             root.controlCenterOpen = false;
+            root.settingsOpen = false;
             if (barLoader.item)
                 barLoader.item.closeLocalPopups();
             if (Config.enableLauncher && launcherLoader.item)
@@ -92,6 +124,7 @@ ShellRoot {
 
         function openClipboard(): void {
             root.controlCenterOpen = false;
+            root.settingsOpen = false;
             if (barLoader.item)
                 barLoader.item.closeLocalPopups();
             if (Config.enableLauncher && launcherLoader.item)
@@ -116,6 +149,7 @@ ShellRoot {
         function open(): void {
             if (!Config.enableControlCenter)
                 return;
+            root.settingsOpen = false;
             if (launcherLoader.item)
                 launcherLoader.item.close();
             if (barLoader.item)
@@ -125,6 +159,31 @@ ShellRoot {
 
         function close(): void {
             root.controlCenterOpen = false;
+        }
+    }
+
+    // IPC para controlar el Panel de Configuración Visual (Fase 5)
+    // Ej: quickshell ipc -c mi-shell-KDE call settings toggle
+    IpcHandler {
+        target: "settings"
+
+        function toggle(): void {
+            root.toggleSettings();
+        }
+
+        function open(): void {
+            if (!Config.enableSettings)
+                return;
+            root.controlCenterOpen = false;
+            if (launcherLoader.item)
+                launcherLoader.item.close();
+            if (barLoader.item)
+                barLoader.item.closeLocalPopups();
+            root.settingsOpen = true;
+        }
+
+        function close(): void {
+            root.settingsOpen = false;
         }
     }
 }
