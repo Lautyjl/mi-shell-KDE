@@ -13,8 +13,22 @@ PanelWindow {
     property var barWindow: null
     property bool open: false
     property bool confirmingReset: false
+    property real openProgress: root.open ? 1.0 : 0.0
+
+    Behavior on openProgress {
+        NumberAnimation {
+            duration: root.open ? Theme.animNormal : Theme.animFast
+            easing.type: root.open ? Easing.OutCubic : Easing.InCubic
+        }
+    }
 
     readonly property var scalePresets: [0.9, 1.0, 1.1, 1.15, 1.25]
+    readonly property int minFloatingMargin: 2
+    readonly property int floatingMarginSpan: 22
+    readonly property real normalizedFloatingMargin: Math.max(
+        0.0,
+        Math.min(1.0, (Config.barFloatingMargin - root.minFloatingMargin) / root.floatingMarginSpan)
+    )
     readonly property int cardWidth: Math.round(Theme.settingsWidth * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.spacingLg * Config.uiScale)
     readonly property int maxCardHeight: Math.min(
@@ -43,7 +57,7 @@ PanelWindow {
     }
 
     screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.open
+    visible: root.open || root.openProgress > 0.001
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -75,6 +89,7 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Theme.scrimBackground
+        opacity: root.openProgress
 
         MouseArea {
             anchors.fill: parent
@@ -101,6 +116,13 @@ PanelWindow {
         border.color: Theme.borderStrong
         focus: true
         clip: true
+        opacity: root.openProgress
+        scale: Theme.animationsEnabled ? (0.97 + 0.03 * root.openProgress) : 1.0
+        transform: Translate {
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
+                : 0
+        }
 
         Keys.onEscapePressed: {
             if (root.confirmingReset)
@@ -295,6 +317,114 @@ PanelWindow {
                                                     onClicked: Config.setBarPosition(posBtn.modelData.value)
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Estilo de la barra (Acoplada / Flotante)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Estilo de barra"
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    RowLayout {
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Repeater {
+                                            model: [
+                                                { label: "Acoplada", value: "docked" },
+                                                { label: "Flotante", value: "floating" }
+                                            ]
+
+                                            Rectangle {
+                                                id: styleBtn
+                                                required property var modelData
+                                                readonly property bool selected: Config.barStyle === styleBtn.modelData.value
+
+                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
+                                                implicitWidth: Math.round(styleLabel.implicitWidth + Math.round(22 * Config.uiScale))
+                                                radius: Theme.radiusSm
+                                                color: styleBtn.selected
+                                                    ? Theme.surfaceAccent
+                                                    : (styleMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                                border.width: Theme.borderWidth
+                                                border.color: styleBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
+
+                                                Behavior on color {
+                                                    ColorAnimation { duration: Theme.animFast }
+                                                }
+
+                                                Text {
+                                                    id: styleLabel
+                                                    anchors.centerIn: parent
+                                                    text: styleBtn.modelData.label
+                                                    renderType: Text.NativeRendering
+                                                    color: styleBtn.selected ? Theme.textInverse : Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    font.weight: styleBtn.selected ? Font.DemiBold : Font.Normal
+                                                }
+
+                                                MouseArea {
+                                                    id: styleMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: Config.setBarStyle(styleBtn.modelData.value)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Margen flotante (solo visible cuando barStyle === "floating")
+                                ColumnLayout {
+                                    visible: Config.barStyle === "floating"
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Margen flotante"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textSecondary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            text: `${Config.barFloatingMargin} px`
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textSecondary
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                        }
+                                    }
+
+                                    ControlSlider {
+                                        Layout.fillWidth: true
+                                        value: root.normalizedFloatingMargin
+                                        onValueEdited: function(newVal) {
+                                            Config.setBarFloatingMargin(root.minFloatingMargin + newVal * root.floatingMarginSpan);
                                         }
                                     }
                                 }
@@ -511,6 +641,50 @@ PanelWindow {
                                     color: Theme.divider
                                 }
 
+                                // Toggle: Ecualizador de música
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Ecualizador de música"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: AudioVisualizerService.available
+                                                ? "Onda en vivo con cava solo mientras suena música"
+                                                : "cava no detectado en el sistema"
+                                            renderType: Text.NativeRendering
+                                            color: AudioVisualizerService.available ? Theme.textMuted : Theme.danger
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.enableMusicVisualizer
+                                        onToggled: function(nextValue) { Config.setEnableMusicVisualizer(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
                                 // Toggle: Bandeja del sistema
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -670,27 +844,209 @@ PanelWindow {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: Math.round(themeSectionRow.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
+                            implicitHeight: Math.round(themeSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
                             radius: Theme.radiusMd
                             color: Theme.surfaceElevated
                             border.width: Theme.borderWidth
                             border.color: Theme.borderSubtle
 
-                            RowLayout {
-                                id: themeSectionRow
+                            ColumnLayout {
+                                id: themeSectionCol
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
                                 anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
+                                // Selector visual de paleta de colores
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: Math.round(2 * Config.uiScale)
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Paleta de colores"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            text: Theme.activePalette.label
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textSecondary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                        }
+                                    }
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Repeater {
+                                            model: Theme.colorPresets
+
+                                            Rectangle {
+                                                id: presetBtn
+                                                required property var modelData
+                                                readonly property bool selected: Config.colorPreset === presetBtn.modelData.id
+
+                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
+                                                implicitWidth: Math.round(presetRow.implicitWidth + Math.round(18 * Config.uiScale))
+                                                radius: Theme.radiusSm
+                                                color: presetBtn.selected
+                                                    ? Theme.accentSubtle
+                                                    : (presetMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                                border.width: Theme.borderWidth
+                                                border.color: presetBtn.selected
+                                                    ? Theme.accentBorder
+                                                    : (presetMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
+
+                                                Behavior on color {
+                                                    ColorAnimation { duration: Theme.animFast }
+                                                }
+                                                Behavior on border.color {
+                                                    ColorAnimation { duration: Theme.animFast }
+                                                }
+
+                                                RowLayout {
+                                                    id: presetRow
+                                                    anchors.centerIn: parent
+                                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                                    // Muestra visual: fondo + acento de la paleta
+                                                    Item {
+                                                        implicitWidth: Math.round((Theme.settingsSwatchSize + 6) * Config.uiScale)
+                                                        implicitHeight: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
+
+                                                        Rectangle {
+                                                            width: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
+                                                            height: width
+                                                            radius: Theme.radiusPill
+                                                            color: presetBtn.modelData.background
+                                                            border.width: Theme.borderWidth
+                                                            border.color: Theme.borderStrong
+                                                            anchors.left: parent.left
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                        }
+
+                                                        Rectangle {
+                                                            width: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
+                                                            height: width
+                                                            radius: Theme.radiusPill
+                                                            color: presetBtn.modelData.accent
+                                                            border.width: Theme.borderWidth
+                                                            border.color: Theme.borderStrong
+                                                            anchors.right: parent.right
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: presetBtn.modelData.label
+                                                        renderType: Text.NativeRendering
+                                                        color: presetBtn.selected ? Theme.textPrimary : Theme.textSecondary
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                        font.weight: presetBtn.selected ? Font.DemiBold : Font.Normal
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: presetMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: Config.setColorPreset(presetBtn.modelData.id)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Sincronizar color de énfasis de KDE (solo pisa el acento)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(2 * Config.uiScale)
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Sincronizar color de énfasis de KDE"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                            Rectangle {
+                                                visible: KdeThemeService.hasAccent
+                                                implicitWidth: Math.round((Theme.settingsSwatchSize - 4) * Config.uiScale)
+                                                implicitHeight: Math.round((Theme.settingsSwatchSize - 4) * Config.uiScale)
+                                                radius: Theme.radiusPill
+                                                color: KdeThemeService.accentColor
+                                                border.width: Theme.borderWidth
+                                                border.color: Theme.borderStrong
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: KdeThemeService.hasAccent
+                                                    ? `Detectado en KDE: ${KdeThemeService.accentHex} (solo acento)`
+                                                    : "No se detectó color de énfasis en kdeglobals"
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textMuted
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.syncKdeAccent
+                                        onToggled: function(nextValue) {
+                                            if (nextValue)
+                                                KdeThemeService.refresh();
+                                            Config.setSyncKdeAccent(nextValue);
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Animaciones de la shell
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: "Sincronizar color de énfasis de KDE"
+                                        text: "Animaciones de la shell"
                                         renderType: Text.NativeRendering
                                         color: Theme.textPrimary
                                         font.family: Theme.fontFamily
@@ -702,36 +1058,122 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
-                                        Rectangle {
-                                            visible: KdeThemeService.hasAccent
-                                            implicitWidth: Math.round((Theme.settingsSwatchSize - 4) * Config.uiScale)
-                                            implicitHeight: Math.round((Theme.settingsSwatchSize - 4) * Config.uiScale)
-                                            radius: Theme.radiusPill
-                                            color: KdeThemeService.accentColor
-                                            border.width: Theme.borderWidth
-                                            border.color: Theme.borderStrong
-                                        }
+                                        Repeater {
+                                            model: [
+                                                { label: "Fluida", value: "smooth" },
+                                                { label: "Rápida", value: "snappy" },
+                                                { label: "Desactivadas", value: "none" }
+                                            ]
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: KdeThemeService.hasAccent
-                                                ? `Detectado en KDE: ${KdeThemeService.accentHex}`
-                                                : "No se detectó color de énfasis en kdeglobals"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
+                                            Rectangle {
+                                                id: animBtn
+                                                required property var modelData
+                                                readonly property bool selected: Config.animationPreset === animBtn.modelData.value
+
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: animBtn.selected
+                                                    ? Theme.surfaceAccent
+                                                    : (animMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                                border.width: Theme.borderWidth
+                                                border.color: animBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
+
+                                                Behavior on color {
+                                                    ColorAnimation { duration: Theme.animFast }
+                                                }
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: animBtn.modelData.label
+                                                    renderType: Text.NativeRendering
+                                                    color: animBtn.selected ? Theme.textInverse : Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    font.weight: animBtn.selected ? Font.DemiBold : Font.Normal
+                                                }
+
+                                                MouseArea {
+                                                    id: animMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: Config.setAnimationPreset(animBtn.modelData.value)
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
-                                SettingsSwitch {
-                                    checked: Config.syncKdeAccent
-                                    onToggled: function(nextValue) {
-                                        if (nextValue)
-                                            KdeThemeService.refresh();
-                                        Config.setSyncKdeAccent(nextValue);
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Acceso directo a Efectos de escritorio de KWin
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Efectos de ventanas de KDE"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Animaciones de maximizar, minimizar y compositor"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
+                                        implicitWidth: Math.round(effectsLabel.implicitWidth + Math.round(20 * Config.uiScale))
+                                        radius: Theme.radiusSm
+                                        color: effectsMouse.containsMouse ? Theme.surfaceHover : Theme.surface
+                                        border.width: Theme.borderWidth
+                                        border.color: effectsMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+
+                                        Behavior on color {
+                                            ColorAnimation { duration: Theme.animFast }
+                                        }
+
+                                        Text {
+                                            id: effectsLabel
+                                            anchors.centerIn: parent
+                                            text: "Abrir"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        MouseArea {
+                                            id: effectsMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.closeRequested();
+                                                SystemService.openKdeEffects();
+                                            }
+                                        }
                                     }
                                 }
                             }

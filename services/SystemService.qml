@@ -272,6 +272,10 @@ Singleton {
         Quickshell.execDetached(["qdbus-qt6", "org.kde.krunner", "/App", "display"]);
     }
 
+    function openKdeEffects() {
+        Quickshell.execDetached(["kcmshell6", "kcm_kwin_effects"]);
+    }
+
     function lockSession() {
         Quickshell.execDetached(["loginctl", "lock-session"]);
     }
