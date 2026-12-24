@@ -19,15 +19,91 @@ Singleton {
     property double _prevCpuTotal: 0
     property double _prevCpuIdle: 0
 
-    // --- Audio (PipeWire) ---
+    // --- Audio (PipeWire): salida y micrófono ---
     readonly property var audioSink: Pipewire.defaultAudioSink
     readonly property bool audioAvailable: audioSink !== null && audioSink.audio !== null
     readonly property real volume: audioAvailable ? audioSink.audio.volume : 0
     readonly property int volumePercent: Math.round(Math.max(0, Math.min(Config.maxVolume, volume)) * 100)
     readonly property bool isMuted: audioAvailable ? audioSink.audio.muted : false
+    readonly property string audioSinkLabel: root._nodeLabel(root.audioSink, "Sin salida")
+
+    readonly property var audioSource: Pipewire.defaultAudioSource
+    readonly property bool micAvailable: audioSource !== null && audioSource.audio !== null
+    readonly property real micVolume: micAvailable ? audioSource.audio.volume : 0
+    readonly property int micVolumePercent: Math.round(Math.max(0, Math.min(Config.maxVolume, micVolume)) * 100)
+    readonly property bool isMicMuted: micAvailable ? audioSource.audio.muted : false
+    readonly property string audioSourceLabel: root._nodeLabel(root.audioSource, "Sin micrófono")
+
+    readonly property var _allNodes: Pipewire.nodes.values || []
+
+    readonly property var outputDevices: {
+        const nodes = root._allNodes;
+        const defaultId = root.audioSink ? root.audioSink.id : -1;
+        const out = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i];
+            if (!node || node.isStream || !node.isSink || node.audio === null)
+                continue;
+            const nodeName = String(node.name || "");
+            if (nodeName.endsWith(".monitor"))
+                continue;
+            out.push({
+                id: node.id,
+                name: nodeName,
+                label: root._nodeLabel(node, "Salida de audio"),
+                isDefault: node.id === defaultId,
+                node: node
+            });
+        }
+        return out;
+    }
+
+    readonly property var inputDevices: {
+        const nodes = root._allNodes;
+        const defaultId = root.audioSource ? root.audioSource.id : -1;
+        const out = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i];
+            if (!node || node.isStream || node.isSink || node.audio === null)
+                continue;
+            const nodeName = String(node.name || "");
+            if (nodeName.endsWith(".monitor"))
+                continue;
+            out.push({
+                id: node.id,
+                name: nodeName,
+                label: root._nodeLabel(node, "Entrada de audio"),
+                isDefault: node.id === defaultId,
+                node: node
+            });
+        }
+        return out;
+    }
+
+    readonly property var _trackedAudioNodes: {
+        const list = [];
+        if (root.audioSink)
+            list.push(root.audioSink);
+        if (root.audioSource && root.audioSource !== root.audioSink)
+            list.push(root.audioSource);
+        return list;
+    }
 
     PwObjectTracker {
-        objects: root.audioSink ? [root.audioSink] : []
+        objects: root._trackedAudioNodes
+    }
+
+    function _nodeLabel(node, fallback) {
+        if (!node)
+            return fallback;
+        const desc = String(node.description || "").trim();
+        if (desc.length > 0)
+            return desc;
+        const nick = String(node.nickname || "").trim();
+        if (nick.length > 0)
+            return nick;
+        const name = String(node.name || "").trim();
+        return name.length > 0 ? name : fallback;
     }
 
     // --- Ventana activa (Wayland Toplevel con fallback limpio para KWin) ---
@@ -118,7 +194,7 @@ Singleton {
         }
     }
 
-    // --- Controles de audio ---
+    // --- Controles de audio (salida y micrófono) ---
     function toggleMute() {
         if (root.audioAvailable) {
             root.audioSink.audio.muted = !root.audioSink.audio.muted;
@@ -127,17 +203,68 @@ Singleton {
         }
     }
 
+    function setVolume(value) {
+        const clamped = Math.max(0, Math.min(Config.maxVolume, Number(value) || 0));
+        if (root.audioAvailable) {
+            root.audioSink.audio.volume = clamped;
+            if (clamped > 0 && root.audioSink.audio.muted)
+                root.audioSink.audio.muted = false;
+        } else {
+            const pct = Math.round(clamped * 100);
+            Quickshell.execDetached(["wpctl", "set-volume", "-l", String(Config.maxVolume), "@DEFAULT_AUDIO_SINK@", `${pct}%`]);
+        }
+    }
+
     function adjustVolume(delta) {
         if (root.audioAvailable) {
-            const next = Math.max(0, Math.min(Config.maxVolume, root.audioSink.audio.volume + delta));
-            root.audioSink.audio.volume = next;
-            if (next > 0 && root.audioSink.audio.muted)
-                root.audioSink.audio.muted = false;
+            root.setVolume(root.audioSink.audio.volume + delta);
         } else {
             const pct = Math.round(Math.abs(delta) * 100);
             const dir = delta >= 0 ? "+" : "-";
             Quickshell.execDetached(["wpctl", "set-volume", "-l", String(Config.maxVolume), "@DEFAULT_AUDIO_SINK@", `${pct}%${dir}`]);
         }
+    }
+
+    function toggleMicMute() {
+        if (root.micAvailable) {
+            root.audioSource.audio.muted = !root.audioSource.audio.muted;
+        } else {
+            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
+        }
+    }
+
+    function setMicVolume(value) {
+        const clamped = Math.max(0, Math.min(Config.maxVolume, Number(value) || 0));
+        if (root.micAvailable) {
+            root.audioSource.audio.volume = clamped;
+            if (clamped > 0 && root.audioSource.audio.muted)
+                root.audioSource.audio.muted = false;
+        } else {
+            const pct = Math.round(clamped * 100);
+            Quickshell.execDetached(["wpctl", "set-volume", "-l", String(Config.maxVolume), "@DEFAULT_AUDIO_SOURCE@", `${pct}%`]);
+        }
+    }
+
+    function adjustMicVolume(delta) {
+        if (root.micAvailable) {
+            root.setMicVolume(root.audioSource.audio.volume + delta);
+        } else {
+            const pct = Math.round(Math.abs(delta) * 100);
+            const dir = delta >= 0 ? "+" : "-";
+            Quickshell.execDetached(["wpctl", "set-volume", "-l", String(Config.maxVolume), "@DEFAULT_AUDIO_SOURCE@", `${pct}%${dir}`]);
+        }
+    }
+
+    function setDefaultOutput(node) {
+        if (!node)
+            return;
+        Pipewire.preferredDefaultAudioSink = node;
+    }
+
+    function setDefaultInput(node) {
+        if (!node)
+            return;
+        Pipewire.preferredDefaultAudioSource = node;
     }
 
     // --- Acciones de escritorio y sesión ---

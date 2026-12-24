@@ -13,6 +13,8 @@ Singleton {
     readonly property int desktopCount: desktops.length
     readonly property bool available: desktops.length > 0
 
+    Component.onDestruction: monitorProcess.running = false
+
     // --- Lectura de escritorios y escritorio activo desde KWin vía D-Bus ---
     Process {
         id: desktopsProcess

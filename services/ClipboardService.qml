@@ -15,6 +15,7 @@ Singleton {
     readonly property int count: items.length
 
     Component.onCompleted: root.refresh()
+    Component.onDestruction: monitorProcess.running = false
 
     Process {
         id: historyProcess
