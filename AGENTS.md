@@ -17,6 +17,7 @@ Este archivo define las reglas obligatorias para cualquier agente o sesión futu
 3. **Tema centralizado (`theme/Theme.qml`):**
    - Prohibido escribir colores (`#hex`, `Qt.rgba`, nombres de color), familias de fuentes, radios o espaciados de diseño a mano dentro de `modules/`.
    - Usar siempre las propiedades de `Theme` y escalar dimensiones con `Config.uiScale`.
+   - Para mantener máxima nitidez en `1920x1080` a escala `1`, usar `renderType: Text.NativeRendering` en todos los textos nuevos y redondear medidas/posiciones calculadas con `Math.round(...)`.
 4. **Configuración centralizada (`config/Config.qml`):**
    - Todo módulo nuevo debe tener un interruptor `enable<Modulo>` en `Config.qml` (apagado por defecto hasta estar validado si corresponde).
 5. **No romper módulos existentes:** antes de cambiar un servicio compartido o un singleton, revisar todos sus usos en `modules/`.

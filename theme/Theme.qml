@@ -71,10 +71,26 @@ Singleton {
     readonly property int launcherItemHeight: 48
     readonly property int launcherIconSize: 28
     readonly property int launcherTopOffset: 96
+    readonly property int dockButtonSize: 46
+    readonly property int dockIconSize: 34
+    readonly property int dockPadding: 6
+    readonly property int dockMarginSide: 8
+    readonly property int dockAutoHideEdgeSize: 6
+    readonly property int dockAutoHideOffset: 80
+    readonly property int dockMusicPillMaxWidth: 210
+    readonly property int dockMusicArtSize: 32
+    readonly property int dockMusicButtonSize: 28
+    readonly property int musicPopupWidth: 340
+    readonly property int musicPopupArtSize: 88
+    readonly property int musicPopupControlSize: 34
+    readonly property int musicPopupPlaySize: 42
+    readonly property int musicProgressHeight: 6
+    readonly property int musicProgressHitHeight: 18
 
     // Duraciones de animación (ms)
     readonly property int animFast: 120
     readonly property int animNormal: 180
+    readonly property int animSlow: 240
 
     // Colores calculados con opacidad lista para usar en módulos
     readonly property color transparent: "transparent"

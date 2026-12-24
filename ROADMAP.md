@@ -21,10 +21,10 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - Pestaña secundaria para historial del portapapeles (búsqueda, copiar con clic/`Enter` y limpiar historial con confirmación).
 - Toggle desde `Config.qml` (`enableLauncher`) y comandos IPC (`quickshell ipc -c mi-shell-KDE call launcher ...`).
 
-## Fase 3 — Dock + widget de música MPRIS
-- `modules/dock/`: dock inferior minimalista configurable (con opción de no interferir con el panel nativo de KDE).
-- `services/MediaService.qml` usando `Quickshell.Services.Mpris`.
-- Controles de reproducción (reproducir/pausar, anterior, siguiente, progreso y título).
+## Fase 3 — Dock + widget de música MPRIS (Completada)
+- `modules/dock/`: dock flotante minimalista configurable (`bottom` / `left` / `right`, `autoHide`, `dockBottomOffset` para no pisar el panel nativo de KDE y `dockPinnedApps` con IDs `.desktop` reales).
+- `services/MediaService.qml` usando `Quickshell.Services.Mpris` (detección de reproductores activos, selector, metadatos, carátula, progreso y controles).
+- Cápsula compacta de música integrada al dock y popup completo (`MusicPopup.qml`) en capa `Overlay` con cierre por `Esc` y clic afuera.
 
 ## Fase 4 — Panel de ajustes rápidos (Control Center)
 - `modules/controlcenter/`: panel desplegable unificado para:

@@ -173,6 +173,42 @@ Singleton {
         return out;
     }
 
+    function findById(desktopId) {
+        if (!desktopId)
+            return null;
+        const raw = String(desktopId).trim();
+        if (raw.length === 0)
+            return null;
+        const withoutExt = raw.endsWith(".desktop") ? raw.slice(0, -8) : raw;
+        const withExt = withoutExt + ".desktop";
+        const list = root.apps;
+
+        for (let i = 0; i < list.length; i++) {
+            const id = list[i].id;
+            if (id === raw || id === withoutExt || id === withExt)
+                return list[i];
+        }
+
+        // Respaldo con DesktopEntries.byId si no está en la lista filtrada
+        const entry = DesktopEntries.byId(withoutExt) || DesktopEntries.byId(raw);
+        if (!entry)
+            return null;
+        const name = String(entry.name || "").trim();
+        if (name.length === 0)
+            return null;
+        return {
+            entry: entry,
+            id: String(entry.id || withoutExt),
+            name: name,
+            nameNorm: root._normalize(name),
+            subtitle: String(entry.comment || entry.genericName || "").trim(),
+            iconSource: root._resolveIcon(entry.icon),
+            initial: name.charAt(0).toUpperCase(),
+            isFlatpak: root._isFlatpakEntry(entry),
+            searchBlob: ""
+        };
+    }
+
     function launch(app) {
         if (!app || !app.entry)
             return;

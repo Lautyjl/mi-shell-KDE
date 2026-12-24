@@ -8,7 +8,7 @@ Singleton {
 
     // Interruptores de módulos (solo los activos se cargan desde shell.qml)
     property bool enableBar: true
-    property bool enableDock: false
+    property bool enableDock: true
     property bool enableLauncher: true
     property bool enableControlCenter: false
     property bool enableNotifications: false
@@ -40,4 +40,20 @@ Singleton {
 
     // Configuración del launcher (Fase 2)
     property int clipboardMaxItems: 50
+
+    // Configuración del dock flotante (Fase 3)
+    // Valores soportados para dockPosition: "bottom" | "left" | "right"
+    property string dockPosition: "bottom"
+    property bool dockAutoHide: false
+    // Margen inferior en px (bajar a 8 cuando se oculte el panel nativo de KDE para evitar superposición)
+    property int dockBottomOffset: 56
+    // IDs .desktop reales instalados en Fedora
+    property var dockPinnedApps: [
+        "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
+        "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
+        "org.kde.dolphin.desktop",       // Gestor de archivos
+        "org.kde.kwrite.desktop",        // Editor de texto/código
+        "md.obsidian.Obsidian.desktop",  // Notas (Flatpak)
+        "systemsettings.desktop"         // Preferencias del sistema
+    ]
 }

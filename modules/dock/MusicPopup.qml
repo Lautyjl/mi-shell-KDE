@@ -1,0 +1,575 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import "../../config"
+import "../../services"
+import "../../theme"
+
+PanelWindow {
+    id: root
+
+    property var dockWindow: null
+    property Item anchorItem: null
+    property bool open: false
+
+    property real cardX: 0
+    property real cardY: 0
+    property bool seeking: false
+    property real seekFraction: 0
+
+    readonly property string positionMode: Config.dockPosition
+    readonly property int cardWidth: Math.round(Theme.musicPopupWidth * Config.uiScale)
+    readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
+    readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
+    readonly property real displayedProgress: root.seeking ? root.seekFraction : MediaService.progress
+    readonly property real displayedPosition: root.seeking
+        ? (MediaService.duration * root.seekFraction)
+        : MediaService.position
+
+    signal closeRequested()
+
+    screen: root.dockWindow ? root.dockWindow.screen : null
+    visible: root.open && MediaService.hasActiveMedia
+    color: Theme.transparent
+    exclusionMode: ExclusionMode.Ignore
+
+    anchors {
+        left: true
+        right: true
+        top: true
+        bottom: true
+    }
+
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "mi-shell-music"
+    WlrLayershell.keyboardFocus: root.visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    onVisibleChanged: {
+        root.seeking = false;
+        if (root.visible) {
+            MediaService.syncPosition();
+            Qt.callLater(function() {
+                root.updateCardPosition();
+                card.forceActiveFocus();
+            });
+        }
+    }
+
+    onWidthChanged: {
+        if (root.visible)
+            root.updateCardPosition();
+    }
+
+    onHeightChanged: {
+        if (root.visible)
+            root.updateCardPosition();
+    }
+
+    Connections {
+        target: card
+        function onHeightChanged() {
+            if (root.visible)
+                root.updateCardPosition();
+        }
+    }
+
+    Connections {
+        target: MediaService
+        function onHasActiveMediaChanged() {
+            if (!MediaService.hasActiveMedia && root.open)
+                root.closeRequested();
+        }
+    }
+
+    function updateCardPosition() {
+        if (!root.dockWindow || !root.anchorItem || root.width <= 0 || root.height <= 0)
+            return;
+
+        const dw = root.dockWindow;
+        const pos = root.anchorItem.mapToItem(dw.contentItem, 0, 0);
+        const dockWinX = dw.isLeft
+            ? dw.sideMargin
+            : (dw.isRight ? (root.width - dw.width - dw.sideMargin) : Math.round((root.width - dw.width) / 2));
+        const dockWinY = dw.isBottom
+            ? (root.height - dw.height - dw.bottomOffset)
+            : Math.round((root.height - dw.height) / 2);
+
+        const anchorX = dockWinX + pos.x;
+        const anchorY = dockWinY + pos.y;
+        const anchorW = root.anchorItem.width;
+        const anchorH = root.anchorItem.height;
+        const cardH = Math.max(Math.round(120 * Config.uiScale), card.height);
+
+        let rawX = 0;
+        let rawY = 0;
+
+        if (dw.isLeft) {
+            rawX = anchorX + anchorW + root.cardGap;
+            rawY = anchorY + anchorH - cardH;
+        } else if (dw.isRight) {
+            rawX = anchorX - root.cardWidth - root.cardGap;
+            rawY = anchorY + anchorH - cardH;
+        } else {
+            rawX = anchorX + (anchorW - root.cardWidth) / 2;
+            rawY = anchorY - cardH - root.cardGap;
+        }
+
+        const maxX = Math.max(root.edgePad, root.width - root.cardWidth - root.edgePad);
+        const maxY = Math.max(root.edgePad, root.height - cardH - root.edgePad);
+
+        root.cardX = Math.max(root.edgePad, Math.min(maxX, Math.round(rawX)));
+        root.cardY = Math.max(root.edgePad, Math.min(maxY, Math.round(rawY)));
+    }
+
+    function commitSeek(mouseX, trackWidth) {
+        if (!MediaService.canSeek || MediaService.duration <= 0 || trackWidth <= 0)
+            return;
+        const frac = Math.max(0, Math.min(1, mouseX / trackWidth));
+        root.seekFraction = frac;
+        MediaService.seekTo(frac * MediaService.duration);
+    }
+
+    // Capa invisible para cerrar al hacer clic afuera del popup
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onClicked: root.closeRequested()
+    }
+
+    Rectangle {
+        id: card
+        x: Math.round(root.cardX)
+        y: Math.round(root.cardY)
+        width: root.cardWidth
+        height: Math.round(layout.implicitHeight + Math.round(Theme.popupPadding * Config.uiScale) * 2)
+        radius: Theme.radiusLg
+        color: Theme.popupBackground
+        border.width: Theme.borderWidth
+        border.color: Theme.borderStrong
+        focus: true
+        clip: true
+
+        Keys.onEscapePressed: root.closeRequested()
+        Keys.onSpacePressed: function(event) {
+            MediaService.playPause();
+            event.accepted = true;
+        }
+
+        // Evita que los clics dentro de la tarjeta disparen el click-away
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        }
+
+        ColumnLayout {
+            id: layout
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Math.round(Theme.popupPadding * Config.uiScale)
+            spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+            // Cabecera: nombre del reproductor + estado + cerrar
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                Rectangle {
+                    implicitHeight: Math.round(22 * Config.uiScale)
+                    implicitWidth: Math.round(playerHeaderRow.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
+                    radius: Theme.radiusPill
+                    color: Theme.badgeBackground
+                    border.width: Theme.borderWidth
+                    border.color: Theme.borderSubtle
+
+                    RowLayout {
+                        id: playerHeaderRow
+                        anchors.centerIn: parent
+                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                        DockGlyph {
+                            name: "music"
+                            size: Math.round(11 * Config.uiScale)
+                            strokeColor: MediaService.isPlaying ? Theme.textPrimary : Theme.textMuted
+                        }
+
+                        Text {
+                            text: MediaService.playerIdentity
+                            renderType: Text.NativeRendering
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: Math.round(130 * Config.uiScale)
+                        }
+                    }
+                }
+
+                Text {
+                    text: MediaService.isPlaying ? "Reproduciendo" : (MediaService.isPaused ? "Pausado" : "Detenido")
+                    renderType: Text.NativeRendering
+                    color: Theme.textMuted
+                    font.family: Theme.monoFamily
+                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    visible: MediaService.canRaise
+                    implicitWidth: Math.round(24 * Config.uiScale)
+                    implicitHeight: Math.round(24 * Config.uiScale)
+                    radius: Theme.radiusSm
+                    color: raiseMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+
+                    DockGlyph {
+                        anchors.centerIn: parent
+                        name: "external"
+                        size: Math.round(12 * Config.uiScale)
+                        strokeColor: raiseMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                    }
+
+                    MouseArea {
+                        id: raiseMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            MediaService.raisePlayer();
+                            root.closeRequested();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: Math.round(24 * Config.uiScale)
+                    implicitHeight: Math.round(24 * Config.uiScale)
+                    radius: Theme.radiusSm
+                    color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+
+                    DockGlyph {
+                        anchors.centerIn: parent
+                        name: "close"
+                        size: Math.round(12 * Config.uiScale)
+                        strokeColor: closeMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                    }
+
+                    MouseArea {
+                        id: closeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.closeRequested()
+                    }
+                }
+            }
+
+            // Selector de reproductor (solo si hay más de uno activo)
+            Flow {
+                visible: MediaService.playerCount > 1
+                Layout.fillWidth: true
+                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                Repeater {
+                    model: MediaService.players
+
+                    Rectangle {
+                        id: playerChip
+                        required property var modelData
+                        readonly property bool isSelected: modelData.key === MediaService.activePlayerKey
+
+                        implicitWidth: Math.round(
+                            Math.min(chipLabel.implicitWidth, Math.round(120 * Config.uiScale))
+                            + Math.round(Theme.spacingMd * 2 * Config.uiScale)
+                        )
+                        implicitHeight: Math.round(24 * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: playerChip.isSelected
+                            ? Theme.surfaceAccent
+                            : (chipMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                        border.width: Theme.borderWidth
+                        border.color: playerChip.isSelected ? Theme.surfaceAccent : Theme.borderSubtle
+
+                        Text {
+                            id: chipLabel
+                            anchors.centerIn: parent
+                            text: playerChip.modelData.identity
+                            renderType: Text.NativeRendering
+                            color: playerChip.isSelected ? Theme.textInverse : Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: playerChip.isSelected ? Font.DemiBold : Font.Normal
+                            elide: Text.ElideRight
+                            width: Math.min(implicitWidth, Math.round(120 * Config.uiScale))
+                        }
+
+                        MouseArea {
+                            id: chipMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: MediaService.selectPlayer(playerChip.modelData.key)
+                        }
+                    }
+                }
+            }
+
+            // Carátula grande + metadatos
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                RoundedImage {
+                    id: artFrame
+                    implicitWidth: Math.round(Theme.musicPopupArtSize * Config.uiScale)
+                    implicitHeight: Math.round(Theme.musicPopupArtSize * Config.uiScale)
+                    radius: Theme.radiusMd
+                    source: MediaService.artUrl
+                    fallbackIconSize: Math.round(28 * Config.uiScale)
+                    fallbackIconColor: Theme.textMuted
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: MediaService.displayTitle
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeLg * Config.uiScale)
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: MediaService.artist.length > 0
+                        text: MediaService.artist
+                        renderType: Text.NativeRendering
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: MediaService.album.length > 0
+                        text: MediaService.album
+                        renderType: Text.NativeRendering
+                        color: Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            // Barra de progreso interactiva (cuando el reproductor reporta posición/duración)
+            ColumnLayout {
+                visible: MediaService.duration > 0 || MediaService.positionSupported
+                Layout.fillWidth: true
+                spacing: Math.round(2 * Config.uiScale)
+
+                Item {
+                    id: progressHitArea
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(Theme.musicProgressHitHeight * Config.uiScale)
+
+                    Rectangle {
+                        id: progressTrack
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: Math.round(Theme.musicProgressHeight * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: Theme.surfaceHover
+
+                        Rectangle {
+                            id: progressFill
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: Math.round(parent.width * Math.max(0, Math.min(1, root.displayedProgress)))
+                            radius: Theme.radiusPill
+                            color: Theme.surfaceAccent
+                        }
+                    }
+
+                    Rectangle {
+                        visible: MediaService.canSeek && MediaService.duration > 0 && (seekMouse.containsMouse || root.seeking)
+                        width: Math.round(12 * Config.uiScale)
+                        height: Math.round(12 * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: Theme.surfaceAccent
+                        border.width: Theme.borderWidth
+                        border.color: Theme.borderStrong
+                        x: Math.round(Math.max(0, Math.min(progressTrack.width - width, progressFill.width - width / 2)))
+                        anchors.verticalCenter: progressTrack.verticalCenter
+                    }
+
+                    MouseArea {
+                        id: seekMouse
+                        anchors.fill: parent
+                        enabled: MediaService.canSeek && MediaService.duration > 0
+                        hoverEnabled: enabled
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+
+                        onPressed: function(mouse) {
+                            root.seeking = true;
+                            root.seekFraction = Math.max(0, Math.min(1, mouse.x / Math.max(1, width)));
+                        }
+                        onPositionChanged: function(mouse) {
+                            if (root.seeking)
+                                root.seekFraction = Math.max(0, Math.min(1, mouse.x / Math.max(1, width)));
+                        }
+                        onReleased: function(mouse) {
+                            root.commitSeek(mouse.x, width);
+                            root.seeking = false;
+                        }
+                        onCanceled: root.seeking = false
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Text {
+                        text: MediaService.formatTime(root.displayedPosition)
+                        renderType: Text.NativeRendering
+                        color: Theme.textMuted
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Text {
+                        text: MediaService.duration > 0 ? MediaService.durationText : "--:--"
+                        renderType: Text.NativeRendering
+                        color: Theme.textMuted
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    }
+                }
+            }
+
+            // Controles de reproducción
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: Math.round(Theme.spacingLg * Config.uiScale)
+
+                // Anterior
+                Rectangle {
+                    implicitWidth: Math.round(Theme.musicPopupControlSize * Config.uiScale)
+                    implicitHeight: Math.round(Theme.musicPopupControlSize * Config.uiScale)
+                    radius: Theme.radiusPill
+                    opacity: MediaService.canGoPrevious ? 1.0 : Theme.mutedOpacity
+                    color: (MediaService.canGoPrevious && prevMouse.containsMouse)
+                        ? Theme.surfaceHover
+                        : Theme.surfaceElevated
+                    border.width: Theme.borderWidth
+                    border.color: (MediaService.canGoPrevious && prevMouse.containsMouse)
+                        ? Theme.borderStrong
+                        : Theme.borderSubtle
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.animFast }
+                    }
+
+                    DockGlyph {
+                        anchors.centerIn: parent
+                        name: "prev"
+                        size: Math.round(14 * Config.uiScale)
+                        strokeColor: Theme.textPrimary
+                    }
+
+                    MouseArea {
+                        id: prevMouse
+                        anchors.fill: parent
+                        enabled: MediaService.canGoPrevious
+                        hoverEnabled: enabled
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: MediaService.previous()
+                    }
+                }
+
+                // Reproducir / Pausar
+                Rectangle {
+                    implicitWidth: Math.round(Theme.musicPopupPlaySize * Config.uiScale)
+                    implicitHeight: Math.round(Theme.musicPopupPlaySize * Config.uiScale)
+                    radius: Theme.radiusPill
+                    opacity: MediaService.canTogglePlaying ? 1.0 : Theme.mutedOpacity
+                    color: Theme.surfaceAccent
+                    scale: playMouse.pressed ? 0.94 : (playMouse.containsMouse ? 1.06 : 1.0)
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: Theme.animFast
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    DockGlyph {
+                        anchors.centerIn: parent
+                        name: MediaService.isPlaying ? "pause" : "play"
+                        size: Math.round(16 * Config.uiScale)
+                        strokeColor: Theme.textInverse
+                    }
+
+                    MouseArea {
+                        id: playMouse
+                        anchors.fill: parent
+                        enabled: MediaService.canTogglePlaying
+                        hoverEnabled: enabled
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: MediaService.playPause()
+                    }
+                }
+
+                // Siguiente
+                Rectangle {
+                    implicitWidth: Math.round(Theme.musicPopupControlSize * Config.uiScale)
+                    implicitHeight: Math.round(Theme.musicPopupControlSize * Config.uiScale)
+                    radius: Theme.radiusPill
+                    opacity: MediaService.canGoNext ? 1.0 : Theme.mutedOpacity
+                    color: (MediaService.canGoNext && nextMouse.containsMouse)
+                        ? Theme.surfaceHover
+                        : Theme.surfaceElevated
+                    border.width: Theme.borderWidth
+                    border.color: (MediaService.canGoNext && nextMouse.containsMouse)
+                        ? Theme.borderStrong
+                        : Theme.borderSubtle
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.animFast }
+                    }
+
+                    DockGlyph {
+                        anchors.centerIn: parent
+                        name: "next"
+                        size: Math.round(14 * Config.uiScale)
+                        strokeColor: Theme.textPrimary
+                    }
+
+                    MouseArea {
+                        id: nextMouse
+                        anchors.fill: parent
+                        enabled: MediaService.canGoNext
+                        hoverEnabled: enabled
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: MediaService.next()
+                    }
+                }
+            }
+        }
+    }
+}

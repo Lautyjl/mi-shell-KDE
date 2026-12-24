@@ -29,7 +29,8 @@ mi-shell-KDE/
 │   ├── SystemService.qml       # CPU, RAM, volumen PipeWire, ventana activa y sesión
 │   ├── KWinService.qml         # Escritorios virtuales y Vista General (Overview) vía D-Bus
 │   ├── AppsService.qml         # Aplicaciones reales (.desktop sistema, usuario y Flatpak)
-│   └── ClipboardService.qml    # Historial del portapapeles integrado con KDE Klipper
+│   ├── ClipboardService.qml    # Historial del portapapeles integrado con KDE Klipper
+│   └── MediaService.qml        # Control de reproductores MPRIS (metadatos, seek, selector)
 ├── modules/
 │   ├── bar/
 │   │   ├── qmldir
@@ -38,6 +39,12 @@ mi-shell-KDE/
 │   │   ├── IconGlyph.qml       # Iconos vectoriales monocromos (sin depender de Nerd Fonts)
 │   │   ├── CalendarPopup.qml   # Popup de calendario mensual (Esc + clic afuera)
 │   │   └── SessionPopup.qml    # Popup de sesión con confirmación (Esc + clic afuera)
+│   ├── dock/
+│   │   ├── qmldir
+│   │   ├── Dock.qml            # Dock flotante configurable + cápsula compacta de música
+│   │   ├── DockGlyph.qml       # Iconos vectoriales monocromos de música
+│   │   ├── RoundedImage.qml    # Contenedor con esquinas redondeadas (carátula + respaldo)
+│   │   └── MusicPopup.qml      # Popup completo de reproducción MPRIS (Esc + clic afuera)
 │   └── launcher/
 │       ├── qmldir
 │       ├── Launcher.qml        # Lanzador de apps + historial del portapapeles
@@ -99,6 +106,19 @@ quickshell ipc -c mi-shell-KDE call launcher openClipboard
 # Cerrar el launcher si está abierto
 quickshell ipc -c mi-shell-KDE call launcher close
 ```
+
+## Dock flotante y música MPRIS (Fase 3)
+El dock (`modules/dock/`) muestra accesos rápidos a aplicaciones instaladas con iconos reales (`Quickshell.iconPath`), animación de realce al pasar el cursor y tooltip limpio. Cuando hay un reproductor MPRIS activo (navegador, YT Music, Elisa, etc.), aparece una cápsula compacta integrada junto al dock; si no hay nada activo, se oculta sin dejar espacio vacío.
+
+### Opciones en `config/Config.qml`
+- `enableDock`: activa/desactiva el dock (`true` por defecto).
+- `dockPosition`: `"bottom"`, `"left"` o `"right"` (`"bottom"` por defecto).
+- `dockAutoHide`: oculta el dock automáticamente hasta acercar el cursor al borde (`false` por defecto).
+- `dockBottomOffset`: margen inferior en píxeles (`56` por defecto para no superponerse con el panel nativo de KDE; bajar a `8` al ocultarlo).
+- `dockPinnedApps`: lista de IDs `.desktop` instalados en el sistema (`brave-origin.desktop`, `kitty.desktop`, `org.kde.dolphin.desktop`, `org.kde.kwrite.desktop`, `md.obsidian.Obsidian.desktop`, `systemsettings.desktop`).
+
+### Popup de música (`MusicPopup.qml`)
+Al hacer clic en la cápsula de música se abre el panel completo en capa `Overlay` (cierre con `Esc` o clic afuera, `Espacio` para reproducir/pausar) con carátula grande, título/artista/álbum, barra de progreso interactiva (cuando el reproductor permite *seek*), controles anterior/play-pause/siguiente y selector de reproductor cuando hay más de uno activo.
 
 ## Personalización rápida
 - Para activar/desactivar módulos, cambiar posición (`"top"` o `"bottom"`), escala (`uiScale`) o límite del historial del portapapeles (`clipboardMaxItems`), editá [`config/Config.qml`](config/Config.qml).

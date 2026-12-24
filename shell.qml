@@ -4,6 +4,7 @@ import Quickshell.Io
 import "./config"
 import "./services"
 import "./modules/bar"
+import "./modules/dock"
 import "./modules/launcher"
 
 ShellRoot {
@@ -24,6 +25,13 @@ ShellRoot {
         sourceComponent: Bar {
             onLauncherRequested: root.toggleLauncher()
         }
+    }
+
+    // Dock flotante configurable + widget de música MPRIS (Fase 3)
+    Loader {
+        id: dockLoader
+        active: Config.enableDock
+        sourceComponent: Dock {}
     }
 
     // Launcher modular de aplicaciones y portapapeles (Fase 2)
@@ -61,6 +69,5 @@ ShellRoot {
     }
 
     // Módulos planificados (ver ROADMAP.md):
-    // - Fase 3: Loader { active: Config.enableDock; ... }
     // - Fase 4: Loader { active: Config.enableControlCenter; ... }
 }
