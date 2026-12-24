@@ -46,7 +46,10 @@ PanelWindow {
         root.selectedIndex = 0;
         if (searchInput)
             searchInput.text = "";
-        ClipboardService.refresh();
+        if (root.activeTab === "clipboard")
+            ClipboardService.refresh();
+        else
+            AppsService.refreshUserDesktops();
         root.open = true;
         Qt.callLater(function() {
             searchInput.forceActiveFocus();

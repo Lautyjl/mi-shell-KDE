@@ -121,6 +121,13 @@ Singleton {
         return raw.endsWith(".desktop") ? raw.slice(0, -8) : raw;
     }
 
+    function _compactKey(str) {
+        let s = root._stripDesktopExt(str);
+        if (s.endsWith(".appimage"))
+            s = s.slice(0, -9);
+        return s.replace(/[^a-z0-9]+/g, "");
+    }
+
     function _resolveAppForWindow(win) {
         if (!win)
             return null;
@@ -142,7 +149,7 @@ Singleton {
                 return found;
         }
 
-        // Búsqueda secundaria insensible a mayúsculas en AppsService.apps
+        // Búsqueda secundaria insensible a mayúsculas por id y StartupWMClass
         const apps = AppsService.apps || [];
         for (let c = 0; c < candidates.length; c++) {
             const target = root._stripDesktopExt(candidates[c]);
@@ -151,9 +158,54 @@ Singleton {
             for (let j = 0; j < apps.length; j++) {
                 const a = apps[j];
                 const aid = root._stripDesktopExt(a.id);
-                if (aid === target)
+                const wm = root._stripDesktopExt(a.startupClass || "");
+                if (aid === target || (wm.length > 0 && wm === target))
                     return a;
             }
+        }
+
+        // Búsqueda compacta (ignora guiones, espacios y .AppImage) en id y StartupWMClass
+        for (let k = 0; k < candidates.length; k++) {
+            const ckey = root._compactKey(candidates[k]);
+            if (ckey.length < 3)
+                continue;
+            for (let m = 0; m < apps.length; m++) {
+                const a = apps[m];
+                const aidCompact = root._compactKey(a.id);
+                const wmCompact = root._compactKey(a.startupClass || "");
+                if (aidCompact === ckey || (wmCompact.length >= 3 && wmCompact === ckey))
+                    return a;
+            }
+        }
+
+        // Respaldo único por nombre base del ejecutable / .AppImage (excluye lanzadores genéricos)
+        const genericRunners = {
+            "steam": true, "lutris": true, "love": true, "flatpak": true,
+            "python": true, "python3": true, "java": true, "wine": true,
+            "bash": true, "electron": true, "chromium": true, "chrome": true,
+            "firefox": true, "quickshell": true
+        };
+        for (let p = 0; p < candidates.length; p++) {
+            const ckey = root._compactKey(candidates[p]);
+            if (ckey.length < 4 || genericRunners[ckey])
+                continue;
+            let matched = null;
+            let ambiguous = false;
+            for (let q = 0; q < apps.length; q++) {
+                const a = apps[q];
+                const execCompact = root._compactKey(a.execBasename || "");
+                if (execCompact.length < 4 || genericRunners[execCompact])
+                    continue;
+                if (execCompact === ckey) {
+                    if (matched) {
+                        ambiguous = true;
+                        break;
+                    }
+                    matched = a;
+                }
+            }
+            if (matched && !ambiguous)
+                return matched;
         }
         return null;
     }
