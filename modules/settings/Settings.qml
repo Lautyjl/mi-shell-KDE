@@ -76,6 +76,8 @@ PanelWindow {
         if (root.open) {
             root.confirmingReset = false;
             KdeThemeService.refresh();
+            if (Config.enableNotifications)
+                NotificationService.refreshDaemonStatus();
             settingsFlick.contentY = 0;
             Qt.callLater(function() {
                 card.forceActiveFocus();
@@ -1174,6 +1176,238 @@ PanelWindow {
                                                 SystemService.openKdeEffects();
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+
+                        // === SECCIÓN: OSD, NOTIFICACIONES E ISLA ===
+                        Text {
+                            text: "OSD, NOTIFICACIONES E ISLA"
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: Math.round(extrasSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
+                            radius: Theme.radiusMd
+                            color: Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: Theme.borderSubtle
+
+                            ColumnLayout {
+                                id: extrasSectionCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
+                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                                // OSD en pantalla
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "OSD en pantalla"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: Config.enableDynamicIsland
+                                                ? "Mostrado dentro de la Isla Dinámica"
+                                                : "Cartel breve al cambiar volumen, micrófono o Luz nocturna"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.enableOsd
+                                        onToggled: function(nextValue) { Config.setEnableOsd(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Notificaciones propias
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(2 * Config.uiScale)
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Notificaciones propias"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: {
+                                                if (!Config.enableNotifications)
+                                                    return "Desactivadas";
+                                                if (NotificationService.daemonActive)
+                                                    return "Daemon activo en org.freedesktop.Notifications";
+                                                if (NotificationService.conflictOwner.length > 0)
+                                                    return `Bus en uso por ${NotificationService.conflictOwner} (ceder desde Plasma)`;
+                                                if (NotificationService.checkingBus)
+                                                    return "Verificando disponibilidad del bus D-Bus...";
+                                                return "En espera del bus org.freedesktop.Notifications";
+                                            }
+                                            renderType: Text.NativeRendering
+                                            color: (Config.enableNotifications && NotificationService.conflictOwner.length > 0)
+                                                ? Theme.danger
+                                                : Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: Config.enableNotifications && NotificationService.conflictOwner.length > 0
+                                        implicitWidth: Math.round(26 * Config.uiScale)
+                                        implicitHeight: Math.round(26 * Config.uiScale)
+                                        radius: Theme.radiusSm
+                                        color: notifRetryMouse.containsMouse ? Theme.surfaceHover : Theme.surface
+                                        border.width: Theme.borderWidth
+                                        border.color: Theme.borderSubtle
+
+                                        ControlGlyph {
+                                            anchors.centerIn: parent
+                                            name: "refresh"
+                                            size: Math.round(12 * Config.uiScale)
+                                            strokeColor: Theme.textPrimary
+                                        }
+
+                                        MouseArea {
+                                            id: notifRetryMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: NotificationService.refreshDaemonStatus()
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.enableNotifications
+                                        onToggled: function(nextValue) { Config.setEnableNotifications(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // No molestar
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                    opacity: Config.enableNotifications ? 1.0 : Theme.mutedOpacity
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "No molestar"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Silencia los popups y guarda los avisos en el historial"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        enabled: Config.enableNotifications
+                                        checked: Config.doNotDisturb
+                                        onToggled: function(nextValue) { Config.setDoNotDisturb(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Isla Dinámica opcional
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Isla Dinámica"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Cápsula arriba-centro (luce mejor con la barra abajo)"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.enableDynamicIsland
+                                        onToggled: function(nextValue) { Config.setEnableDynamicIsland(nextValue); }
                                     }
                                 }
                             }

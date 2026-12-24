@@ -205,6 +205,25 @@ Canvas {
             ctx.lineTo(8.0, 13.6);
             ctx.stroke();
             break;
+
+        case "bell":
+        case "bell_off":
+            ctx.beginPath();
+            ctx.arc(8.0, 6.2, 3.8, Math.PI, 0, false);
+            ctx.lineTo(12.8, 11.4);
+            ctx.lineTo(3.2, 11.4);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8.0, 12.6, 1.3, 0, Math.PI, false);
+            ctx.stroke();
+            if (root.name === "bell_off") {
+                ctx.beginPath();
+                ctx.moveTo(2.4, 2.4);
+                ctx.lineTo(13.6, 13.6);
+                ctx.stroke();
+            }
+            break;
         }
 
         ctx.restore();

@@ -8,6 +8,9 @@ import "./modules/dock"
 import "./modules/launcher"
 import "./modules/controlcenter"
 import "./modules/settings"
+import "./modules/osd"
+import "./modules/notifications"
+import "./modules/island"
 
 ShellRoot {
     id: root
@@ -18,6 +21,7 @@ ShellRoot {
     function toggleLauncher() {
         root.controlCenterOpen = false;
         root.settingsOpen = false;
+        NotificationService.closeHistory();
         if (barLoader.item)
             barLoader.item.closeLocalPopups();
         if (Config.enableLauncher && launcherLoader.item) {
@@ -31,6 +35,7 @@ ShellRoot {
         if (!Config.enableControlCenter)
             return;
         root.settingsOpen = false;
+        NotificationService.closeHistory();
         if (launcherLoader.item)
             launcherLoader.item.close();
         if (barLoader.item)
@@ -42,11 +47,26 @@ ShellRoot {
         if (!Config.enableSettings)
             return;
         root.controlCenterOpen = false;
+        NotificationService.closeHistory();
         if (launcherLoader.item)
             launcherLoader.item.close();
         if (barLoader.item)
             barLoader.item.closeLocalPopups();
         root.settingsOpen = !root.settingsOpen;
+    }
+
+    function toggleNotificationsHistory() {
+        if (!Config.enableNotifications)
+            return;
+        if (!NotificationService.historyOpen) {
+            root.controlCenterOpen = false;
+            root.settingsOpen = false;
+            if (launcherLoader.item)
+                launcherLoader.item.close();
+            if (barLoader.item)
+                barLoader.item.closeLocalPopups();
+        }
+        NotificationService.toggleHistory();
     }
 
     // Barra única principal minimalista (Fase 1 + apps ancladas y música MPRIS)
@@ -57,6 +77,7 @@ ShellRoot {
             controlCenterOpen: root.controlCenterOpen
             onLauncherRequested: root.toggleLauncher()
             onControlCenterRequested: root.toggleControlCenter()
+            onNotificationsHistoryRequested: root.toggleNotificationsHistory()
         }
     }
 
@@ -99,6 +120,43 @@ ShellRoot {
             barWindow: barLoader.item
             open: root.settingsOpen
             onCloseRequested: root.settingsOpen = false
+        }
+    }
+
+    // OSD en pantalla (Fase 8; se oculta si la Isla Dinámica está activa para no duplicar)
+    Loader {
+        id: osdLoader
+        active: Config.enableOsd && !Config.enableDynamicIsland
+        sourceComponent: Osd {
+            barWindow: barLoader.item
+        }
+    }
+
+    // Popups de notificaciones (Fase 8)
+    Loader {
+        id: notifPopupsLoader
+        active: Config.enableNotifications
+        sourceComponent: NotificationPopups {
+            barWindow: barLoader.item
+        }
+    }
+
+    // Historial de notificaciones (Fase 8)
+    Loader {
+        id: notifHistoryLoader
+        active: Config.enableNotifications
+        sourceComponent: NotificationHistory {
+            barWindow: barLoader.item
+            onCloseRequested: NotificationService.closeHistory()
+        }
+    }
+
+    // Isla Dinámica opcional (Fase 8, apagada por defecto)
+    Loader {
+        id: islandLoader
+        active: Config.enableDynamicIsland
+        sourceComponent: DynamicIsland {
+            barWindow: barLoader.item
         }
     }
 
@@ -184,6 +242,44 @@ ShellRoot {
 
         function close(): void {
             root.settingsOpen = false;
+        }
+    }
+
+    // IPC para controlar Notificaciones (Fase 8)
+    // Ej: quickshell ipc -c mi-shell-KDE call notifications toggleDnd
+    IpcHandler {
+        target: "notifications"
+
+        function toggleDnd(): void {
+            Config.toggleDoNotDisturb();
+        }
+
+        function toggleHistory(): void {
+            root.toggleNotificationsHistory();
+        }
+
+        function clear(): void {
+            NotificationService.clearHistory();
+        }
+    }
+
+    // IPC para controlar la Isla Dinámica opcional (Fase 8)
+    // Ej: quickshell ipc -c mi-shell-KDE call island toggle
+    IpcHandler {
+        target: "island"
+
+        function toggle(): void {
+            Config.setEnableDynamicIsland(!Config.enableDynamicIsland);
+        }
+
+        function expand(): void {
+            if (islandLoader.item)
+                islandLoader.item.expand();
+        }
+
+        function collapse(): void {
+            if (islandLoader.item)
+                islandLoader.item.collapse();
         }
     }
 }

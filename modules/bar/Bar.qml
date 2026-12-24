@@ -25,6 +25,7 @@ PanelWindow {
 
     signal launcherRequested()
     signal controlCenterRequested()
+    signal notificationsHistoryRequested()
 
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int scaledBarHeight: Math.round(Theme.barHeight * Config.uiScale)
@@ -746,6 +747,49 @@ PanelWindow {
                         color: SystemService.isMuted ? Theme.textMuted : Theme.textPrimary
                         font.family: Theme.monoFamily
                         font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                    }
+                }
+            }
+
+            // Botón discreto de historial de notificaciones (Fase 8)
+            BarPill {
+                id: bellPill
+                hostWindow: barWindow
+                visible: Config.enableNotifications
+                active: NotificationService.historyOpen
+                horizontalPadding: Math.round(9 * Config.uiScale)
+                tooltipText: Config.doNotDisturb
+                    ? "Notificaciones (No molestar)"
+                    : (NotificationService.unreadCount > 0
+                        ? `Notificaciones (${NotificationService.unreadCount} sin leer)`
+                        : "Notificaciones")
+
+                onClicked: {
+                    barWindow.closeLocalPopups();
+                    barWindow.notificationsHistoryRequested();
+                }
+
+                Item {
+                    implicitWidth: Math.round(Theme.iconSize * Config.uiScale)
+                    implicitHeight: Math.round(Theme.iconSize * Config.uiScale)
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: Config.doNotDisturb ? "bell_off" : "bell"
+                        size: Math.round(Theme.iconSize * Config.uiScale)
+                        strokeColor: Config.doNotDisturb ? Theme.textMuted : Theme.textPrimary
+                    }
+
+                    Rectangle {
+                        visible: NotificationService.unreadCount > 0
+                        width: Math.round(Theme.notifBadgeSize * Config.uiScale)
+                        height: Math.round(Theme.notifBadgeSize * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: Theme.surfaceAccent
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.rightMargin: Math.round(-2 * Config.uiScale)
+                        anchors.topMargin: Math.round(-1 * Config.uiScale)
                     }
                 }
             }

@@ -1133,8 +1133,8 @@ PanelWindow {
                         id: awakeTile
                         readonly property bool isOn: ControlService.keepAwake
                         Layout.fillWidth: true
-                        Layout.columnSpan: 2
-                        implicitHeight: Math.round(46 * Config.uiScale)
+                        Layout.columnSpan: Config.enableNotifications ? 1 : 2
+                        implicitHeight: Math.round(Theme.controlCenterToggleHeight * Config.uiScale)
                         radius: Theme.radiusMd
                         color: awakeTile.isOn
                             ? Theme.surfaceAccent
@@ -1148,8 +1148,8 @@ PanelWindow {
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                            anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                             ControlGlyph {
@@ -1164,7 +1164,7 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: "Mantener despierto"
+                                    text: "Despierto"
                                     renderType: Text.NativeRendering
                                     color: awakeTile.isOn ? Theme.textInverse : Theme.textPrimary
                                     font.family: Theme.fontFamily
@@ -1175,9 +1175,7 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: awakeTile.isOn
-                                        ? "Suspensión e inactividad bloqueadas"
-                                        : "Suspensión automática permitida"
+                                    text: awakeTile.isOn ? "Activo" : "Normal"
                                     renderType: Text.NativeRendering
                                     color: awakeTile.isOn ? Theme.textInverse : Theme.textMuted
                                     opacity: awakeTile.isOn ? 0.78 : 1.0
@@ -1185,15 +1183,6 @@ PanelWindow {
                                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                                     elide: Text.ElideRight
                                 }
-                            }
-
-                            Text {
-                                text: awakeTile.isOn ? "ON" : "OFF"
-                                renderType: Text.NativeRendering
-                                color: awakeTile.isOn ? Theme.textInverse : Theme.textMuted
-                                font.family: Theme.monoFamily
-                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                font.weight: Font.Bold
                             }
                         }
 
@@ -1203,6 +1192,73 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: ControlService.toggleKeepAwake()
+                        }
+                    }
+
+                    // --- No molestar (silencia popups de notificaciones) ---
+                    Rectangle {
+                        id: dndTile
+                        visible: Config.enableNotifications
+                        readonly property bool isOn: Config.doNotDisturb
+                        Layout.fillWidth: true
+                        implicitHeight: Math.round(Theme.controlCenterToggleHeight * Config.uiScale)
+                        radius: Theme.radiusMd
+                        color: dndTile.isOn
+                            ? Theme.surfaceAccent
+                            : (dndTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                        border.width: Theme.borderWidth
+                        border.color: dndTile.isOn ? Theme.surfaceAccent : (dndTileMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                            anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                            ControlGlyph {
+                                name: dndTile.isOn ? "bell_off" : "bell"
+                                size: Math.round(Theme.iconSize * Config.uiScale)
+                                strokeColor: dndTile.isOn ? Theme.textInverse : Theme.textPrimary
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "No molestar"
+                                    renderType: Text.NativeRendering
+                                    color: dndTile.isOn ? Theme.textInverse : Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: dndTile.isOn ? "Silenciadas" : "Avisos activos"
+                                    renderType: Text.NativeRendering
+                                    color: dndTile.isOn ? Theme.textInverse : Theme.textMuted
+                                    opacity: dndTile.isOn ? 0.78 : 1.0
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: dndTileMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Config.toggleDoNotDisturb()
                         }
                     }
                 }
