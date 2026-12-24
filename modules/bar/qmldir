@@ -4,3 +4,4 @@ BarPill 1.0 BarPill.qml
 IconGlyph 1.0 IconGlyph.qml
 CalendarPopup 1.0 CalendarPopup.qml
 SessionPopup 1.0 SessionPopup.qml
+TaskContextMenu 1.0 TaskContextMenu.qml

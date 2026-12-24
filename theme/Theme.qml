@@ -87,10 +87,17 @@ Singleton {
     readonly property int musicProgressHeight: 6
     readonly property int musicProgressHitHeight: 18
 
-    // Barra única (apps ancladas y cápsula compacta de música)
+    // Barra única (apps ancladas, barra de tareas y cápsula compacta de música)
     readonly property int barDividerHeight: 16
     readonly property int barAppButtonSize: 28
     readonly property int barAppIconSize: 20
+    readonly property int barTaskIndicatorWidth: 6
+    readonly property int barTaskIndicatorMultiWidth: 10
+    readonly property int barTaskIndicatorActiveWidth: 14
+    readonly property int barTaskIndicatorHeight: 2
+    readonly property int taskContextMenuWidth: 224
+    readonly property int taskContextMenuRowHeight: 32
+    readonly property int launcherPinButtonSize: 28
     readonly property int barMediaArtSize: 20
     readonly property int barMediaButtonSize: 22
     readonly property int barMediaTitleMaxWidth: 132

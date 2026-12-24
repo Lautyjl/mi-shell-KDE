@@ -9,6 +9,7 @@ Canvas {
     property color strokeColor: Theme.textPrimary
     property real size: Math.round(Theme.iconSize * Config.uiScale)
     property real strokeWidth: 1.6
+    property bool filled: false
 
     implicitWidth: Math.round(size)
     implicitHeight: Math.round(size)
@@ -20,6 +21,7 @@ Canvas {
     onNameChanged: requestPaint()
     onStrokeColorChanged: requestPaint()
     onSizeChanged: requestPaint()
+    onFilledChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
@@ -101,6 +103,24 @@ Canvas {
             ctx.lineTo(6.8, 11.2);
             ctx.moveTo(9.2, 7.2);
             ctx.lineTo(9.2, 11.2);
+            ctx.stroke();
+            break;
+
+        case "pin":
+            ctx.beginPath();
+            ctx.moveTo(5.2, 2.8);
+            ctx.lineTo(10.8, 2.8);
+            ctx.lineTo(10.0, 6.8);
+            ctx.lineTo(12.2, 9.0);
+            ctx.lineTo(3.8, 9.0);
+            ctx.lineTo(6.0, 6.8);
+            ctx.closePath();
+            if (root.filled)
+                ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8.0, 9.0);
+            ctx.lineTo(8.0, 13.6);
             ctx.stroke();
             break;
         }

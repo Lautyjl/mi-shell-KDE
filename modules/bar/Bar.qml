@@ -14,6 +14,9 @@ PanelWindow {
     property bool sessionOpen: false
     property bool musicOpen: false
     property bool controlCenterOpen: false
+    property bool taskMenuOpen: false
+    property var taskMenuItem: null
+    property Item taskMenuAnchor: null
 
     readonly property Item controlCenterAnchor: controlCenterPill
 
@@ -25,23 +28,32 @@ PanelWindow {
     readonly property int scaledMarginH: Config.barFloating ? Math.round(Theme.barMarginHorizontal * Config.uiScale) : 0
     readonly property int scaledMarginV: Config.barFloating ? Math.round(Theme.barMarginVertical * Config.uiScale) : 0
 
-    readonly property var pinnedApps: {
-        // Reactivo tanto a Config.pinnedApps como a AppsService.apps
-        const _all = AppsService.apps;
-        const ids = Config.pinnedApps || [];
-        const out = [];
-        for (let i = 0; i < ids.length; i++) {
-            const app = AppsService.findById(ids[i]);
-            if (app)
-                out.push(app);
-        }
-        return out;
-    }
+    readonly property var taskbarItems: WindowService.buildTaskbarItems(
+        Config.pinnedApps,
+        AppsService.apps,
+        WindowService.windows
+    )
 
     function closeLocalPopups() {
         barWindow.calendarOpen = false;
         barWindow.sessionOpen = false;
         barWindow.musicOpen = false;
+        barWindow.taskMenuOpen = false;
+        barWindow.taskMenuItem = null;
+        barWindow.taskMenuAnchor = null;
+    }
+
+    function openTaskMenu(item, anchor) {
+        const sameTarget = barWindow.taskMenuOpen
+            && barWindow.taskMenuItem
+            && item
+            && barWindow.taskMenuItem.key === item.key;
+        barWindow.closeLocalPopups();
+        if (sameTarget || !item)
+            return;
+        barWindow.taskMenuItem = item;
+        barWindow.taskMenuAnchor = anchor;
+        barWindow.taskMenuOpen = true;
     }
 
     Connections {
@@ -211,9 +223,9 @@ PanelWindow {
                 }
             }
 
-            // Separador sutil antes de las apps ancladas
+            // Separador sutil antes de la barra de tareas
             Rectangle {
-                visible: Config.barShowPinnedApps && barWindow.pinnedApps.length > 0
+                visible: Config.barShowPinnedApps && barWindow.taskbarItems.length > 0
                 implicitWidth: Theme.borderWidth
                 implicitHeight: Math.round(Theme.barDividerHeight * Config.uiScale)
                 color: Theme.divider
@@ -221,14 +233,14 @@ PanelWindow {
                 Layout.rightMargin: Math.round(2 * Config.uiScale)
             }
 
-            // Fila compacta de aplicaciones ancladas (iconos reales)
+            // Barra de tareas real: apps ancladas + apps abiertas agrupadas sin duplicar
             RowLayout {
-                id: pinnedAppsRow
-                visible: Config.barShowPinnedApps && barWindow.pinnedApps.length > 0
+                id: taskbarRow
+                visible: Config.barShowPinnedApps && barWindow.taskbarItems.length > 0
                 spacing: Math.round(2 * Config.uiScale)
 
                 Repeater {
-                    model: barWindow.pinnedApps
+                    model: barWindow.taskbarItems
 
                     Item {
                         id: appSlot
@@ -236,6 +248,10 @@ PanelWindow {
 
                         readonly property int btnSize: Math.round(Theme.barAppButtonSize * Config.uiScale)
                         readonly property int iconSize: Math.round(Theme.barAppIconSize * Config.uiScale)
+                        readonly property bool isRunning: Boolean(appSlot.modelData.isRunning)
+                        readonly property bool isActive: Boolean(appSlot.modelData.isActive)
+                        readonly property bool allMinimized: Boolean(appSlot.modelData.allMinimized)
+                        readonly property int windowCount: Number(appSlot.modelData.windowCount || 0)
 
                         implicitWidth: appSlot.btnSize
                         implicitHeight: appSlot.btnSize
@@ -246,25 +262,35 @@ PanelWindow {
                             id: appButton
                             anchors.fill: parent
                             radius: Theme.radiusSm
-                            color: appMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
-                            border.width: appMouse.containsMouse ? Theme.borderWidth : 0
-                            border.color: Theme.borderSubtle
+                            color: appSlot.isActive
+                                ? Theme.surfaceActive
+                                : (appMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
+                            border.width: (appSlot.isActive || appMouse.containsMouse) ? Theme.borderWidth : 0
+                            border.color: appSlot.isActive ? Theme.borderStrong : Theme.borderSubtle
 
                             Behavior on color {
                                 ColorAnimation { duration: Theme.animFast }
                             }
 
                             Item {
-                                anchors.centerIn: parent
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: Math.round((parent.height - height) / 2 - (appSlot.isRunning ? Math.round(1 * Config.uiScale) : 0))
                                 width: appSlot.iconSize
                                 height: appSlot.iconSize
-                                scale: appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.1 : 1.0)
+                                opacity: (appSlot.isRunning && appSlot.allMinimized && !appMouse.containsMouse)
+                                    ? Theme.mutedOpacity
+                                    : 1.0
+                                scale: appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.08 : 1.0)
 
                                 Behavior on scale {
                                     NumberAnimation {
                                         duration: Theme.animFast
                                         easing.type: Easing.OutCubic
                                     }
+                                }
+
+                                Behavior on opacity {
+                                    NumberAnimation { duration: Theme.animFast }
                                 }
 
                                 IconImage {
@@ -295,20 +321,67 @@ PanelWindow {
                                 }
                             }
 
+                            // Indicador sutil de app abierta / activa debajo del icono
+                            Rectangle {
+                                id: runningIndicator
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: Math.round(1 * Config.uiScale)
+                                height: Math.round(Theme.barTaskIndicatorHeight * Config.uiScale)
+                                width: {
+                                    if (!appSlot.isRunning)
+                                        return 0;
+                                    if (appSlot.isActive)
+                                        return Math.round(Theme.barTaskIndicatorActiveWidth * Config.uiScale);
+                                    if (appSlot.windowCount > 1)
+                                        return Math.round(Theme.barTaskIndicatorMultiWidth * Config.uiScale);
+                                    return Math.round(Theme.barTaskIndicatorWidth * Config.uiScale);
+                                }
+                                radius: Theme.radiusPill
+                                opacity: appSlot.isRunning ? 1.0 : 0.0
+                                color: appSlot.isActive
+                                    ? Theme.textPrimary
+                                    : (appSlot.allMinimized ? Theme.textMuted : Theme.textSecondary)
+
+                                Behavior on width {
+                                    NumberAnimation {
+                                        duration: Theme.animFast
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
+
+                                Behavior on opacity {
+                                    NumberAnimation { duration: Theme.animFast }
+                                }
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.animFast }
+                                }
+                            }
+
                             MouseArea {
                                 id: appMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    barWindow.closeLocalPopups();
-                                    AppsService.launch(appSlot.modelData);
+                                onClicked: function(mouse) {
+                                    if (mouse.button === Qt.RightButton) {
+                                        barWindow.openTaskMenu(appSlot.modelData, appSlot);
+                                    } else if (mouse.button === Qt.MiddleButton) {
+                                        barWindow.closeLocalPopups();
+                                        if (appSlot.modelData.app)
+                                            AppsService.launch(appSlot.modelData.app);
+                                    } else {
+                                        barWindow.closeLocalPopups();
+                                        WindowService.handleTaskClick(appSlot.modelData);
+                                    }
                                 }
                             }
                         }
 
                         PopupWindow {
-                            visible: appMouse.containsMouse
+                            visible: appMouse.containsMouse && !barWindow.taskMenuOpen
                             color: Theme.transparent
                             implicitWidth: Math.round(appTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(appTipText.implicitHeight + Math.round(10 * Config.uiScale))
@@ -331,7 +404,9 @@ PanelWindow {
                                 Text {
                                     id: appTipText
                                     anchors.centerIn: parent
-                                    text: appSlot.modelData.name
+                                    text: appSlot.windowCount > 1
+                                        ? `${appSlot.modelData.name} (${appSlot.windowCount})`
+                                        : appSlot.modelData.name
                                     renderType: Text.NativeRendering
                                     color: Theme.textPrimary
                                     font.family: Theme.fontFamily
@@ -690,5 +765,17 @@ PanelWindow {
         anchorItem: sessionPill
         open: barWindow.sessionOpen
         onCloseRequested: barWindow.sessionOpen = false
+    }
+
+    TaskContextMenu {
+        barWindow: barWindow
+        anchorItem: barWindow.taskMenuAnchor
+        taskItem: barWindow.taskMenuItem
+        open: barWindow.taskMenuOpen
+        onCloseRequested: {
+            barWindow.taskMenuOpen = false;
+            barWindow.taskMenuItem = null;
+            barWindow.taskMenuAnchor = null;
+        }
     }
 }

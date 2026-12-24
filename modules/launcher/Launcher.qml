@@ -500,6 +500,7 @@ PanelWindow {
 
                         readonly property bool isSelected: index === root.selectedIndex
                         readonly property bool isApp: root.activeTab === "apps"
+                        readonly property bool isPinned: rowItem.isApp ? Config.isPinned(rowItem.modelData.id) : false
 
                         width: resultsView.width
                         height: Math.round(Theme.launcherItemHeight * Config.uiScale)
@@ -509,6 +510,26 @@ PanelWindow {
                             : (rowMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
                         border.width: isSelected ? Theme.borderWidth : 0
                         border.color: Theme.borderStrong
+
+                        MouseArea {
+                            id: rowMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onPositionChanged: {
+                                if (root.selectedIndex !== rowItem.index)
+                                    root.selectedIndex = rowItem.index;
+                            }
+                            onClicked: function(mouse) {
+                                if (mouse.button === Qt.RightButton && rowItem.isApp) {
+                                    Config.togglePinApp(rowItem.modelData.id);
+                                    searchInput.forceActiveFocus();
+                                    return;
+                                }
+                                root.activateItem(rowItem.modelData);
+                            }
+                        }
 
                         RowLayout {
                             anchors.fill: parent
@@ -611,18 +632,41 @@ PanelWindow {
                                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                                 }
                             }
-                        }
 
-                        MouseArea {
-                            id: rowMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onPositionChanged: {
-                                if (root.selectedIndex !== rowItem.index)
-                                    root.selectedIndex = rowItem.index;
+                            // Botón rápido Anclar / Desanclar en la barra de tareas
+                            Rectangle {
+                                id: pinBtn
+                                visible: rowItem.isApp && (rowItem.isPinned || rowItem.isSelected || rowMouse.containsMouse || pinMouse.containsMouse)
+                                implicitWidth: Math.round(Theme.launcherPinButtonSize * Config.uiScale)
+                                implicitHeight: Math.round(Theme.launcherPinButtonSize * Config.uiScale)
+                                radius: Theme.radiusSm
+                                color: pinMouse.containsMouse
+                                    ? Theme.surfaceHover
+                                    : (rowItem.isPinned ? Theme.surfaceElevated : Theme.transparent)
+                                border.width: (pinMouse.containsMouse || rowItem.isPinned) ? Theme.borderWidth : 0
+                                border.color: rowItem.isPinned ? Theme.borderStrong : Theme.borderSubtle
+
+                                LauncherGlyph {
+                                    anchors.centerIn: parent
+                                    name: "pin"
+                                    filled: rowItem.isPinned
+                                    size: Math.round((Theme.iconSize - 1) * Config.uiScale)
+                                    strokeColor: rowItem.isPinned
+                                        ? Theme.textPrimary
+                                        : (pinMouse.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                                }
+
+                                MouseArea {
+                                    id: pinMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Config.togglePinApp(rowItem.modelData.id);
+                                        searchInput.forceActiveFocus();
+                                    }
+                                }
                             }
-                            onClicked: root.activateItem(rowItem.modelData)
                         }
                     }
                 }
@@ -678,6 +722,15 @@ PanelWindow {
 
                 Text {
                     text: "Tab Cambiar pestaña"
+                    renderType: Text.NativeRendering
+                    color: Theme.textMuted
+                    font.family: Theme.monoFamily
+                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                }
+
+                Text {
+                    visible: root.activeTab === "apps"
+                    text: "Clic der. Anclar"
                     renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily

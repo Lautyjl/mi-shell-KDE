@@ -180,6 +180,31 @@ Canvas {
             ctx.lineTo(4.0, 12.0);
             ctx.stroke();
             break;
+
+        case "plus":
+            ctx.beginPath();
+            ctx.moveTo(8.0, 3.0);
+            ctx.lineTo(8.0, 13.0);
+            ctx.moveTo(3.0, 8.0);
+            ctx.lineTo(13.0, 8.0);
+            ctx.stroke();
+            break;
+
+        case "pin":
+            ctx.beginPath();
+            ctx.moveTo(5.2, 2.8);
+            ctx.lineTo(10.8, 2.8);
+            ctx.lineTo(10.0, 6.8);
+            ctx.lineTo(12.2, 9.0);
+            ctx.lineTo(3.8, 9.0);
+            ctx.lineTo(6.0, 6.8);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8.0, 9.0);
+            ctx.lineTo(8.0, 13.6);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();
