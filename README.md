@@ -34,15 +34,24 @@ mi-shell-KDE/
 │   ├── MediaService.qml        # Control de reproductores MPRIS (metadatos, seek, selector)
 │   ├── NetworkService.qml      # Red Wi-Fi/Ethernet vía nmcli (toggle + lista de redes)
 │   ├── BluetoothService.qml    # Adaptador y dispositivos emparejados vía bluetoothctl
-│   └── ControlService.qml      # Perfiles de energía (D-Bus), Luz nocturna (KWin) y Keep Awake
+│   ├── ControlService.qml      # Perfiles de energía (D-Bus), Luz nocturna (KWin) y Keep Awake
+│   ├── WindowService.qml       # Ventanas abiertas y tareas reales (KWin 6 bridge)
+│   └── KdeThemeService.qml     # Lectura reactiva del color de énfasis desde kdeglobals
 ├── modules/
 │   ├── bar/
 │   │   ├── qmldir
-│   │   ├── Bar.qml             # Barra única completa (apps ancladas + música + controles)
+│   │   ├── Bar.qml             # Barra única completa (apps ancladas + bandeja + música + controles)
 │   │   ├── BarPill.qml         # Contenedor interactivo reutilizable
 │   │   ├── IconGlyph.qml       # Iconos vectoriales monocromos (sin depender de Nerd Fonts)
 │   │   ├── CalendarPopup.qml   # Popup de calendario mensual (Esc + clic afuera)
-│   │   └── SessionPopup.qml    # Popup de sesión con confirmación (Esc + clic afuera)
+│   │   ├── SessionPopup.qml    # Popup de sesión con confirmación (Esc + clic afuera)
+│   │   ├── TaskContextMenu.qml # Menú contextual de apps ancladas / ventanas abiertas
+│   │   ├── TrayStrip.qml       # Bandeja del sistema real (Quickshell.Services.SystemTray)
+│   │   └── TrayMenu.qml        # Menú contextual DBusMenu con submenús (QsMenuOpener)
+│   ├── settings/
+│   │   ├── qmldir
+│   │   ├── Settings.qml        # Panel visual de configuración en vivo (Overlay, Esc + clic afuera)
+│   │   └── SettingsSwitch.qml  # Interruptor reutilizable estilizado con Theme.qml
 │   ├── media/
 │   │   ├── qmldir
 │   │   ├── MediaGlyph.qml      # Iconos vectoriales monocromos de música
@@ -63,7 +72,9 @@ mi-shell-KDE/
 │       └── LauncherGlyph.qml   # Iconos vectoriales monocromos del launcher
 ├── scripts/
 │   ├── install.sh              # Crea symlink en ~/.config/quickshell/mi-shell-KDE
-│   └── dev.sh                  # Lanza quickshell con logs en la terminal
+│   ├── dev.sh                  # Lanza quickshell con logs en la terminal
+│   ├── autostart.sh            # Gestiona el servicio systemd de usuario (enable/disable/status)
+│   └── kwin-window-bridge.py   # Puente D-Bus para listar/activar/cerrar ventanas en KWin 6
 ├── AGENTS.md                   # Reglas permanentes para futuras sesiones
 └── ROADMAP.md                  # Plan de fases futuras
 ```
@@ -90,9 +101,10 @@ mi-shell-KDE/
   - Fecha y hora: clic para abrir/cerrar el calendario mensual (flechas `‹` / `›`, botón `Hoy`, cierre con `Esc` o clic afuera).
   - Cápsula compacta de **música MPRIS** (`Config.barShowMedia`, visible solo cuando hay reproducción activa): mini carátula, título corto con elipsis, botón rápido play/pause y clic para abrir el `MusicPopup` compartido (funciona tanto con `barPosition: "top"` como `"bottom"`).
 - **Derecha:**
+  - **Bandeja del sistema** (`Config.barShowTray`): iconos reales de aplicaciones en segundo plano (`Quickshell.Services.SystemTray`: Flameshot, Steam, etc.) con tooltip al pasar el cursor, clic izquierdo para activar, clic medio para acción secundaria, rueda del ratón para scroll y clic derecho para abrir el menú contextual real (`QsMenuOpener`, con submenús, checkboxes, cierre por `Esc` y clic afuera).
   - Indicadores `CPU` y `RAM` (con tooltip mostrando GB usados/totales).
   - Control de volumen (PipeWire): **clic** para silenciar/activar, **rueda del ratón** para subir/bajar.
-  - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control.
+  - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye botón discreto de engranaje en el header para abrir la Configuración).
   - Botón de sesión: **Bloquear**, **Reiniciar** y **Apagar** (con confirmación antes de reiniciar o apagar, cierre con `Esc` o clic afuera).
 
 ## Launcher y portapapeles (Fase 2)
@@ -151,7 +163,58 @@ quickshell ipc -c mi-shell-KDE call controlcenter open
 quickshell ipc -c mi-shell-KDE call controlcenter close
 ```
 
+## Configuración visual, persistencia y acento de KDE (Fase 5)
+`modules/settings/` (`Config.enableSettings: true`) ofrece un panel flotante en capa `Overlay` (`Esc` y clic afuera, con scroll automático en 1080p) accesible desde el engranaje en el header del `ControlCenter` o vía IPC:
+
+```bash
+quickshell ipc -c mi-shell-KDE call settings toggle
+```
+
+Todos los cambios se aplican en vivo y se guardan automáticamente fuera del repositorio en `~/.config/mi-shell-KDE/user-config.json`:
+- `barPosition` (`"top"` / `"bottom"`), `uiScale` (`0.9`, `1.0`, `1.1`, `1.15`, `1.25`), `barOpacity` (`0.40` – `1.00`).
+- Interruptores: `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableDock`, `dockAutoHide` y `syncKdeAccent`.
+- `dockBottomOffset` y `pinnedApps`.
+- Botón **"Restaurar valores por defecto"** con confirmación inline (`Config.resetToDefaults()`).
+
+Con `syncKdeAccent` activado (apagado por defecto para conservar el estilo monocromático), `services/KdeThemeService.qml` lee y vigila `~/.config/kdeglobals` (`[General] → AccentColor`, con respaldo en `[Colors:Selection] → BackgroundNormal`) y lo aplica como color de acento en `theme/Theme.qml` ajustando automáticamente el contraste del texto (`Theme.textInverse`).
+
+## Uso diario en KDE Plasma
+
+### 1. Habilitar o deshabilitar el arranque automático (systemd de usuario)
+El script `scripts/autostart.sh` gestiona el servicio `~/.config/systemd/user/mi-shell-kde.service` enlazado a `graphical-session.target` (ordenado `After=graphical-session.target plasma-workspace-wayland.target` con `Restart=on-failure`):
+
+```bash
+# Ver el estado actual sin modificar nada
+./scripts/autostart.sh --status
+
+# Habilitar y arrancar automáticamente en cada inicio de sesión
+./scripts/autostart.sh --enable
+
+# Deshabilitar, detener y quitar el servicio de usuario
+./scripts/autostart.sh --disable
+```
+
+### 2. Asignar atajos de teclado en KDE Plasma
+En **Preferencias del sistema → Teclado → Atajos → Añadir nuevo → Comando o guion**, podés vincular los comandos IPC de la shell:
+
+| Acción sugerida | Atajo recomendado | Comando |
+|---|---|---|
+| Abrir/cerrar Launcher | `Meta+Espacio` o `Alt+Espacio` | `quickshell ipc -c mi-shell-KDE call launcher toggle` |
+| Historial del portapapeles | `Meta+V` | `quickshell ipc -c mi-shell-KDE call launcher openClipboard` |
+| Centro de Ajustes Rápidos | `Meta+A` | `quickshell ipc -c mi-shell-KDE call controlcenter toggle` |
+| Panel de Configuración | `Meta+,` | `quickshell ipc -c mi-shell-KDE call settings toggle` |
+
+> Si `Meta+V` ya estaba asignado a Klipper nativo, KDE te preguntará si deseás reasignarlo al nuevo comando.
+
+### 3. Ocultar, quitar o restaurar el panel nativo de KDE sin riesgo
+`mi-shell-KDE` nunca modifica `plasmashell`. Cuando quieras dejar solo la barra propia:
+
+- **Opción reversible recomendada (Ocultar automáticamente):** clic derecho en el panel nativo → *Entrar en modo de edición* → *Visibilidad* → *Ocultamiento inteligente* o *Ocultar automáticamente*. El panel sigue disponible si alguna vez lo necesitás.
+- **Quitar el panel nativo:** clic derecho en el panel nativo → *Entrar en modo de edición* → *Eliminar panel*.
+- **Restaurarlo en cualquier momento:** clic derecho en el escritorio → *Entrar en modo de edición* → *Añadir panel* → *Panel predeterminado*. Si además usás el dock opcional (`enableDock: true`), recordá bajar `dockBottomOffset` a `8` cuando no tengas panel inferior de KDE.
+
 ## Personalización rápida
-- Para activar/desactivar módulos, cambiar posición (`"top"` o `"bottom"`), escala (`uiScale`) o límite del historial del portapapeles (`clipboardMaxItems`), editá [`config/Config.qml`](config/Config.qml).
-- Para cambiar colores, fuentes, radios o opacidad, editá [`theme/Theme.qml`](theme/Theme.qml).
+- La forma más cómoda es usar el panel visual (**Configuración** desde el engranaje en Ajustes Rápidos o `quickshell ipc -c mi-shell-KDE call settings toggle`), que guarda las preferencias en `~/.config/mi-shell-KDE/user-config.json`.
+- Para editar valores avanzados o interruptores de módulos (`enableBar`, `enableLauncher`, `enableControlCenter`, `enableSettings`, `clipboardMaxItems`), editá [`config/Config.qml`](config/Config.qml).
+- Para cambiar colores base, fuentes, radios o espaciados, editá [`theme/Theme.qml`](theme/Theme.qml).
 - Los cambios en QML se recargan automáticamente al guardar mientras corre `dev.sh`.

@@ -36,7 +36,8 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - `modules/controlcenter/`: popup flotante minimalista (`Overlay`, `WlrKeyboardFocus.Exclusive`, `Esc` + clic afuera, posicionado tanto en `"top"` como `"bottom"`) con sliders de audio/micrófono, selectores inline de dispositivos, cuadrícula de toggles rápidos y subvistas desplegables para Wi-Fi y Bluetooth.
 - Comando IPC: `quickshell ipc -c mi-shell-KDE call controlcenter toggle`.
 
-## Fase 5 — Panel de configuración visual + sincronización con KDE
-- Interfaz gráfica para editar opciones de `config/Config.qml` en vivo y guardarlas de forma persistente.
-- Sincronización automática de paleta de colores con el esquema activo de KDE Plasma (`kdeglobals` / `Theme.qml`).
-- Perfiles de tema (oscuro puro, grafito, claro minimalista).
+## Fase 5 — Bandeja del sistema, configuración visual, persistencia y uso diario (Completada)
+- **Bandeja del sistema (`SystemTray`):** `modules/bar/TrayStrip.qml` y `modules/bar/TrayMenu.qml` usando `Quickshell.Services.SystemTray` y `QsMenuOpener` (iconos reales, tooltips, clic izquierdo para activar, clic derecho para menú contextual con submenús, checkboxes y cierre con `Esc`/clic afuera), activable con `Config.barShowTray`.
+- **Persistencia ampliada + acento de KDE:** `config/Config.qml` guarda y carga `barPosition`, `uiScale`, `barOpacity`, `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableDock`, `dockAutoHide`, `dockBottomOffset`, `syncKdeAccent` y `pinnedApps` en `~/.config/mi-shell-KDE/user-config.json`, más `resetToDefaults()`. `services/KdeThemeService.qml` lee `~/.config/kdeglobals` (`AccentColor` o respaldo en `[Colors:Selection]` → `BackgroundNormal`) y lo conecta de forma opcional a `theme/Theme.qml` preservando el contraste oscuro.
+- **Panel de configuración visual (`modules/settings/`):** `Settings.qml` y `SettingsSwitch.qml` (capa `Overlay`, `WlrKeyboardFocus.Exclusive`, `Esc`/clic afuera, scroll en 1080p) con controles en vivo y confirmación inline para restaurar valores por defecto. Accesible desde el engranaje del `ControlCenter` y vía IPC (`quickshell ipc -c mi-shell-KDE call settings toggle`).
+- **Autostart y documentación de uso diario:** `scripts/autostart.sh` (`--enable`, `--disable`, `--status`) basado en servicio systemd de usuario (`graphical-session.target`) y guía actualizada en `README.md`.
