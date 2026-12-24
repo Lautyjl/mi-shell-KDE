@@ -25,6 +25,9 @@ Item {
         return "compact";
     }
 
+    // Solo es click-through cuando muestra únicamente un aviso OSD pasivo (sin abrir ni música activa)
+    readonly property bool passiveOsdOnly: root.mode === "osd" && !MediaService.hasActiveMedia
+
     readonly property int topMargin: {
         const base = Math.round(Theme.islandTopMargin * Config.uiScale);
         if (Config.barPosition !== "bottom" && root.barWindow)
@@ -32,11 +35,16 @@ Item {
         return base;
     }
 
+    readonly property int expandedPad: Math.round(Theme.spacingMd * Config.uiScale)
+    readonly property int osdPadH: Math.round(Theme.spacingLg * Config.uiScale)
+    readonly property int expandedCardWidth: Math.round(Theme.islandExpandedWidth * Config.uiScale)
+    readonly property int osdCardWidth: Math.round(Theme.islandOsdWidth * Config.uiScale)
+
     readonly property int targetWidth: {
         if (root.mode === "expanded")
-            return Math.round(Theme.islandExpandedWidth * Config.uiScale);
+            return root.expandedCardWidth;
         if (root.mode === "osd")
-            return Math.round(Theme.islandOsdWidth * Config.uiScale);
+            return root.osdCardWidth;
         if (MediaService.isPlaying) {
             return Math.max(
                 Math.round(Theme.islandCompactMinWidth * Config.uiScale),
@@ -53,9 +61,8 @@ Item {
     }
 
     readonly property int targetHeight: {
-        if (root.mode === "expanded") {
-            return Math.round(expandedCol.implicitHeight + Math.round(Theme.spacingMd * 2 * Config.uiScale));
-        }
+        if (root.mode === "expanded")
+            return Math.round(expandedCol.implicitHeight + root.expandedPad * 2);
         if (root.mode === "osd")
             return Math.round(Theme.islandOsdHeight * Config.uiScale);
         return Math.round(Theme.islandCompactHeight * Config.uiScale);
@@ -66,16 +73,18 @@ Item {
         : (root.mode === "osd" ? Theme.radiusLg : Theme.radiusPill)
 
     function toggle() {
-        root.manuallyExpanded = !root.manuallyExpanded;
         if (root.manuallyExpanded)
-            autoCollapseTimer.restart();
+            root.collapse();
         else
-            autoCollapseTimer.stop();
+            root.expand();
     }
 
     function expand() {
         root.manuallyExpanded = true;
         autoCollapseTimer.restart();
+        Qt.callLater(function() {
+            backdropCatcher.forceActiveFocus();
+        });
     }
 
     function collapse() {
@@ -94,10 +103,26 @@ Item {
         }
     }
 
-    // Capa invisible solo mientras está expandida manualmente para cerrar con clic afuera o Esc
+    // Máscaras estáticas (evitan recalcular la región de entrada en cada frame de la animación)
+    Region {
+        id: emptyMask
+    }
+
+    Region {
+        id: fullMask
+        item: backdropCatcher
+    }
+
+    Region {
+        id: pillMask
+        item: islandHitBox
+    }
+
+    // Única superficie layer-shell de tamaño fijo (nunca redimensiona en Wayland durante animaciones)
     PanelWindow {
+        id: islandWindow
         screen: root.barWindow ? root.barWindow.screen : null
-        visible: root.manuallyExpanded
+        visible: Config.enableDynamicIsland
         color: Theme.transparent
         exclusionMode: ExclusionMode.Ignore
 
@@ -108,54 +133,45 @@ Item {
             bottom: true
         }
 
+        mask: root.passiveOsdOnly
+            ? emptyMask
+            : (root.manuallyExpanded ? fullMask : pillMask)
+
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "mi-shell-island-backdrop"
+        WlrLayershell.namespace: "mi-shell-island"
         WlrLayershell.keyboardFocus: root.manuallyExpanded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
+        // 1) Capa click-away detrás de la tarjeta (nunca encima) + cierre con Esc
         Item {
+            id: backdropCatcher
             anchors.fill: parent
-            focus: true
+            focus: root.manuallyExpanded
+
             Keys.onEscapePressed: root.collapse()
 
             MouseArea {
+                id: backdropMouse
                 anchors.fill: parent
+                enabled: root.manuallyExpanded
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 onClicked: root.collapse()
             }
         }
-    }
 
-    // Ventana flotante arriba-centro en capa Overlay
-    PanelWindow {
-        id: islandWindow
-        screen: root.barWindow ? root.barWindow.screen : null
-        visible: Config.enableDynamicIsland
-        color: Theme.transparent
-        exclusionMode: ExclusionMode.Ignore
-
-        anchors {
-            top: true
+        // 2) Caja objetivo sin animar para la máscara de entrada en modo compacto / OSD con música
+        Item {
+            id: islandHitBox
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.topMargin
+            width: root.targetWidth
+            height: root.targetHeight
         }
 
-        margins {
-            top: root.topMargin
-        }
-
-        implicitWidth: Math.round(Theme.islandExpandedWidth * Config.uiScale) + Math.round(Theme.spacingLg * 2 * Config.uiScale)
-        implicitHeight: Math.round(Math.max(Theme.islandCompactHeight, islandCard.height) + Math.round(Theme.spacingSm * Config.uiScale))
-
-        mask: Region {
-            item: islandCard
-        }
-
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "mi-shell-island"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
+        // 3) Tarjeta animada puramente en scene graph (60 FPS reales en KWin Wayland)
         Rectangle {
             id: islandCard
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
+            y: root.topMargin
             width: root.targetWidth
             height: root.targetHeight
             radius: root.targetRadius
@@ -198,17 +214,26 @@ Item {
                 }
             }
 
-            // Clic en la píldora compacta para expandir / contraer
+            // Escudo de clics debajo de los controles:
+            // - en modo compacto (o OSD con música): expande la isla
+            // - en modo expandido: absorbe clics en zonas vacías de la tarjeta para no cerrarla
             MouseArea {
+                id: cardShieldMouse
                 anchors.fill: parent
-                enabled: root.mode === "compact"
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.toggle()
+                enabled: !root.passiveOsdOnly
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                cursorShape: root.mode === "expanded" ? Qt.ArrowCursor : Qt.PointingHandCursor
+                onClicked: {
+                    if (root.mode === "compact" || (root.mode === "osd" && MediaService.hasActiveMedia))
+                        root.expand();
+                }
             }
 
             // --- MODO 1: COMPACTO (reposo) ---
             Item {
+                id: compactView
                 anchors.fill: parent
+                enabled: root.mode === "compact"
                 opacity: root.mode === "compact" ? 1.0 : 0.0
                 visible: opacity > 0.01
 
@@ -275,12 +300,14 @@ Item {
                 }
             }
 
-            // --- MODO 2: OSD INTEGRADO ---
+            // --- MODO 2: OSD INTEGRADO (ancho fijo para evitar reflow en cada frame) ---
             RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Math.round(Theme.spacingLg * Config.uiScale)
-                anchors.rightMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                id: osdView
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.round(root.osdCardWidth - root.osdPadH * 2)
                 spacing: Math.round(Theme.spacingMd * Config.uiScale)
+                enabled: false
                 opacity: root.mode === "osd" ? 1.0 : 0.0
                 visible: opacity > 0.01
 
@@ -349,14 +376,15 @@ Item {
                 }
             }
 
-            // --- MODO 3: EXPANDIDO (música + controles rápidos o resumen) ---
+            // --- MODO 3: EXPANDIDO (ancho fijo para cero reflow y clics 100% activos) ---
             ColumnLayout {
                 id: expandedCol
-                anchors.left: parent.left
-                anchors.right: parent.right
+                anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: parent.top
-                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
+                anchors.topMargin: root.expandedPad
+                width: Math.round(root.expandedCardWidth - root.expandedPad * 2)
                 spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                enabled: root.mode === "expanded"
                 opacity: root.mode === "expanded" ? 1.0 : 0.0
                 visible: opacity > 0.01
 
@@ -419,7 +447,7 @@ Item {
                                 anchors.centerIn: parent
                                 name: "close"
                                 size: Math.round(10 * Config.uiScale)
-                                strokeColor: Theme.textMuted
+                                strokeColor: collapseMediaMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
                             }
 
                             MouseArea {
@@ -571,7 +599,7 @@ Item {
                         implicitHeight: Math.round(28 * Config.uiScale)
                         implicitWidth: Math.round(volChipRow.implicitWidth + Math.round(14 * Config.uiScale))
                         radius: Theme.radiusPill
-                        color: Theme.surfaceElevated
+                        color: volChipMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
                         border.width: Theme.borderWidth
                         border.color: Theme.borderSubtle
 
@@ -596,7 +624,9 @@ Item {
                         }
 
                         MouseArea {
+                            id: volChipMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: SystemService.toggleMute()
                         }
@@ -607,7 +637,9 @@ Item {
                         implicitWidth: Math.round(28 * Config.uiScale)
                         implicitHeight: Math.round(28 * Config.uiScale)
                         radius: Theme.radiusPill
-                        color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.surfaceElevated
+                        color: Config.doNotDisturb
+                            ? Theme.surfaceAccent
+                            : (dndChipMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
                         border.width: Theme.borderWidth
                         border.color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.borderSubtle
 
@@ -619,9 +651,33 @@ Item {
                         }
 
                         MouseArea {
+                            id: dndChipMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: Config.toggleDoNotDisturb()
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: Math.round(24 * Config.uiScale)
+                        implicitHeight: Math.round(24 * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: collapseIdleMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+
+                        ControlGlyph {
+                            anchors.centerIn: parent
+                            name: "close"
+                            size: Math.round(10 * Config.uiScale)
+                            strokeColor: collapseIdleMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                        }
+
+                        MouseArea {
+                            id: collapseIdleMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.collapse()
                         }
                     }
                 }
