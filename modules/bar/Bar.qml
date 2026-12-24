@@ -28,8 +28,9 @@ PanelWindow {
 
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int scaledBarHeight: Math.round(Theme.barHeight * Config.uiScale)
-    readonly property int scaledMarginH: Config.barFloating ? Math.round(Theme.barMarginHorizontal * Config.uiScale) : 0
-    readonly property int scaledMarginV: Config.barFloating ? Math.round(Theme.barMarginVertical * Config.uiScale) : 0
+    readonly property int scaledMarginH: Config.barFloating ? Math.round(Config.barFloatingMargin * Config.uiScale) : 0
+    readonly property int scaledMarginV: Config.barFloating ? Math.round(Config.barFloatingMargin * Config.uiScale) : 0
+    readonly property int popupEdgeOffset: barWindow.implicitHeight - barWindow.scaledMarginV
 
     readonly property var taskbarItems: WindowService.buildTaskbarItems(
         Config.pinnedApps,
@@ -97,7 +98,8 @@ PanelWindow {
     }
 
     implicitHeight: barWindow.scaledBarHeight + barWindow.scaledMarginV * 2
-    exclusionMode: Config.barReserveSpace ? ExclusionMode.Auto : ExclusionMode.Ignore
+    exclusiveZone: Config.barReserveSpace ? barWindow.implicitHeight : 0
+    exclusionMode: Config.barReserveSpace ? ExclusionMode.Normal : ExclusionMode.Ignore
     color: Theme.transparent
 
     Rectangle {
@@ -110,8 +112,19 @@ PanelWindow {
 
         radius: Config.barFloating ? Theme.radiusLg : 0
         color: Theme.barBackground
-        border.width: Theme.borderWidth
+        border.width: Config.barFloating ? Theme.borderWidth : 0
         border.color: Theme.borderSubtle
+
+        // En modo acoplado, borde sutil de 1px únicamente hacia el lado de las ventanas
+        Rectangle {
+            visible: !Config.barFloating
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: barWindow.isBottom ? parent.top : undefined
+            anchors.bottom: barWindow.isBottom ? undefined : parent.bottom
+            height: Theme.borderWidth
+            color: Theme.borderSubtle
+        }
 
         // --- Sección izquierda: launcher + escritorios + Vista General + apps ancladas ---
         RowLayout {
@@ -578,6 +591,12 @@ PanelWindow {
                         font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
                         font.weight: Font.Medium
                         elide: Text.ElideRight
+                    }
+
+                    AudioVisualizer {
+                        compact: true
+                        visible: Config.enableMusicVisualizer && AudioVisualizerService.available && MediaService.isPlaying
+                        Layout.alignment: Qt.AlignVCenter
                     }
 
                     Rectangle {

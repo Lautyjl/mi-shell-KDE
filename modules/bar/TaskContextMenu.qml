@@ -19,10 +19,7 @@ PanelWindow {
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int cardWidth: Math.round(Theme.taskContextMenuWidth * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
-    readonly property int cardGap: Math.max(
-        0,
-        Math.round(Theme.popupGap * Config.uiScale) - (root.barWindow ? root.barWindow.scaledMarginV : 0)
-    )
+    readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
     readonly property bool canLaunchNew: Boolean(root.taskItem && root.taskItem.app)
     readonly property bool canTogglePin: Boolean(root.taskItem && root.taskItem.appId && root.taskItem.appId.length > 0)
     readonly property bool isPinnedNow: root.canTogglePin ? Config.isPinned(root.taskItem.appId) : false
@@ -43,8 +40,8 @@ PanelWindow {
     }
 
     margins {
-        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.implicitHeight : 0)
-        bottom: root.isBottom ? (root.barWindow ? root.barWindow.implicitHeight : 0) : 0
+        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.popupEdgeOffset : 0)
+        bottom: root.isBottom ? (root.barWindow ? root.barWindow.popupEdgeOffset : 0) : 0
     }
 
     WlrLayershell.layer: WlrLayer.Overlay

@@ -20,10 +20,7 @@ PanelWindow {
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int cardWidth: Math.round(Theme.trayMenuWidth * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
-    readonly property int cardGap: Math.max(
-        0,
-        Math.round(Theme.popupGap * Config.uiScale) - (root.barWindow ? root.barWindow.scaledMarginV : 0)
-    )
+    readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
     readonly property int maxCardHeight: Math.min(
         Math.round(Theme.trayMenuMaxHeight * Config.uiScale),
         Math.max(Math.round(120 * Config.uiScale), root.height - root.cardGap - root.edgePad)
@@ -107,8 +104,8 @@ PanelWindow {
     }
 
     margins {
-        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.implicitHeight : 0)
-        bottom: root.isBottom ? (root.barWindow ? root.barWindow.implicitHeight : 0) : 0
+        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.popupEdgeOffset : 0)
+        bottom: root.isBottom ? (root.barWindow ? root.barWindow.popupEdgeOffset : 0) : 0
     }
 
     WlrLayershell.layer: WlrLayer.Overlay

@@ -11,6 +11,14 @@ PanelWindow {
     id: root
 
     property bool open: false
+    property real openProgress: root.open ? 1.0 : 0.0
+
+    Behavior on openProgress {
+        NumberAnimation {
+            duration: root.open ? Theme.animNormal : Theme.animFast
+            easing.type: root.open ? Easing.OutCubic : Easing.InCubic
+        }
+    }
     // "apps" | "clipboard"
     property string activeTab: "apps"
     property int selectedIndex: 0
@@ -115,7 +123,7 @@ PanelWindow {
             root.selectedIndex = root.results.length - 1;
     }
 
-    visible: root.open
+    visible: root.open || root.openProgress > 0.001
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -134,6 +142,7 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Theme.scrimBackground
+        opacity: root.openProgress
 
         MouseArea {
             anchors.fill: parent
@@ -158,6 +167,13 @@ PanelWindow {
         border.width: Theme.borderWidth
         border.color: Theme.borderStrong
         clip: true
+        opacity: root.openProgress
+        scale: Theme.animationsEnabled ? (0.97 + 0.03 * root.openProgress) : 1.0
+        transform: Translate {
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * -Theme.animSlideOffset * Config.uiScale)
+                : 0
+        }
 
         // Evita que los clics dentro de la tarjeta disparen el click-away
         MouseArea {

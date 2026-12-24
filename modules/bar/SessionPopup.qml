@@ -16,19 +16,24 @@ PanelWindow {
     // "" | "reboot" | "poweroff"
     property string pendingAction: ""
     property real cardX: 0
+    property real openProgress: root.open ? 1.0 : 0.0
+
+    Behavior on openProgress {
+        NumberAnimation {
+            duration: root.open ? Theme.animNormal : Theme.animFast
+            easing.type: root.open ? Easing.OutCubic : Easing.InCubic
+        }
+    }
 
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int cardWidth: Math.round(230 * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
-    readonly property int cardGap: Math.max(
-        0,
-        Math.round(Theme.popupGap * Config.uiScale) - (root.barWindow ? root.barWindow.scaledMarginV : 0)
-    )
+    readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
 
     signal closeRequested()
 
     screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.open
+    visible: root.open || root.openProgress > 0.001
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -40,8 +45,8 @@ PanelWindow {
     }
 
     margins {
-        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.implicitHeight : 0)
-        bottom: root.isBottom ? (root.barWindow ? root.barWindow.implicitHeight : 0) : 0
+        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.popupEdgeOffset : 0)
+        bottom: root.isBottom ? (root.barWindow ? root.barWindow.popupEdgeOffset : 0) : 0
     }
 
     WlrLayershell.layer: WlrLayer.Overlay
@@ -108,6 +113,13 @@ PanelWindow {
         border.color: Theme.borderStrong
         focus: true
         clip: true
+        opacity: root.openProgress
+        scale: Theme.animationsEnabled ? (0.97 + 0.03 * root.openProgress) : 1.0
+        transform: Translate {
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * (root.isBottom ? 1 : -1) * Theme.animSlideOffset * Config.uiScale)
+                : 0
+        }
 
         Keys.onEscapePressed: {
             if (root.pendingAction.length > 0)
