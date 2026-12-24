@@ -5,3 +5,5 @@ IconGlyph 1.0 IconGlyph.qml
 CalendarPopup 1.0 CalendarPopup.qml
 SessionPopup 1.0 SessionPopup.qml
 TaskContextMenu 1.0 TaskContextMenu.qml
+TrayStrip 1.0 TrayStrip.qml
+TrayMenu 1.0 TrayMenu.qml

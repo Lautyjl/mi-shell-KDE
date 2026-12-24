@@ -17,6 +17,9 @@ PanelWindow {
     property bool taskMenuOpen: false
     property var taskMenuItem: null
     property Item taskMenuAnchor: null
+    property bool trayMenuOpen: false
+    property var trayMenuItem: null
+    property Item trayMenuAnchor: null
 
     readonly property Item controlCenterAnchor: controlCenterPill
 
@@ -41,6 +44,20 @@ PanelWindow {
         barWindow.taskMenuOpen = false;
         barWindow.taskMenuItem = null;
         barWindow.taskMenuAnchor = null;
+        barWindow.trayMenuOpen = false;
+        barWindow.trayMenuItem = null;
+        barWindow.trayMenuAnchor = null;
+    }
+
+    function openTrayMenu(trayItem, anchor) {
+        const sameTarget = barWindow.trayMenuOpen
+            && barWindow.trayMenuItem === trayItem;
+        barWindow.closeLocalPopups();
+        if (sameTarget || !trayItem || !trayItem.hasMenu || !trayItem.menu)
+            return;
+        barWindow.trayMenuItem = trayItem;
+        barWindow.trayMenuAnchor = anchor;
+        barWindow.trayMenuOpen = true;
     }
 
     function openTaskMenu(item, anchor) {
@@ -592,13 +609,25 @@ PanelWindow {
             }
         }
 
-        // --- Sección derecha: CPU/RAM, volumen, Ajustes Rápidos y sesión ---
+        // --- Sección derecha: bandeja del sistema, CPU/RAM, volumen, Ajustes Rápidos y sesión ---
         RowLayout {
             id: rightSection
             anchors.right: parent.right
             anchors.rightMargin: Math.round(Theme.barPaddingHorizontal * Config.uiScale)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+            // Bandeja del sistema real (Quickshell.Services.SystemTray)
+            TrayStrip {
+                id: trayStrip
+                hostWindow: barWindow
+                menuOpen: barWindow.trayMenuOpen
+                activeTrayItem: barWindow.trayMenuItem
+                onMenuRequested: function(trayItem, anchor) {
+                    barWindow.openTrayMenu(trayItem, anchor);
+                }
+                onItemActivated: barWindow.closeLocalPopups()
+            }
 
             // CPU y RAM
             BarPill {
@@ -776,6 +805,18 @@ PanelWindow {
             barWindow.taskMenuOpen = false;
             barWindow.taskMenuItem = null;
             barWindow.taskMenuAnchor = null;
+        }
+    }
+
+    TrayMenu {
+        barWindow: barWindow
+        anchorItem: barWindow.trayMenuAnchor
+        trayItem: barWindow.trayMenuItem
+        open: barWindow.trayMenuOpen
+        onCloseRequested: {
+            barWindow.trayMenuOpen = false;
+            barWindow.trayMenuItem = null;
+            barWindow.trayMenuAnchor = null;
         }
     }
 }
