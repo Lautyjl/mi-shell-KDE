@@ -224,6 +224,140 @@ Canvas {
                 ctx.stroke();
             }
             break;
+
+        case "refresh":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 4.8, -Math.PI * 0.72, Math.PI * 0.92);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(5.1, 2.6);
+            ctx.lineTo(4.7, 5.4);
+            ctx.lineTo(7.5, 5.2);
+            ctx.stroke();
+            break;
+
+        case "weather_sun":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 3.0, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let i = 0; i < 8; i++) {
+                const a = (Math.PI * 2 * i) / 8;
+                ctx.beginPath();
+                ctx.moveTo(8.0 + Math.cos(a) * 4.8, 8.0 + Math.sin(a) * 4.8);
+                ctx.lineTo(8.0 + Math.cos(a) * 6.4, 8.0 + Math.sin(a) * 6.4);
+                ctx.stroke();
+            }
+            break;
+
+        case "weather_moon":
+            ctx.beginPath();
+            ctx.arc(8.5, 8.0, 4.9, 0.75, Math.PI * 1.82);
+            ctx.quadraticCurveTo(7.2, 7.6, 8.5 + Math.cos(0.75) * 4.9, 8.0 + Math.sin(0.75) * 4.9);
+            ctx.stroke();
+            break;
+
+        case "weather_cloud":
+            ctx.beginPath();
+            ctx.moveTo(4.2, 12.2);
+            ctx.lineTo(12.2, 12.2);
+            ctx.arc(12.0, 9.8, 2.4, Math.PI * 0.5, -Math.PI * 0.45, true);
+            ctx.arc(7.8, 7.2, 3.2, -0.25, Math.PI, true);
+            ctx.arc(4.2, 9.9, 2.3, -Math.PI * 0.5, Math.PI * 0.5, true);
+            ctx.closePath();
+            ctx.stroke();
+            break;
+
+        case "weather_partly":
+            // Sol sutil detrás
+            ctx.beginPath();
+            ctx.arc(10.8, 5.4, 2.1, -Math.PI * 0.9, Math.PI * 0.35);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(10.8, 1.8);
+            ctx.lineTo(10.8, 2.6);
+            ctx.moveTo(14.3, 5.4);
+            ctx.lineTo(13.6, 5.4);
+            ctx.moveTo(13.3, 2.9);
+            ctx.lineTo(12.8, 3.4);
+            ctx.stroke();
+            // Nube delante
+            ctx.beginPath();
+            ctx.moveTo(3.6, 12.8);
+            ctx.lineTo(10.6, 12.8);
+            ctx.arc(10.4, 10.6, 2.2, Math.PI * 0.5, -Math.PI * 0.45, true);
+            ctx.arc(6.8, 8.6, 2.6, -0.2, Math.PI, true);
+            ctx.arc(3.6, 10.7, 2.1, -Math.PI * 0.5, Math.PI * 0.5, true);
+            ctx.closePath();
+            ctx.stroke();
+            break;
+
+        case "weather_fog":
+            ctx.beginPath();
+            ctx.moveTo(3.6, 9.2);
+            ctx.lineTo(12.4, 9.2);
+            ctx.arc(11.6, 7.2, 2.1, Math.PI * 0.5, -Math.PI * 0.45, true);
+            ctx.arc(7.6, 5.4, 2.6, -0.2, Math.PI, true);
+            ctx.arc(4.2, 7.4, 1.9, -Math.PI * 0.5, Math.PI * 0.5, true);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.8, 11.6);
+            ctx.lineTo(13.2, 11.6);
+            ctx.moveTo(4.2, 13.8);
+            ctx.lineTo(11.8, 13.8);
+            ctx.stroke();
+            break;
+
+        case "weather_rain":
+            ctx.beginPath();
+            ctx.moveTo(4.2, 9.4);
+            ctx.lineTo(12.0, 9.4);
+            ctx.arc(11.8, 7.3, 2.1, Math.PI * 0.5, -Math.PI * 0.45, true);
+            ctx.arc(7.8, 5.2, 2.7, -0.2, Math.PI, true);
+            ctx.arc(4.2, 7.4, 2.0, -Math.PI * 0.5, Math.PI * 0.5, true);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(5.6, 11.6);
+            ctx.lineTo(4.8, 14.0);
+            ctx.moveTo(8.8, 11.6);
+            ctx.lineTo(8.0, 14.0);
+            ctx.moveTo(11.8, 11.6);
+            ctx.lineTo(11.0, 14.0);
+            ctx.stroke();
+            break;
+
+        case "weather_snow":
+            ctx.beginPath();
+            ctx.moveTo(4.2, 9.4);
+            ctx.lineTo(12.0, 9.4);
+            ctx.arc(11.8, 7.3, 2.1, Math.PI * 0.5, -Math.PI * 0.45, true);
+            ctx.arc(7.8, 5.2, 2.7, -0.2, Math.PI, true);
+            ctx.arc(4.2, 7.4, 2.0, -Math.PI * 0.5, Math.PI * 0.5, true);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(5.4, 12.6, 0.8, 0, Math.PI * 2);
+            ctx.arc(8.4, 13.6, 0.8, 0, Math.PI * 2);
+            ctx.arc(11.2, 12.4, 0.8, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+
+        case "weather_storm":
+            ctx.beginPath();
+            ctx.moveTo(4.2, 9.2);
+            ctx.lineTo(12.0, 9.2);
+            ctx.arc(11.8, 7.1, 2.1, Math.PI * 0.5, -Math.PI * 0.45, true);
+            ctx.arc(7.8, 5.0, 2.7, -0.2, Math.PI, true);
+            ctx.arc(4.2, 7.2, 2.0, -Math.PI * 0.5, Math.PI * 0.5, true);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8.8, 9.8);
+            ctx.lineTo(6.8, 12.5);
+            ctx.lineTo(8.6, 12.5);
+            ctx.lineTo(7.4, 14.8);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();

@@ -126,9 +126,9 @@ PanelWindow {
             Math.max(120, root.height - root.cardGap - root.edgePad)
         ))
         radius: Theme.radiusLg
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
         opacity: root.openProgress
@@ -186,7 +186,7 @@ PanelWindow {
                     implicitWidth: Math.round(26 * Config.uiScale)
                     implicitHeight: Math.round(26 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: closeMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
                     Layout.alignment: Qt.AlignTop
 
                     IconGlyph {
@@ -232,9 +232,9 @@ PanelWindow {
                     implicitWidth: Math.round(todayLabel.implicitWidth + Math.round(12 * Config.uiScale))
                     implicitHeight: Math.round(24 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: todayMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: todayMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.glassBorderSubtle
 
                     Text {
                         id: todayLabel
@@ -259,9 +259,9 @@ PanelWindow {
                     implicitWidth: Math.round(24 * Config.uiScale)
                     implicitHeight: Math.round(24 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: prevMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: prevMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.glassBorderSubtle
 
                     IconGlyph {
                         anchors.centerIn: parent
@@ -283,9 +283,9 @@ PanelWindow {
                     implicitWidth: Math.round(24 * Config.uiScale)
                     implicitHeight: Math.round(24 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: nextMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: nextMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.glassBorderSubtle
 
                     IconGlyph {
                         anchors.centerIn: parent
@@ -344,7 +344,7 @@ PanelWindow {
                         radius: Theme.radiusSm
                         color: modelData.isToday
                             ? Theme.surfaceAccent
-                            : (dayMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
+                            : (dayMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent)
 
                         Text {
                             anchors.centerIn: parent
@@ -366,6 +366,121 @@ PanelWindow {
                             id: dayMouse
                             anchors.fill: parent
                             hoverEnabled: true
+                        }
+                    }
+                }
+            }
+
+            // Franja compacta de clima (Open-Meteo, Fase 9)
+            Rectangle {
+                visible: Config.enableWeather
+                Layout.fillWidth: true
+                implicitHeight: Theme.borderWidth
+                color: Theme.divider
+            }
+
+            Rectangle {
+                visible: Config.enableWeather
+                Layout.fillWidth: true
+                implicitHeight: Math.round(weatherRow.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                radius: Theme.radiusMd
+                color: Theme.glassCardBackground
+                border.width: Theme.borderWidth
+                border.color: Theme.glassBorderSubtle
+
+                RowLayout {
+                    id: weatherRow
+                    anchors.fill: parent
+                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                    anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                    anchors.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                    anchors.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                    IconGlyph {
+                        Layout.alignment: Qt.AlignVCenter
+                        name: WeatherService.hasData ? WeatherService.iconName : "weather_cloud"
+                        size: Math.round(Theme.weatherIconSize * Config.uiScale)
+                        strokeColor: WeatherService.hasData ? Theme.textPrimary : Theme.textMuted
+                    }
+
+                    Text {
+                        visible: WeatherService.hasData
+                        Layout.alignment: Qt.AlignVCenter
+                        text: Math.round(WeatherService.temperature) + "°"
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round((Theme.fontSizeTitle + 3) * Config.uiScale)
+                        font.weight: Font.DemiBold
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 1
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: {
+                                if (WeatherService.hasData)
+                                    return Config.weatherCity + " · " + WeatherService.description;
+                                if (WeatherService.loading)
+                                    return "Actualizando " + Config.weatherCity + "...";
+                                if (WeatherService.error)
+                                    return "Clima no disponible";
+                                return Config.weatherCity;
+                            }
+                            renderType: Text.NativeRendering
+                            color: WeatherService.hasData ? Theme.textPrimary : Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: {
+                                if (WeatherService.hasData) {
+                                    return "Máx " + Math.round(WeatherService.tempMax) + "°"
+                                        + " · Mín " + Math.round(WeatherService.tempMin) + "°"
+                                        + " · ST " + Math.round(WeatherService.apparentTemperature) + "°";
+                                }
+                                if (WeatherService.error)
+                                    return "Sin conexión con Open-Meteo";
+                                return "Esperando datos meteorológicos";
+                            }
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.monoFamily
+                            font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: Math.round(Theme.weatherRefreshButtonSize * Config.uiScale)
+                        implicitHeight: Math.round(Theme.weatherRefreshButtonSize * Config.uiScale)
+                        radius: Theme.radiusSm
+                        color: weatherRefreshMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
+                        opacity: WeatherService.loading ? Theme.mutedOpacity : 1.0
+
+                        IconGlyph {
+                            anchors.centerIn: parent
+                            name: "refresh"
+                            size: Math.round(12 * Config.uiScale)
+                            strokeColor: weatherRefreshMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                        }
+
+                        MouseArea {
+                            id: weatherRefreshMouse
+                            anchors.fill: parent
+                            enabled: !WeatherService.loading
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: WeatherService.refresh()
                         }
                     }
                 }

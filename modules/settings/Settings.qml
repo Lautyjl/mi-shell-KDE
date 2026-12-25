@@ -41,6 +41,13 @@ PanelWindow {
         0.0,
         Math.min(1.0, (Config.barOpacity - root.minOpacity) / root.opacitySpan)
     )
+    readonly property real minPanelOpacity: 0.45
+    readonly property real panelOpacitySpan: 0.55
+    readonly property real normalizedPanelOpacity: Math.max(
+        0.0,
+        Math.min(1.0, (Config.panelOpacity - root.minPanelOpacity) / root.panelOpacitySpan)
+    )
+    property bool weatherSearchSubmitted: false
 
     signal closeRequested()
 
@@ -75,6 +82,7 @@ PanelWindow {
     onOpenChanged: {
         if (root.open) {
             root.confirmingReset = false;
+            root.weatherSearchSubmitted = false;
             KdeThemeService.refresh();
             if (Config.enableNotifications)
                 NotificationService.refreshDaemonStatus();
@@ -84,6 +92,8 @@ PanelWindow {
             });
         } else {
             root.confirmingReset = false;
+            root.weatherSearchSubmitted = false;
+            WeatherService.clearSearch();
         }
     }
 
@@ -113,9 +123,9 @@ PanelWindow {
         x: Math.round((root.width - width) / 2)
         y: Math.round((root.height - height) / 2)
         radius: Theme.radiusLg
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
         opacity: root.openProgress
@@ -246,9 +256,9 @@ PanelWindow {
                             Layout.fillWidth: true
                             implicitHeight: Math.round(barSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
                             radius: Theme.radiusMd
-                            color: Theme.surfaceElevated
+                            color: Theme.glassCardBackground
                             border.width: Theme.borderWidth
-                            border.color: Theme.borderSubtle
+                            border.color: Theme.glassBorderSubtle
 
                             ColumnLayout {
                                 id: barSectionCol
@@ -740,9 +750,9 @@ PanelWindow {
                             Layout.fillWidth: true
                             implicitHeight: Math.round(dockSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
                             radius: Theme.radiusMd
-                            color: Theme.surfaceElevated
+                            color: Theme.glassCardBackground
                             border.width: Theme.borderWidth
-                            border.color: Theme.borderSubtle
+                            border.color: Theme.glassBorderSubtle
 
                             ColumnLayout {
                                 id: dockSectionCol
@@ -848,9 +858,9 @@ PanelWindow {
                             Layout.fillWidth: true
                             implicitHeight: Math.round(themeSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
                             radius: Theme.radiusMd
-                            color: Theme.surfaceElevated
+                            color: Theme.glassCardBackground
                             border.width: Theme.borderWidth
-                            border.color: Theme.borderSubtle
+                            border.color: Theme.glassBorderSubtle
 
                             ColumnLayout {
                                 id: themeSectionCol
@@ -861,6 +871,58 @@ PanelWindow {
                                 spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
                                 // Selector visual de paleta de colores
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Transparencia de paneles y popups"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            text: `${Math.round(Config.panelOpacity * 100)}%`
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textSecondary
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Aplica efecto cristal a popups, tarjetas y overlays"
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                        elide: Text.ElideRight
+                                    }
+
+                                    ControlSlider {
+                                        Layout.fillWidth: true
+                                        value: root.normalizedPanelOpacity
+                                        onValueEdited: function(newVal) {
+                                            Config.setPanelOpacity(root.minPanelOpacity + newVal * root.panelOpacitySpan);
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Selector visual de paleta de colores (continuación)
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: Math.round(Theme.spacingSm * Config.uiScale)
@@ -1196,9 +1258,9 @@ PanelWindow {
                             Layout.fillWidth: true
                             implicitHeight: Math.round(extrasSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
                             radius: Theme.radiusMd
-                            color: Theme.surfaceElevated
+                            color: Theme.glassCardBackground
                             border.width: Theme.borderWidth
-                            border.color: Theme.borderSubtle
+                            border.color: Theme.glassBorderSubtle
 
                             ColumnLayout {
                                 id: extrasSectionCol
@@ -1413,14 +1475,278 @@ PanelWindow {
                             }
                         }
 
+                        // === SECCIÓN: CLIMA ===
+                        Text {
+                            text: "CLIMA EN CALENDARIO"
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: Math.round(weatherSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
+                            radius: Theme.radiusMd
+                            color: Theme.glassCardBackground
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorderSubtle
+
+                            ColumnLayout {
+                                id: weatherSectionCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
+                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                                // Interruptor clima
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Mostrar clima en el calendario"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: `Actual: ${Config.weatherCity} (${Config.weatherLat.toFixed(2)}, ${Config.weatherLon.toFixed(2)})`
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textMuted
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.enableWeather
+                                        onToggled: function(nextValue) { Config.setEnableWeather(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: Config.enableWeather
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Buscador de ciudad (Open-Meteo Geocoding)
+                                ColumnLayout {
+                                    visible: Config.enableWeather
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Buscar ciudad"
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textSecondary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.glassOverlayBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: weatherCityInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                                            TextInput {
+                                                id: weatherCityInput
+                                                anchors.fill: parent
+                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                selectionColor: Theme.surfaceActive
+                                                selectedTextColor: Theme.textPrimary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                clip: true
+
+                                                Keys.onReturnPressed: function(event) {
+                                                    root.weatherSearchSubmitted = true;
+                                                    WeatherService.searchCity(weatherCityInput.text);
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEnterPressed: function(event) {
+                                                    root.weatherSearchSubmitted = true;
+                                                    WeatherService.searchCity(weatherCityInput.text);
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEscapePressed: function(event) {
+                                                    WeatherService.clearSearch();
+                                                    root.weatherSearchSubmitted = false;
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                            }
+
+                                            Text {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                verticalAlignment: Text.AlignVCenter
+                                                visible: weatherCityInput.text.length === 0
+                                                text: "Ej: Córdoba, Buenos Aires, Madrid..."
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textMuted
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
+                                            implicitWidth: Math.round(searchCityLabel.implicitWidth + Math.round(20 * Config.uiScale))
+                                            radius: Theme.radiusSm
+                                            color: searchCityMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: searchCityMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                                            Text {
+                                                id: searchCityLabel
+                                                anchors.centerIn: parent
+                                                text: WeatherService.searching ? "..." : "Buscar"
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                font.weight: Font.Medium
+                                            }
+
+                                            MouseArea {
+                                                id: searchCityMouse
+                                                anchors.fill: parent
+                                                enabled: !WeatherService.searching
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    root.weatherSearchSubmitted = true;
+                                                    WeatherService.searchCity(weatherCityInput.text);
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: root.weatherSearchSubmitted && !WeatherService.searching && (WeatherService.searchError || WeatherService.searchResults.length === 0)
+                                        Layout.fillWidth: true
+                                        text: WeatherService.searchError
+                                            ? "No se pudo consultar la API de geocodificación."
+                                            : "No se encontraron ciudades con ese nombre."
+                                        renderType: Text.NativeRendering
+                                        color: WeatherService.searchError ? Theme.danger : Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    }
+
+                                    ColumnLayout {
+                                        visible: WeatherService.searchResults.length > 0
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Repeater {
+                                            model: WeatherService.searchResults
+
+                                            Rectangle {
+                                                id: cityRow
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.round(cityRowCol.implicitHeight + Math.round(Theme.spacingXs * Config.uiScale) * 2)
+                                                radius: Theme.radiusSm
+                                                color: cityRowMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
+                                                border.width: Theme.borderWidth
+                                                border.color: cityRowMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                                                ColumnLayout {
+                                                    id: cityRowCol
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                    anchors.topMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                                    anchors.bottomMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                                    spacing: 1
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        text: cityRow.modelData.name
+                                                        renderType: Text.NativeRendering
+                                                        color: Theme.textPrimary
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                        font.weight: Font.Medium
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    Text {
+                                                        visible: cityRow.modelData.subtitle.length > 0
+                                                        Layout.fillWidth: true
+                                                        text: cityRow.modelData.subtitle
+                                                        renderType: Text.NativeRendering
+                                                        color: Theme.textMuted
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: cityRowMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        Config.setWeatherLocation(
+                                                            cityRow.modelData.name,
+                                                            cityRow.modelData.latitude,
+                                                            cityRow.modelData.longitude
+                                                        );
+                                                        weatherCityInput.text = "";
+                                                        root.weatherSearchSubmitted = false;
+                                                        WeatherService.clearSearch();
+                                                        card.forceActiveFocus();
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // === RESTABLECER ===
                         Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: Math.round(resetRow.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
                             radius: Theme.radiusMd
-                            color: root.confirmingReset ? Theme.dangerSurface : Theme.surfaceElevated
+                            color: root.confirmingReset ? Theme.dangerSurface : Theme.glassCardBackground
                             border.width: Theme.borderWidth
-                            border.color: root.confirmingReset ? Theme.dangerBorder : Theme.borderSubtle
+                            border.color: root.confirmingReset ? Theme.dangerBorder : Theme.glassBorderSubtle
 
                             Behavior on color {
                                 ColorAnimation { duration: Theme.animFast }
