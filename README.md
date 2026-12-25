@@ -30,11 +30,13 @@ mi-shell-KDE/
 ├── services/
 │   ├── qmldir
 │   ├── TimeService.qml         # Reloj, fechas y calendario mensual en español
-│   ├── SystemService.qml       # CPU, RAM, audio PipeWire (salidas/entradas/mic), sesión
+│   ├── SystemService.qml       # Telemetría hardware (vía Rust), audio PipeWire y sesión
 │   ├── KWinService.qml         # Escritorios virtuales (reactivo vía bridge Rust) y Vista General
 │   ├── AppsService.qml         # Aplicaciones reales (.desktop sistema, usuario y Flatpak)
 │   ├── ClipboardService.qml    # Historial del portapapeles nativo (wl-clipboard con reconexión)
 │   ├── WeatherService.qml      # Clima actual y geocodificación (Open-Meteo, cada 30 min)
+│   ├── CalendarEventsService.qml # Feed iCal (.ics) cada 30 min + parser RFC 5545 en JS puro
+│   ├── icalParser.js           # Parser RFC 5545 (.pragma library) reutilizable y testeado
 │   ├── MediaService.qml        # Control de reproductores MPRIS (metadatos, seek, selector)
 │   ├── NetworkService.qml      # Red Wi-Fi/Ethernet vía nmcli (toggle + lista de redes)
 │   ├── BluetoothService.qml    # Adaptador y dispositivos emparejados vía bluetoothctl
@@ -50,7 +52,8 @@ mi-shell-KDE/
 │   │   ├── Bar.qml             # Barra única completa (apps ancladas + bandeja + música + controles)
 │   │   ├── BarPill.qml         # Contenedor interactivo reutilizable
 │   │   ├── IconGlyph.qml       # Iconos vectoriales monocromos (sin depender de Nerd Fonts)
-│   │   ├── CalendarPopup.qml   # Popup de calendario mensual + clima compacto (Esc + clic afuera)
+│   │   ├── CalendarPopup.qml   # Hub Central (calendario + clima + iCal + notificaciones)
+│   │   ├── HardwarePopup.qml   # Popup de rendimiento CPU/RAM/GPU/VRAM con gráficos en vivo
 │   │   ├── SessionPopup.qml    # Popup de sesión con confirmación (Esc + clic afuera)
 │   │   ├── TaskContextMenu.qml # Menú contextual de apps ancladas / ventanas abiertas
 │   │   ├── TrayStrip.qml       # Bandeja del sistema real (Quickshell.Services.SystemTray)
@@ -91,9 +94,11 @@ mi-shell-KDE/
 │       ├── Launcher.qml        # Lanzador de apps, calculadora rápida y portapapeles
 │       └── LauncherGlyph.qml   # Iconos vectoriales monocromos del launcher
 ├── native/
-│   └── kwin-window-bridge/     # Crate Rust (zbus/async-io) para ventanas y escritorios virtuales KWin 6
+│   └── kwin-window-bridge/     # Crate Rust (zbus/async-io) para ventanas, escritorios y telemetría
 │       ├── Cargo.toml
-│       └── src/main.rs
+│       └── src/
+│           ├── main.rs
+│           └── telemetry.rs    # Lectura nativa de CPU, RAM, GPU y VRAM (/proc + /sys)
 ├── scripts/
 │   ├── install.sh              # Crea symlink en ~/.config/quickshell/mi-shell-KDE y compila binarios nativos
 │   ├── build-native.sh         # Compila e instala ~/.local/bin/mi-shell-kde-window-bridge (release)
@@ -129,13 +134,13 @@ mi-shell-KDE/
     - **Clic medio:** abre una nueva instancia de la app (si tiene entrada `.desktop`).
     - **Clic derecho:** abre el menú contextual (`TaskContextMenu`) con acciones de ventana y opción para anclar/desanclar.
 - **Centro:**
-  - Fecha y hora: clic para abrir/cerrar el calendario mensual (flechas `‹` / `›`, botón `Hoy`, cierre con `Esc` o clic afuera).
+  - Fecha y hora: clic para abrir/cerrar el **Hub Central** (calendario mensual interactivo con puntos en días con eventos, clima Open-Meteo, eventos iCal `.ics` y **Centro de Notificaciones** integrado con *No molestar* y *Limpiar*, cierre con `Esc` o clic afuera).
   - Cápsula compacta de **música MPRIS** (`Config.barShowMedia`, visible solo cuando hay reproducción activa): mini carátula, título corto con elipsis, mini ecualizador (`cava`), botón rápido play/pause y clic para abrir el `MusicPopup` compartido (funciona tanto con `barPosition: "top"` como `"bottom"`).
 - **Derecha:**
   - **Bandeja del sistema** (`Config.barShowTray`): iconos reales de aplicaciones en segundo plano (`Quickshell.Services.SystemTray`: Flameshot, Steam, etc.) con tooltip al pasar el cursor, clic izquierdo para activar, clic medio para acción secundaria, rueda del ratón para scroll y clic derecho para abrir el menú contextual real (`QsMenuOpener`, con submenús, checkboxes, cierre por `Esc` y clic afuera).
-  - Indicadores `CPU` y `RAM` (con tooltip mostrando GB usados/totales).
+  - Indicadores `CPU`, `RAM` y `GPU` (si está disponible): clic abre el popup **Rendimiento** (`HardwarePopup.qml`) con tarjetas, temperaturas, RPM y gráficos en tiempo real.
   - Control de volumen (PipeWire): **clic** para silenciar/activar, **rueda del ratón** para subir/bajar.
-  - Botón discreto de **Notificaciones** (campana, visible con `Config.enableNotifications`): muestra puntito indicador si hay avisos sin leer y estado tachado cuando **No molestar** está activo; clic para abrir/cerrar el historial.
+  - Botón discreto de **Notificaciones** (campana, visible con `Config.enableNotifications`): muestra puntito indicador si hay avisos sin leer y estado tachado cuando **No molestar** está activo; clic abre el mismo **Hub Central** enfocado en la columna de notificaciones (sin duplicar ventanas).
   - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye toggle de **No molestar** y engranaje en el header para abrir la Configuración).
   - Botón de sesión: **Bloquear**, **Reiniciar** y **Apagar** (con confirmación antes de reiniciar o apagar, cierre con `Esc` o clic afuera).
 
@@ -270,6 +275,18 @@ quickshell ipc -c mi-shell-KDE call island collapse
 - **Volumen con rueda y clic medio en la barra:** girar la rueda sobre el indicador de volumen ajusta en pasos limpios de `5%` (`0%`–`100%`) y dispara el OSD propio; el clic izquierdo o clic del medio alterna silenciar/activar audio (`mute`) mostrando también el OSD.
 - **Clic del medio en barra de tareas y Dock:** nueva preferencia persistida `Config.taskbarMiddleClickAction` (`"new-instance"` por defecto / `"close"`, `user-config.json` v6, configurable en **Configuración → BARRA**). Lanza una nueva instancia vía `AppsService.launch` o cierra la ventana activa de la app vía `WindowService`.
 - **Reordenar apps ancladas desde la UI:** `Config.movePinnedApp(fromIndex, toIndex)` con validación de límites y guardado atómico. Disponible tanto desde `TaskContextMenu.qml` (**Mover a la izquierda** / **Mover a la derecha**, deshabilitadas en los extremos) como mediante arrastre horizontal directo en la barra (umbral de movimiento de `8 px` escalados para no interferir con clics normales).
+
+## Fase 11A — Telemetría de hardware en Rust y Hub Central unificado
+
+- **Telemetría nativa en Rust (`native/kwin-window-bridge/src/telemetry.rs`):** el mismo binario `mi-shell-kde-window-bridge` lee directo del kernel cada 2 s (sin subprocesos externos ni crates adicionales) y emite eventos JSON `"type": "telemetry"`:
+  - **CPU:** uso real por delta de `/proc/stat` y temperatura desde `/sys/class/hwmon` (priorizando `k10temp` `Tdie`/`Tctl`, con fallback a `coretemp` y `thermal_zone`).
+  - **RAM:** usada, total (MiB/GiB) y porcentaje desde `/proc/meminfo` (`MemTotal`, `MemAvailable`).
+  - **GPU y VRAM:** escaneo de `/sys/class/drm/card*/device` (soporte nativo `amdgpu`): `gpu_busy_percent`, `mem_info_vram_used`, `mem_info_vram_total`, temperaturas (`edge`/`junction`) y RPM de ventilador si está expuesto.
+- **Popup de rendimiento (`modules/bar/HardwarePopup.qml` + `services/SystemService.qml`):** `SystemService` consume la telemetría emitida por el bridge (sin polling redundante en QML) y mantiene las últimas 30 muestras. Clic en la píldora `CPU | RAM | GPU` despliega tarjetas Glass con gráficos de historial en `Canvas` liviano que pausan su redibujado cuando el popup está cerrado.
+- **Eventos iCal RFC 5545 (`services/icalParser.js` + `services/CalendarEventsService.qml`):** descarga `.ics` vía `XMLHttpRequest` cada 30 min (sin inflar el binario Rust), con refresco manual, manejo silencioso sin URL/red y soporte para `VEVENT`, líneas plegadas, día completo (`VALUE=DATE`), timestamps UTC (`Z`) convertidos a hora local y recurrencias `RRULE` (`WEEKLY`, `MONTHLY`, `YEARLY`). Preferencias persistidas en `user-config.json` v7 (`Config.enableCalendarEvents` y `Config.icalUrl`, editables con botón **Probar** en **Configuración**).
+- **Hub Central unificado (`modules/bar/CalendarPopup.qml`):** dos columnas limpias:
+  - **Izquierda:** reloj, calendario mensual interactivo (punto de acento en días con eventos; clic para filtrar o ver próximos), franja de clima Open-Meteo y bloque compacto de **Eventos**.
+  - **Derecha:** **Centro de Notificaciones** integrado (historial, *No molestar* y *Limpiar*). El botón de campana en la barra (y `notifications toggleHistory`) abre este mismo Hub enfocado en notificaciones sin duplicar ventanas.
 
 ## Uso diario en KDE Plasma
 
