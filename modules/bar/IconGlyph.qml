@@ -131,6 +131,43 @@ Canvas {
             ctx.stroke();
             break;
 
+        case "logout":
+            ctx.beginPath();
+            ctx.moveTo(7.4, 2.8);
+            ctx.lineTo(3.8, 2.8);
+            ctx.quadraticCurveTo(2.6, 2.8, 2.6, 4.0);
+            ctx.lineTo(2.6, 12.0);
+            ctx.quadraticCurveTo(2.6, 13.2, 3.8, 13.2);
+            ctx.lineTo(7.4, 13.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(6.4, 8.0);
+            ctx.lineTo(13.2, 8.0);
+            ctx.moveTo(10.4, 5.2);
+            ctx.lineTo(13.2, 8.0);
+            ctx.lineTo(10.4, 10.8);
+            ctx.stroke();
+            break;
+
+        case "record":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 4.6, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+
+        case "obs_pause":
+            ctx.beginPath();
+            ctx.roundedRect(3.8, 3.0, 3.0, 10.0, 0.9, 0.9);
+            ctx.roundedRect(9.2, 3.0, 3.0, 10.0, 0.9, 0.9);
+            ctx.fill();
+            break;
+
+        case "obs_stop":
+            ctx.beginPath();
+            ctx.roundedRect(3.4, 3.4, 9.2, 9.2, 1.4, 1.4);
+            ctx.fill();
+            break;
+
         case "chevron_left":
             ctx.beginPath();
             ctx.moveTo(10.2, 3.6);

@@ -13,9 +13,9 @@ PanelWindow {
     property bool calendarOpen: false
     property string calendarFocusSection: "calendar"
     property bool hardwareOpen: false
-    property bool sessionOpen: false
     property bool musicOpen: false
     property bool controlCenterOpen: false
+    property bool sessionOpen: false
     property bool taskMenuOpen: false
     property var taskMenuItem: null
     property Item taskMenuAnchor: null
@@ -24,11 +24,13 @@ PanelWindow {
     property Item trayMenuAnchor: null
 
     readonly property Item controlCenterAnchor: controlCenterPill
+    readonly property Item sessionAnchor: sessionPill
 
     signal launcherRequested()
     signal controlCenterRequested()
     signal settingsRequested()
     signal notificationsHistoryRequested()
+    signal sessionRequested()
 
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int scaledBarHeight: Math.round(Theme.barHeight * Config.uiScale)
@@ -45,7 +47,6 @@ PanelWindow {
     function closeLocalPopups() {
         barWindow.calendarOpen = false;
         barWindow.hardwareOpen = false;
-        barWindow.sessionOpen = false;
         barWindow.musicOpen = false;
         barWindow.taskMenuOpen = false;
         barWindow.taskMenuItem = null;
@@ -725,6 +726,111 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
+            // Píldora compacta de OBS Studio (solo visible cuando está grabando o en pausa)
+            Rectangle {
+                id: obsPill
+                visible: Config.enableObsControl && ObsService.isActive
+                implicitHeight: Math.round(Theme.pillHeight * Config.uiScale)
+                implicitWidth: Math.round(obsPillRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                radius: Theme.radiusPill
+                color: ObsService.paused
+                    ? Theme.obsPausedSurface
+                    : Theme.obsRecordingSurface
+                border.width: Theme.borderWidth
+                border.color: ObsService.paused
+                    ? Theme.obsPausedBorder
+                    : Theme.obsRecordingBorder
+
+                Behavior on color {
+                    ColorAnimation { duration: Theme.animFast }
+                }
+                Behavior on border.color {
+                    ColorAnimation { duration: Theme.animFast }
+                }
+
+                RowLayout {
+                    id: obsPillRow
+                    anchors.centerIn: parent
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                    Rectangle {
+                        id: obsDot
+                        implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
+                        implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: ObsService.paused
+                            ? Theme.obsPausedColor
+                            : Theme.obsRecordingColor
+
+                        SequentialAnimation on opacity {
+                            running: obsPill.visible && !ObsService.paused && Theme.animationsEnabled
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: 750; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                        }
+                    }
+
+                    Text {
+                        text: ObsService.elapsedText
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                MouseArea {
+                    id: obsPillMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: function(mouse) {
+                        if (mouse.button === Qt.RightButton)
+                            ObsService.stopRecord();
+                        else
+                            ObsService.togglePause();
+                    }
+                }
+
+                PopupWindow {
+                    visible: obsPillMouse.containsMouse
+                    color: Theme.transparent
+                    implicitWidth: Math.round(obsTipText.implicitWidth + Math.round(16 * Config.uiScale))
+                    implicitHeight: Math.round(obsTipText.implicitHeight + Math.round(10 * Config.uiScale))
+
+                    anchor.window: barWindow
+                    anchor.item: obsPill
+                    anchor.edges: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                    anchor.gravity: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                    anchor.adjustment: PopupAdjustment.Slide
+                    anchor.margins.top: barWindow.isBottom ? 0 : Math.round(Theme.spacingSm * Config.uiScale)
+                    anchor.margins.bottom: barWindow.isBottom ? Math.round(Theme.spacingSm * Config.uiScale) : 0
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.radiusSm
+                        color: Theme.popupBackground
+                        border.width: Theme.borderWidth
+                        border.color: Theme.borderStrong
+
+                        Text {
+                            id: obsTipText
+                            anchors.centerIn: parent
+                            text: ObsService.paused
+                                ? "OBS en pausa · Clic izq: reanudar · Clic der: detener"
+                                : "OBS grabando · Clic izq: pausar · Clic der: detener"
+                            renderType: Text.NativeRendering
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.Medium
+                        }
+                    }
+                }
+            }
+
             // Bandeja del sistema real (Quickshell.Services.SystemTray)
             TrayStrip {
                 id: trayStrip
@@ -959,9 +1065,8 @@ PanelWindow {
                 horizontalPadding: Math.round(9 * Config.uiScale)
 
                 onClicked: {
-                    const next = !barWindow.sessionOpen;
                     barWindow.closeLocalPopups();
-                    barWindow.sessionOpen = next;
+                    barWindow.sessionRequested();
                 }
 
                 IconGlyph {
@@ -999,13 +1104,6 @@ PanelWindow {
         anchorItem: mediaPill
         open: barWindow.musicOpen
         onCloseRequested: barWindow.musicOpen = false
-    }
-
-    SessionPopup {
-        barWindow: barWindow
-        anchorItem: sessionPill
-        open: barWindow.sessionOpen
-        onCloseRequested: barWindow.sessionOpen = false
     }
 
     TaskContextMenu {

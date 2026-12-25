@@ -138,10 +138,20 @@ Singleton {
     readonly property color glassInnerBottom: Qt.rgba(background.r, background.g, background.b, 0.24)
     readonly property color divider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.13)
 
-    // Acentos semánticos discretos (solo para confirmaciones / estados críticos)
+    // Acentos semánticos discretos (solo para confirmaciones / estados críticos / OBS)
     readonly property color danger: root.activePalette.danger
     readonly property color dangerSurface: Qt.rgba(danger.r, danger.g, danger.b, 0.18)
     readonly property color dangerBorder: Qt.rgba(danger.r, danger.g, danger.b, 0.44)
+    readonly property color obsRecordingColor: "#ef4444"
+    readonly property color obsRecordingSurface: Qt.rgba(obsRecordingColor.r, obsRecordingColor.g, obsRecordingColor.b, 0.18)
+    readonly property color obsRecordingBorder: Qt.rgba(obsRecordingColor.r, obsRecordingColor.g, obsRecordingColor.b, 0.48)
+    readonly property color obsPausedColor: "#f59e0b"
+    readonly property color obsPausedSurface: Qt.rgba(obsPausedColor.r, obsPausedColor.g, obsPausedColor.b, 0.18)
+    readonly property color obsPausedBorder: Qt.rgba(obsPausedColor.r, obsPausedColor.g, obsPausedColor.b, 0.48)
+    readonly property color obsConnectedColor: "#22c55e"
+    readonly property int obsDotSize: 8
+    readonly property int obsPortInputWidth: 78
+    readonly property int obsButtonHeight: 26
 
     // Opacidad global (barOpacity y panelOpacity conectadas en vivo a Config)
     readonly property real barOpacity: Config.barOpacity
@@ -349,6 +359,41 @@ Singleton {
     readonly property int hubEventsMaxHeight: 152
     readonly property int hubNotifMinHeight: 160
     readonly property int hubFocusBorderWidth: 1
+
+    // Reproductor de música modo Ondas (Fase 11B)
+    readonly property int musicWavesPopupWidth: 360
+    readonly property int musicWavesArtSize: 120
+    readonly property int musicWavesHeight: 84
+    readonly property int musicWavesBarWidth: 5
+    readonly property int musicWavesBarGap: 4
+    readonly property color musicWaveFillTop: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.34)
+    readonly property color musicWaveFillBottom: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.04)
+    readonly property color musicWaveLineSecondary: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.42)
+    readonly property color musicWaveBaseline: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.14)
+
+    // Menú de sesión a pantalla completa (Fase 11B)
+    readonly property int sessionFullscreenCardSize: 152
+    readonly property int sessionFullscreenCardGap: 20
+    readonly property int sessionFullscreenIconSize: 34
+    readonly property int sessionFullscreenTitleSize: 24
+    readonly property color sessionFullscreenBackdrop: Qt.rgba(
+        background.r,
+        background.g,
+        background.b,
+        Math.min(0.88, Math.max(0.62, panelOpacity * 0.92))
+    )
+    readonly property color sessionFullscreenCardBg: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        Math.min(0.92, Math.max(0.45, panelOpacity * 0.80))
+    )
+    readonly property color sessionFullscreenCardFocusBg: Qt.rgba(
+        surfaceActive.r,
+        surfaceActive.g,
+        surfaceActive.b,
+        Math.min(0.96, Math.max(0.60, panelOpacity * 0.95))
+    )
 
     // Colores calculados con opacidad lista para usar en módulos (efecto glass global)
     readonly property color transparent: "transparent"

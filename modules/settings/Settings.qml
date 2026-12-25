@@ -49,6 +49,8 @@ PanelWindow {
     )
     property bool weatherSearchSubmitted: false
     property string icalDraftUrl: ""
+    property string obsDraftPort: String(Config.obsPort)
+    property string obsDraftPassword: Config.obsPassword
 
     signal closeRequested()
 
@@ -86,6 +88,10 @@ PanelWindow {
             root.weatherSearchSubmitted = false;
             root.icalDraftUrl = Config.icalUrl;
             icalUrlInput.text = Config.icalUrl;
+            root.obsDraftPort = String(Config.obsPort);
+            obsPortInput.text = String(Config.obsPort);
+            root.obsDraftPassword = Config.obsPassword;
+            obsPasswordInput.text = Config.obsPassword;
             KdeThemeService.refresh();
             if (Config.enableNotifications)
                 NotificationService.refreshDaemonStatus();
@@ -1261,6 +1267,77 @@ PanelWindow {
                                     color: Theme.divider
                                 }
 
+                                // Estilo de menú de sesión (Compacto / Pantalla completa)
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Estilo de menú de sesión"
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Repeater {
+                                            model: [
+                                                { label: "Compacto", value: "compact" },
+                                                { label: "Pantalla completa", value: "fullscreen" }
+                                            ]
+
+                                            Rectangle {
+                                                id: sessStyleBtn
+                                                required property var modelData
+                                                readonly property bool selected: Config.sessionMenuStyle === sessStyleBtn.modelData.value
+
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: sessStyleBtn.selected
+                                                    ? Theme.surfaceAccent
+                                                    : (sessStyleMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                                border.width: Theme.borderWidth
+                                                border.color: sessStyleBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
+
+                                                Behavior on color {
+                                                    ColorAnimation { duration: Theme.animFast }
+                                                }
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: sessStyleBtn.modelData.label
+                                                    renderType: Text.NativeRendering
+                                                    color: sessStyleBtn.selected ? Theme.textInverse : Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    font.weight: sessStyleBtn.selected ? Font.DemiBold : Font.Normal
+                                                }
+
+                                                MouseArea {
+                                                    id: sessStyleMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: Config.setSessionMenuStyle(sessStyleBtn.modelData.value)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
                                 // Acceso directo a Efectos de escritorio de KWin
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -2038,6 +2115,280 @@ PanelWindow {
                             }
                         }
 
+                        // === SECCIÓN: OBS STUDIO (WEBSOCKET) ===
+                        Text {
+                            text: "OBS STUDIO (WEBSOCKET)"
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: Math.round(obsSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
+                            radius: Theme.radiusMd
+                            color: Theme.glassCardBackground
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorderSubtle
+
+                            ColumnLayout {
+                                id: obsSectionCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
+                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(2 * Config.uiScale)
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Control directo de OBS Studio"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                            Rectangle {
+                                                implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
+                                                implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
+                                                radius: Theme.radiusPill
+                                                color: {
+                                                    if (!Config.enableObsControl)
+                                                        return Theme.textMuted;
+                                                    if (ObsService.authError)
+                                                        return Theme.danger;
+                                                    if (ObsService.connected)
+                                                        return Theme.obsConnectedColor;
+                                                    return Theme.textMuted;
+                                                }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: ObsService.statusText + (ObsService.connected && ObsService.isActive
+                                                    ? (" · " + (ObsService.paused ? "En pausa " : "Grabando ") + ObsService.elapsedText)
+                                                    : "")
+                                                renderType: Text.NativeRendering
+                                                color: ObsService.authError ? Theme.danger : Theme.textMuted
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.enableObsControl
+                                        onToggled: function(nextValue) { Config.setEnableObsControl(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: Config.enableObsControl
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                RowLayout {
+                                    visible: Config.enableObsControl
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.preferredWidth: Math.round(Theme.obsPortInputWidth * Config.uiScale)
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Text {
+                                            text: "Puerto"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textSecondary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.glassOverlayBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: obsPortInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                                            TextInput {
+                                                id: obsPortInput
+                                                anchors.fill: parent
+                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                selectionColor: Theme.surfaceActive
+                                                selectedTextColor: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                clip: true
+                                                text: String(Config.obsPort)
+                                                inputMethodHints: Qt.ImhDigitsOnly
+                                                onTextChanged: root.obsDraftPort = text
+                                                onEditingFinished: Config.setObsPort(Number(obsPortInput.text))
+                                                Keys.onReturnPressed: function(event) {
+                                                    Config.setObsPort(Number(obsPortInput.text));
+                                                    Config.setObsPassword(obsPasswordInput.text);
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEnterPressed: function(event) {
+                                                    Config.setObsPort(Number(obsPortInput.text));
+                                                    Config.setObsPassword(obsPasswordInput.text);
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEscapePressed: function(event) {
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Text {
+                                            text: "Contraseña WebSocket"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textSecondary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.glassOverlayBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: obsPasswordInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                                            TextInput {
+                                                id: obsPasswordInput
+                                                anchors.fill: parent
+                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                renderType: Text.NativeRendering
+                                                echoMode: TextInput.Password
+                                                color: Theme.textPrimary
+                                                selectionColor: Theme.surfaceActive
+                                                selectedTextColor: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                clip: true
+                                                text: Config.obsPassword
+                                                onTextChanged: root.obsDraftPassword = text
+                                                onEditingFinished: Config.setObsPassword(obsPasswordInput.text)
+                                                Keys.onReturnPressed: function(event) {
+                                                    Config.setObsPort(Number(obsPortInput.text));
+                                                    Config.setObsPassword(obsPasswordInput.text);
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEnterPressed: function(event) {
+                                                    Config.setObsPort(Number(obsPortInput.text));
+                                                    Config.setObsPassword(obsPasswordInput.text);
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEscapePressed: function(event) {
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                            }
+
+                                            Text {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                verticalAlignment: Text.AlignVCenter
+                                                visible: obsPasswordInput.text.length === 0
+                                                text: "Sin contraseña"
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textMuted
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignBottom
+                                        implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
+                                        implicitWidth: Math.round(obsApplyLabel.implicitWidth + Math.round(18 * Config.uiScale))
+                                        radius: Theme.radiusSm
+                                        color: obsApplyMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
+                                        border.width: Theme.borderWidth
+                                        border.color: obsApplyMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                                        Text {
+                                            id: obsApplyLabel
+                                            anchors.centerIn: parent
+                                            text: "Aplicar"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        MouseArea {
+                                            id: obsApplyMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                Config.setObsPort(Number(obsPortInput.text));
+                                                Config.setObsPassword(obsPasswordInput.text);
+                                                ObsService.syncConfig();
+                                                card.forceActiveFocus();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    visible: Config.enableObsControl
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: `Conexión local ws://${Config.obsHost}:${Config.obsPort}. Reconexión automática silenciosa cada 6 s cuando OBS está cerrado.`
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                                }
+                            }
+                        }
+
                         // === RESTABLECER ===
                         Rectangle {
                             Layout.fillWidth: true
@@ -2137,6 +2488,10 @@ PanelWindow {
                                                 Config.resetToDefaults();
                                                 root.icalDraftUrl = Config.icalUrl;
                                                 icalUrlInput.text = Config.icalUrl;
+                                                root.obsDraftPort = String(Config.obsPort);
+                                                obsPortInput.text = String(Config.obsPort);
+                                                root.obsDraftPassword = Config.obsPassword;
+                                                obsPasswordInput.text = Config.obsPassword;
                                                 root.confirmingReset = false;
                                             } else {
                                                 root.confirmingReset = true;

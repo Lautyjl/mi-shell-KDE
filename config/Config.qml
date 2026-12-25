@@ -45,6 +45,12 @@ Singleton {
     readonly property real defaultWeatherLon: -58.2546
     readonly property bool defaultEnableCalendarEvents: true
     readonly property string defaultIcalUrl: ""
+    readonly property bool defaultEnableObsControl: true
+    readonly property string defaultObsHost: "127.0.0.1"
+    readonly property int defaultObsPort: 4455
+    readonly property string defaultObsPassword: ""
+    readonly property string defaultMusicPopupMode: "classic"
+    readonly property string defaultSessionMenuStyle: "compact"
     readonly property var defaultPinnedApps: [
         "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
         "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
@@ -66,6 +72,7 @@ Singleton {
     property bool enableDynamicIsland: root.defaultEnableDynamicIsland
     property bool enableWeather: root.defaultEnableWeather
     property bool enableCalendarEvents: root.defaultEnableCalendarEvents
+    property bool enableObsControl: root.defaultEnableObsControl
 
     // Posición, escala y estilo general
     // Valores soportados para barPosition: "top" | "bottom"
@@ -126,6 +133,17 @@ Singleton {
     // Configuración de eventos iCal en Hub Central (Fase 11A)
     property string icalUrl: root.defaultIcalUrl
     property int calendarEventsRefreshIntervalMs: 30 * 60 * 1000
+
+    // Configuración de OBS Studio WebSocket v5 (Fase 11B)
+    property string obsHost: root.defaultObsHost
+    property int obsPort: root.defaultObsPort
+    property string obsPassword: root.defaultObsPassword
+
+    // Modos visuales de música y menú de sesión (Fase 11B)
+    // Valores soportados para musicPopupMode: "classic" | "waves"
+    property string musicPopupMode: root.defaultMusicPopupMode
+    // Valores soportados para sessionMenuStyle: "compact" | "fullscreen"
+    property string sessionMenuStyle: root.defaultSessionMenuStyle
 
     // Aplicaciones ancladas compartidas (barra única y dock opcional)
     // IDs .desktop reales instalados en Fedora
@@ -255,6 +273,30 @@ Singleton {
         if (s.length === 0)
             return "";
         return s.slice(0, 2048);
+    }
+
+    function _sanitizeObsHost(value) {
+        const s = String(value || "").trim();
+        return s.length > 0 ? s.slice(0, 128) : root.defaultObsHost;
+    }
+
+    function _sanitizeObsPort(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultObsPort;
+        return Math.round(Math.max(1, Math.min(65535, n)));
+    }
+
+    function _sanitizeObsPassword(value) {
+        return String(value || "").slice(0, 256);
+    }
+
+    function _sanitizeMusicPopupMode(value) {
+        return value === "waves" ? "waves" : "classic";
+    }
+
+    function _sanitizeSessionMenuStyle(value) {
+        return value === "fullscreen" ? "fullscreen" : "compact";
     }
 
     function _sanitizeDockBottomOffset(value) {
@@ -435,6 +477,40 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setEnableObsControl(enabled) {
+        root.enableObsControl = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setObsHost(host) {
+        root.obsHost = root._sanitizeObsHost(host);
+        root.saveUserConfig();
+    }
+
+    function setObsPort(port) {
+        root.obsPort = root._sanitizeObsPort(port);
+        root.saveUserConfig();
+    }
+
+    function setObsPassword(password) {
+        root.obsPassword = root._sanitizeObsPassword(password);
+        root.saveUserConfig();
+    }
+
+    function setMusicPopupMode(mode) {
+        root.musicPopupMode = root._sanitizeMusicPopupMode(mode);
+        root.saveUserConfig();
+    }
+
+    function toggleMusicPopupMode() {
+        root.setMusicPopupMode(root.musicPopupMode === "waves" ? "classic" : "waves");
+    }
+
+    function setSessionMenuStyle(style) {
+        root.sessionMenuStyle = root._sanitizeSessionMenuStyle(style);
+        root.saveUserConfig();
+    }
+
     function setBarShowPinnedApps(enabled) {
         root.barShowPinnedApps = Boolean(enabled);
         root.saveUserConfig();
@@ -527,13 +603,19 @@ Singleton {
         root.weatherLon = root.defaultWeatherLon;
         root.enableCalendarEvents = root.defaultEnableCalendarEvents;
         root.icalUrl = root.defaultIcalUrl;
+        root.enableObsControl = root.defaultEnableObsControl;
+        root.obsHost = root.defaultObsHost;
+        root.obsPort = root.defaultObsPort;
+        root.obsPassword = root.defaultObsPassword;
+        root.musicPopupMode = root.defaultMusicPopupMode;
+        root.sessionMenuStyle = root.defaultSessionMenuStyle;
         root.pinnedApps = root.defaultPinnedApps.slice();
         root.saveUserConfig();
     }
 
     function buildUserConfigPayload() {
         return {
-            version: 7,
+            version: 8,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -561,6 +643,12 @@ Singleton {
             weatherLon: root._sanitizeWeatherLon(root.weatherLon),
             enableCalendarEvents: Boolean(root.enableCalendarEvents),
             icalUrl: root._sanitizeIcalUrl(root.icalUrl),
+            enableObsControl: Boolean(root.enableObsControl),
+            obsHost: root._sanitizeObsHost(root.obsHost),
+            obsPort: root._sanitizeObsPort(root.obsPort),
+            obsPassword: root._sanitizeObsPassword(root.obsPassword),
+            musicPopupMode: root._sanitizeMusicPopupMode(root.musicPopupMode),
+            sessionMenuStyle: root._sanitizeSessionMenuStyle(root.sessionMenuStyle),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
     }
@@ -626,6 +714,18 @@ Singleton {
                 root.enableCalendarEvents = parsed.enableCalendarEvents;
             if (typeof parsed.icalUrl === "string")
                 root.icalUrl = root._sanitizeIcalUrl(parsed.icalUrl);
+            if (typeof parsed.enableObsControl === "boolean")
+                root.enableObsControl = parsed.enableObsControl;
+            if (typeof parsed.obsHost === "string")
+                root.obsHost = root._sanitizeObsHost(parsed.obsHost);
+            if (typeof parsed.obsPort === "number")
+                root.obsPort = root._sanitizeObsPort(parsed.obsPort);
+            if (typeof parsed.obsPassword === "string")
+                root.obsPassword = root._sanitizeObsPassword(parsed.obsPassword);
+            if (typeof parsed.musicPopupMode === "string")
+                root.musicPopupMode = root._sanitizeMusicPopupMode(parsed.musicPopupMode);
+            if (typeof parsed.sessionMenuStyle === "string")
+                root.sessionMenuStyle = root._sanitizeSessionMenuStyle(parsed.sessionMenuStyle);
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {
