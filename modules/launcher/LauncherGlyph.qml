@@ -123,23 +123,6 @@ Canvas {
             ctx.lineTo(8.0, 13.6);
             ctx.stroke();
             break;
-
-        case "calc":
-            ctx.beginPath();
-            ctx.roundedRect(2.6, 1.8, 10.8, 12.4, 1.8, 1.8);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.roundedRect(4.4, 3.6, 7.2, 2.6, 0.7, 0.7);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(5.3, 8.6, 0.75, 0, Math.PI * 2);
-            ctx.arc(8.0, 8.6, 0.75, 0, Math.PI * 2);
-            ctx.arc(10.7, 8.6, 0.75, 0, Math.PI * 2);
-            ctx.arc(5.3, 11.4, 0.75, 0, Math.PI * 2);
-            ctx.arc(8.0, 11.4, 0.75, 0, Math.PI * 2);
-            ctx.arc(10.7, 11.4, 0.75, 0, Math.PI * 2);
-            ctx.fill();
-            break;
         }
 
         ctx.restore();
