@@ -65,3 +65,19 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
   - Comandos IPC: `notifications toggleDnd`, `notifications toggleHistory`, `notifications clear`.
 - **Isla Dinámica opcional (`modules/island/`):** apagada por defecto (`enableDynamicIsland: false` persistido), flotante arriba-centro en capa `Overlay` (`barPosition: "bottom"` recomendado). En reposo muestra reloj corto o mini estado de música + `AudioVisualizer` compacto; se expande suavemente con controles rápidos de música + ecualizador o indicador OSD integrado (cierre por `Esc`, clic afuera o inactividad). Comandos IPC: `island toggle`, `island expand`, `island collapse`.
 - **Configuración (`modules/settings/Settings.qml`):** nueva sección con interruptores en vivo de OSD, Notificaciones propias (con estado D-Bus real y botón de reintento si hay conflicto), No molestar e Isla Dinámica, más `resetToDefaults()` actualizado (`user-config.json` v4).
+
+## Fase 9 — Bridge unificado en Rust, Glass global, Clima y Calculadora (Completada)
+- **Cirugía fina en Rust y estabilidad de procesos (`native/kwin-window-bridge/` + `services/KWinService.qml` + `services/ClipboardService.qml`):**
+  - Seguimiento reactivo de `org.kde.KWin.VirtualDesktopManager` (`desktops`, `current`, señales `currentChanged`, `desktopCreated`, `desktopRemoved`, `desktopDataChanged`, `countChanged` y `NameOwnerChanged` de `org.kde.KWin`) integrado en `mi-shell-kde-window-bridge` usando la conexión `zbus` existente. Maneja tanto `a(uss)` real de KWin 6 como `a(iss)`.
+  - Eliminado completamente el proceso externo `dbus-monitor` de `KWinService.qml`. `mi-shell-kde-window-bridge` mantiene **~3.8 MB** de `VmRSS` (0 warnings, 0 errores en release).
+  - `ClipboardService.qml` ahora se inicializa desde `shell.qml` e incluye reintento con backoff y espera de `WAYLAND_DISPLAY`, asegurando `wl-paste` activo de forma estable desde el arranque de `mi-shell-kde.service` y 0 procesos huérfanos al cerrar.
+- **Transparencias globales ("Glass") (`config/Config.qml` + `theme/Theme.qml` + `modules/`):**
+  - `panelOpacity` (`0.82` por defecto, rango `0.45`–`1.00`, persistido en `user-config.json` v5 y contemplado en `resetToDefaults()`).
+  - Tokens translúcidos en `theme/Theme.qml` (`glassSurface`, `glassCardBackground`, `glassCardHoverBackground`, `glassCardActiveBackground`, `glassOverlayBackground`, `glassTrackBackground`, `glassBorderSubtle`, `glassBorder`, `glassBorderStrong`) aplicados en `Launcher`, `ControlCenter`, `Settings`, `CalendarPopup`, `MusicPopup`, `SessionPopup`, `TaskContextMenu`, `TrayMenu`, `NotificationToast`, `NotificationHistory`, `Osd` y `DynamicIsland`, con slider en vivo en `Settings.qml`.
+- **Clima minimalista en calendario (`services/WeatherService.qml` + `modules/bar/CalendarPopup.qml` + `modules/settings/Settings.qml`):**
+  - Open-Meteo vía `XMLHttpRequest` nativo (sin API key ni procesos extra), actualización cada 30 min, manejo silencioso sin red, botón discreto de refresco manual y mapeo WMO en español con iconos vectoriales monocromos en `IconGlyph.qml`.
+  - Por defecto `enableWeather: true`, `weatherCity: "Quilmes"`, `weatherLat: -34.7206`, `weatherLon: -58.2546`.
+  - Interruptor y buscador rápido de ciudad con la API de geocodificación de Open-Meteo en `Settings.qml`.
+- **Calculadora rápida en el Launcher (`services/CalcService.qml` + `modules/launcher/Launcher.qml`):**
+  - Evaluador aritmético seguro en JavaScript puro (parser recursivo descendente sin `eval()` ni `Function`) que soporta `+`, `-`, `*`, `/`, `%`, `^`, paréntesis y decimales con punto o coma.
+  - Muestra tarjeta destacada arriba de todo en la pestaña **Aplicaciones** cuando hay al menos un operador válido; `Enter` o clic copia el resultado vía `ClipboardService.copyItem(...)` y cierra el launcher.

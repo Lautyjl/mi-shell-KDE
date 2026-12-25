@@ -12,7 +12,8 @@ Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KD
 - PipeWire (`wpctl` / `Quickshell.Services.Pipewire`)
 - Toolchain de Rust (`cargo` / `rustc`) para compilar el puente nativo de ventanas (`native/kwin-window-bridge/`)
 - Opcional para ecualizador de música: `cava` (`0.10.2` verificado en Fedora 45, salida `raw/ascii`)
-- Herramientas de red, Bluetooth y sistema: `nmcli`, `bluetoothctl`, `systemd-inhibit`, `kwriteconfig6`, `kcmshell6`, `qdbus-qt6`, `busctl`, `dbus-monitor`
+- Herramientas de red, Bluetooth y sistema: `nmcli`, `bluetoothctl`, `systemd-inhibit`, `kwriteconfig6`, `kcmshell6`, `qdbus-qt6`, `busctl`
+- Clima opcional sin API key ni procesos extra: Open-Meteo (vía `XMLHttpRequest` nativo de QML)
 - Perfiles de energía vía D-Bus (`org.freedesktop.UPower.PowerProfiles` / `tuned-ppd` en Fedora 45)
 - Fuentes usadas por el tema: `Noto Sans` y `Fira Code`
 
@@ -30,9 +31,11 @@ mi-shell-KDE/
 │   ├── qmldir
 │   ├── TimeService.qml         # Reloj, fechas y calendario mensual en español
 │   ├── SystemService.qml       # CPU, RAM, audio PipeWire (salidas/entradas/mic), sesión
-│   ├── KWinService.qml         # Escritorios virtuales y Vista General (Overview) vía D-Bus
+│   ├── KWinService.qml         # Escritorios virtuales (reactivo vía bridge Rust) y Vista General
 │   ├── AppsService.qml         # Aplicaciones reales (.desktop sistema, usuario y Flatpak)
-│   ├── ClipboardService.qml    # Historial del portapapeles integrado con KDE Klipper
+│   ├── ClipboardService.qml    # Historial del portapapeles nativo (wl-clipboard con reconexión)
+│   ├── WeatherService.qml      # Clima actual y geocodificación (Open-Meteo, cada 30 min)
+│   ├── CalcService.qml         # Evaluador aritmético seguro en JS puro (sin eval/Function)
 │   ├── MediaService.qml        # Control de reproductores MPRIS (metadatos, seek, selector)
 │   ├── NetworkService.qml      # Red Wi-Fi/Ethernet vía nmcli (toggle + lista de redes)
 │   ├── BluetoothService.qml    # Adaptador y dispositivos emparejados vía bluetoothctl
@@ -48,7 +51,7 @@ mi-shell-KDE/
 │   │   ├── Bar.qml             # Barra única completa (apps ancladas + bandeja + música + controles)
 │   │   ├── BarPill.qml         # Contenedor interactivo reutilizable
 │   │   ├── IconGlyph.qml       # Iconos vectoriales monocromos (sin depender de Nerd Fonts)
-│   │   ├── CalendarPopup.qml   # Popup de calendario mensual (Esc + clic afuera)
+│   │   ├── CalendarPopup.qml   # Popup de calendario mensual + clima compacto (Esc + clic afuera)
 │   │   ├── SessionPopup.qml    # Popup de sesión con confirmación (Esc + clic afuera)
 │   │   ├── TaskContextMenu.qml # Menú contextual de apps ancladas / ventanas abiertas
 │   │   ├── TrayStrip.qml       # Bandeja del sistema real (Quickshell.Services.SystemTray)
@@ -86,10 +89,10 @@ mi-shell-KDE/
 │   │   └── DockGlyph.qml       # Iconos vectoriales monocromos de música
 │   └── launcher/
 │       ├── qmldir
-│       ├── Launcher.qml        # Lanzador de apps + historial del portapapeles
+│       ├── Launcher.qml        # Lanzador de apps, calculadora rápida y portapapeles
 │       └── LauncherGlyph.qml   # Iconos vectoriales monocromos del launcher
 ├── native/
-│   └── kwin-window-bridge/     # Crate Rust (zbus/async-io) para el puente D-Bus de ventanas KWin 6
+│   └── kwin-window-bridge/     # Crate Rust (zbus/async-io) para ventanas y escritorios virtuales KWin 6
 │       ├── Cargo.toml
 │       └── src/main.rs
 ├── scripts/
@@ -143,7 +146,7 @@ El launcher (`modules/launcher/`) lee las aplicaciones reales instaladas en Fedo
 ### Atajos dentro del launcher
 - **Escribir:** filtra al instante (insensible a mayúsculas y tildes).
 - **`↑` / `↓` (o `Re Pág` / `Av Pág`):** navega entre resultados.
-- **`Enter`:** abre la aplicación seleccionada o vuelve a copiar el elemento del portapapeles.
+- **`Enter`:** abre la aplicación seleccionada, copia el resultado de la calculadora (si escribiste una expresión aritmética) o vuelve a copiar el elemento del portapapeles.
 - **`Tab`:** alterna entre las pestañas **Aplicaciones** y **Portapapeles**.
 - **Anclar/desanclar apps desde el launcher:** clic en el icono de **pin** de la fila o **clic derecho** sobre la aplicación (se sincroniza al instante con la barra y `user-config.json`).
 - **`Esc` o clic afuera:** cierra el launcher.
@@ -202,8 +205,8 @@ quickshell ipc -c mi-shell-KDE call settings toggle
 ```
 
 Todos los cambios se aplican en vivo y se guardan automáticamente fuera del repositorio en `~/.config/mi-shell-KDE/user-config.json`:
-- **Barra:** `barPosition` (`"top"` / `"bottom"`), `barStyle` (`"docked"` acoplada sin espacio muerto / `"floating"` flotante), `barFloatingMargin` (`2`–`24 px`, visible en modo flotante), `uiScale` (`0.9`, `1.0`, `1.1`, `1.15`, `1.25`), `barOpacity` (`0.40` – `1.00`).
-- **Interruptores:** `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableMusicVisualizer` (ecualizador con `cava`), `enableDock`, `dockAutoHide`, `syncKdeAccent`, `enableOsd`, `enableNotifications`, `doNotDisturb` y `enableDynamicIsland`.
+- **Barra:** `barPosition` (`"top"` / `"bottom"`), `barStyle` (`"docked"` acoplada sin espacio muerto / `"floating"` flotante), `barFloatingMargin` (`2`–`24 px`, visible en modo flotante), `uiScale` (`0.9`, `1.0`, `1.1`, `1.15`, `1.25`), `barOpacity` (`0.40` – `1.00`), `panelOpacity` (`0.45` – `1.00`, efecto glass global en popups, tarjetas y overlays).
+- **Interruptores:** `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableMusicVisualizer` (ecualizador con `cava`), `enableDock`, `dockAutoHide`, `syncKdeAccent`, `enableOsd`, `enableNotifications`, `doNotDisturb`, `enableDynamicIsland` y `enableWeather` (con buscador de ciudad vía Open-Meteo).
 - **Apariencia y animaciones (Fase 6):** `colorPreset` (`"monochrome"`, `"tokyo-night"`, `"catppuccin-mocha"`, `"nord"`, `"gruvbox-dark"`) con muestras visuales, `animationPreset` (`"smooth"`, `"snappy"`, `"none"`) y botón directo **"Efectos de ventanas de KDE"** (`kcmshell6 kcm_kwin_effects`).
 - `dockBottomOffset` y `pinnedApps`.
 - Botón **"Restaurar valores por defecto"** con confirmación inline (`Config.resetToDefaults()`).
@@ -251,6 +254,14 @@ quickshell ipc -c mi-shell-KDE call island toggle
 quickshell ipc -c mi-shell-KDE call island expand
 quickshell ipc -c mi-shell-KDE call island collapse
 ```
+
+## Fase 9 — Bridge unificado en Rust, Glass global, Clima y Calculadora
+
+- **Escritorios virtuales en Rust (`native/kwin-window-bridge/`):** el mismo binario `mi-shell-kde-window-bridge` escucha señales de `org.kde.KWin.VirtualDesktopManager` usando su conexión `zbus` (soportando tanto `a(uss)` real de KWin 6 como `a(iss)`), eliminando el proceso externo `dbus-monitor`.
+- **Estabilidad de `ClipboardService.qml`:** arranque explícito desde `shell.qml` y reintento automático con backoff ante arranque temprano de Wayland o salida inesperada de `wl-paste`, manteniendo 0 procesos huérfanos al cerrar la shell.
+- **Transparencias globales ("Glass"):** `Config.panelOpacity` (`0.82` por defecto, rango `0.45`–`1.00`) y tokens translúcidos en `theme/Theme.qml` (`glassSurface`, `glassCardBackground`, `glassCardHoverBackground`, `glassOverlayBackground`, `glassBorderSubtle`, `glassBorderStrong`) aplicados en todos los popups, tarjetas y overlays, con slider en vivo en **Configuración**.
+- **Clima minimalista en calendario (`WeatherService.qml`):** Open-Meteo sin API key (temperatura, sensación térmica, máxima/mínima, descripción corta en español e iconos vectoriales monocromos cada 30 min), configurable con `enableWeather` y buscador de ciudad en **Configuración** (geocodificación de Open-Meteo). Por defecto: `Quilmes` (`-34.7206, -58.2546`).
+- **Calculadora rápida en Launcher (`CalcService.qml`):** parser aritmético recursivo puro en JavaScript (sin `eval()` ni `Function`) que soporta `+`, `-`, `*`, `/`, `%`, `^`, paréntesis y decimales con coma o punto. Muestra tarjeta arriba de todo en **Aplicaciones** y copia el resultado al portapapeles con `Enter` o clic.
 
 ## Uso diario en KDE Plasma
 
