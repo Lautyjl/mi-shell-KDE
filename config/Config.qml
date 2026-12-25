@@ -23,6 +23,7 @@ Singleton {
     readonly property int defaultBarFloatingMargin: 6
     readonly property real defaultUiScale: 1.0
     readonly property real defaultBarOpacity: 0.92
+    readonly property real defaultPanelOpacity: 0.82
     readonly property string defaultColorPreset: "monochrome"
     readonly property string defaultAnimationPreset: "smooth"
     readonly property bool defaultBarShowPinnedApps: true
@@ -37,6 +38,10 @@ Singleton {
     readonly property bool defaultEnableNotifications: true
     readonly property bool defaultDoNotDisturb: false
     readonly property bool defaultEnableDynamicIsland: false
+    readonly property bool defaultEnableWeather: true
+    readonly property string defaultWeatherCity: "Quilmes"
+    readonly property real defaultWeatherLat: -34.7206
+    readonly property real defaultWeatherLon: -58.2546
     readonly property var defaultPinnedApps: [
         "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
         "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
@@ -56,6 +61,7 @@ Singleton {
     property bool enableNotifications: root.defaultEnableNotifications
     property bool doNotDisturb: root.defaultDoNotDisturb
     property bool enableDynamicIsland: root.defaultEnableDynamicIsland
+    property bool enableWeather: root.defaultEnableWeather
 
     // Posición, escala y estilo general
     // Valores soportados para barPosition: "top" | "bottom"
@@ -65,6 +71,7 @@ Singleton {
     property int barFloatingMargin: root.defaultBarFloatingMargin
     property real uiScale: root.defaultUiScale
     property real barOpacity: root.defaultBarOpacity
+    property real panelOpacity: root.defaultPanelOpacity
     // Valores soportados para colorPreset: "monochrome" | "tokyo-night" | "catppuccin-mocha" | "nord" | "gruvbox-dark"
     property string colorPreset: root.defaultColorPreset
     // Valores soportados para animationPreset: "smooth" | "snappy" | "none"
@@ -103,6 +110,12 @@ Singleton {
     property int notificationTimeoutMs: 5500
     property int notificationMaxVisible: 4
     property int notificationMaxHistory: 60
+
+    // Configuración de clima en calendario (Fase 9 - Open-Meteo)
+    property string weatherCity: root.defaultWeatherCity
+    property real weatherLat: root.defaultWeatherLat
+    property real weatherLon: root.defaultWeatherLon
+    property int weatherRefreshIntervalMs: 30 * 60 * 1000
 
     // Aplicaciones ancladas compartidas (barra única y dock opcional)
     // IDs .desktop reales instalados en Fedora
@@ -195,6 +208,32 @@ Singleton {
         if (!isFinite(n))
             return root.defaultBarOpacity;
         return Math.round(Math.max(0.4, Math.min(1.0, n)) * 100) / 100;
+    }
+
+    function _sanitizePanelOpacity(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultPanelOpacity;
+        return Math.round(Math.max(0.45, Math.min(1.0, n)) * 100) / 100;
+    }
+
+    function _sanitizeWeatherCity(value) {
+        const s = String(value || "").trim();
+        return s.length > 0 ? s.slice(0, 64) : root.defaultWeatherCity;
+    }
+
+    function _sanitizeWeatherLat(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultWeatherLat;
+        return Math.round(Math.max(-90, Math.min(90, n)) * 10000) / 10000;
+    }
+
+    function _sanitizeWeatherLon(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultWeatherLon;
+        return Math.round(Math.max(-180, Math.min(180, n)) * 10000) / 10000;
     }
 
     function _sanitizeDockBottomOffset(value) {
@@ -326,6 +365,23 @@ Singleton {
         root.saveUserConfigDebounced();
     }
 
+    function setPanelOpacity(opacity) {
+        root.panelOpacity = root._sanitizePanelOpacity(opacity);
+        root.saveUserConfigDebounced();
+    }
+
+    function setEnableWeather(enabled) {
+        root.enableWeather = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setWeatherLocation(city, lat, lon) {
+        root.weatherCity = root._sanitizeWeatherCity(city);
+        root.weatherLat = root._sanitizeWeatherLat(lat);
+        root.weatherLon = root._sanitizeWeatherLon(lon);
+        root.saveUserConfig();
+    }
+
     function setBarShowPinnedApps(enabled) {
         root.barShowPinnedApps = Boolean(enabled);
         root.saveUserConfig();
@@ -391,6 +447,7 @@ Singleton {
         root.barFloatingMargin = root.defaultBarFloatingMargin;
         root.uiScale = root.defaultUiScale;
         root.barOpacity = root.defaultBarOpacity;
+        root.panelOpacity = root.defaultPanelOpacity;
         root.colorPreset = root.defaultColorPreset;
         root.animationPreset = root.defaultAnimationPreset;
         root.barShowPinnedApps = root.defaultBarShowPinnedApps;
@@ -405,18 +462,23 @@ Singleton {
         root.enableNotifications = root.defaultEnableNotifications;
         root.doNotDisturb = root.defaultDoNotDisturb;
         root.enableDynamicIsland = root.defaultEnableDynamicIsland;
+        root.enableWeather = root.defaultEnableWeather;
+        root.weatherCity = root.defaultWeatherCity;
+        root.weatherLat = root.defaultWeatherLat;
+        root.weatherLon = root.defaultWeatherLon;
         root.pinnedApps = root.defaultPinnedApps.slice();
         root.saveUserConfig();
     }
 
     function buildUserConfigPayload() {
         return {
-            version: 4,
+            version: 5,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
             uiScale: root._sanitizeUiScale(root.uiScale),
             barOpacity: root._sanitizeBarOpacity(root.barOpacity),
+            panelOpacity: root._sanitizePanelOpacity(root.panelOpacity),
             colorPreset: root._sanitizeColorPreset(root.colorPreset),
             animationPreset: root._sanitizeAnimationPreset(root.animationPreset),
             barShowPinnedApps: Boolean(root.barShowPinnedApps),
@@ -431,6 +493,10 @@ Singleton {
             enableNotifications: Boolean(root.enableNotifications),
             doNotDisturb: Boolean(root.doNotDisturb),
             enableDynamicIsland: Boolean(root.enableDynamicIsland),
+            enableWeather: Boolean(root.enableWeather),
+            weatherCity: root._sanitizeWeatherCity(root.weatherCity),
+            weatherLat: root._sanitizeWeatherLat(root.weatherLat),
+            weatherLon: root._sanitizeWeatherLon(root.weatherLon),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
     }
@@ -452,6 +518,8 @@ Singleton {
                 root.uiScale = root._sanitizeUiScale(parsed.uiScale);
             if (typeof parsed.barOpacity === "number")
                 root.barOpacity = root._sanitizeBarOpacity(parsed.barOpacity);
+            if (typeof parsed.panelOpacity === "number")
+                root.panelOpacity = root._sanitizePanelOpacity(parsed.panelOpacity);
             if (typeof parsed.colorPreset === "string")
                 root.colorPreset = root._sanitizeColorPreset(parsed.colorPreset);
             if (typeof parsed.animationPreset === "string")
@@ -480,6 +548,14 @@ Singleton {
                 root.doNotDisturb = parsed.doNotDisturb;
             if (typeof parsed.enableDynamicIsland === "boolean")
                 root.enableDynamicIsland = parsed.enableDynamicIsland;
+            if (typeof parsed.enableWeather === "boolean")
+                root.enableWeather = parsed.enableWeather;
+            if (typeof parsed.weatherCity === "string")
+                root.weatherCity = root._sanitizeWeatherCity(parsed.weatherCity);
+            if (typeof parsed.weatherLat === "number")
+                root.weatherLat = root._sanitizeWeatherLat(parsed.weatherLat);
+            if (typeof parsed.weatherLon === "number")
+                root.weatherLon = root._sanitizeWeatherLon(parsed.weatherLon);
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {
