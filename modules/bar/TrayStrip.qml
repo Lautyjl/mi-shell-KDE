@@ -109,6 +109,7 @@ Rectangle {
                             source: traySlot.iconSource
                             asynchronous: true
                             mipmap: true
+                            backer.cache: true
                         }
 
                         Rectangle {

@@ -146,6 +146,7 @@ Rectangle {
                     source: root.notificationData.iconSource
                     asynchronous: true
                     mipmap: true
+                    backer.cache: true
                 }
 
                 Rectangle {

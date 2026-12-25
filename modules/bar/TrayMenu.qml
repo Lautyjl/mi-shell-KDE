@@ -182,6 +182,18 @@ PanelWindow {
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         }
 
+        // Brillo interior superior sutil para acabado cristalino
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
+            anchors.left: parent.left
+            anchors.leftMargin: parent.radius
+            anchors.right: parent.right
+            anchors.rightMargin: parent.radius
+            height: Theme.borderWidth
+            color: Theme.glassInnerHighlight
+        }
+
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: card.pad
@@ -379,6 +391,7 @@ PanelWindow {
                         source: rowRect.iconSource
                         asynchronous: true
                         mipmap: true
+                        backer.cache: true
                     }
                 }
 

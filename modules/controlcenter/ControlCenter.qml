@@ -23,7 +23,7 @@ PanelWindow {
     Behavior on openProgress {
         NumberAnimation {
             duration: root.open ? Theme.animNormal : Theme.animFast
-            easing.type: root.open ? Easing.OutCubic : Easing.InCubic
+            easing.type: Easing.OutCubic
         }
     }
 
@@ -94,18 +94,32 @@ PanelWindow {
     WlrLayershell.namespace: "mi-shell-controlcenter"
     WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
+    Timer {
+        id: deferredOpenRefreshTimer
+        interval: 110
+        repeat: false
+        onTriggered: {
+            if (!root.open)
+                return;
+            NetworkService.refresh();
+            BluetoothService.refresh();
+            ControlService.refresh();
+        }
+    }
+
     onOpenChanged: {
         if (root.open) {
             root.activeSubView = "";
             root.outputsExpanded = false;
             root.inputsExpanded = false;
-            NetworkService.refresh();
-            BluetoothService.refresh();
-            ControlService.refresh();
+            // Diferir refrescos externos para que el primer frame se abra de forma instantánea
+            deferredOpenRefreshTimer.restart();
             Qt.callLater(function() {
                 root.updateCardPosition();
                 card.forceActiveFocus();
             });
+        } else {
+            deferredOpenRefreshTimer.stop();
         }
     }
 
@@ -173,6 +187,18 @@ PanelWindow {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        }
+
+        // Brillo interior superior sutil para acabado cristalino
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
+            anchors.left: parent.left
+            anchors.leftMargin: parent.radius
+            anchors.right: parent.right
+            anchors.rightMargin: parent.radius
+            height: Theme.borderWidth
+            color: Theme.glassInnerHighlight
         }
 
         ColumnLayout {

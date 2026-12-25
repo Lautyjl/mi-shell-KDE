@@ -17,7 +17,7 @@ PanelWindow {
     Behavior on openProgress {
         NumberAnimation {
             duration: root.open ? Theme.animNormal : Theme.animFast
-            easing.type: root.open ? Easing.OutCubic : Easing.InCubic
+            easing.type: Easing.OutCubic
         }
     }
 
@@ -336,6 +336,7 @@ PanelWindow {
                                 source: histRow.modelData.iconSource
                                 asynchronous: true
                                 mipmap: true
+                                backer.cache: true
                             }
 
                             Rectangle {

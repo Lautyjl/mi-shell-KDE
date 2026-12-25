@@ -16,7 +16,7 @@ PanelWindow {
     Behavior on openProgress {
         NumberAnimation {
             duration: root.open ? Theme.animNormal : Theme.animFast
-            easing.type: root.open ? Easing.OutCubic : Easing.InCubic
+            easing.type: Easing.OutCubic
         }
     }
     // "apps" | "clipboard"
@@ -40,18 +40,29 @@ PanelWindow {
         Math.max(Math.round(280 * Config.uiScale), root.height - Math.round(Theme.barMarginVertical * 8 * Config.uiScale))
     )
 
+    Timer {
+        id: deferredRefreshTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (!root.open)
+                return;
+            if (root.activeTab === "clipboard")
+                ClipboardService.refresh();
+            else
+                AppsService.refreshUserDesktops();
+        }
+    }
+
     function openWithTab(tabName) {
         root.activeTab = (tabName === "clipboard") ? "clipboard" : "apps";
         root.confirmClearClipboard = false;
         root.selectedIndex = 0;
-        root.calcFocused = true;
         if (searchInput)
             searchInput.text = "";
-        if (root.activeTab === "clipboard")
-            ClipboardService.refresh();
-        else
-            AppsService.refreshUserDesktops();
         root.open = true;
+        // Diferir el refresco externo para no trabar el primer frame de apertura
+        deferredRefreshTimer.restart();
         Qt.callLater(function() {
             searchInput.forceActiveFocus();
             resultsView.positionViewAtBeginning();
@@ -183,6 +194,18 @@ PanelWindow {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        }
+
+        // Brillo interior superior sutil para acabado cristalino
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
+            anchors.left: parent.left
+            anchors.leftMargin: parent.radius
+            anchors.right: parent.right
+            anchors.rightMargin: parent.radius
+            height: Theme.borderWidth
+            color: Theme.glassInnerHighlight
         }
 
         ColumnLayout {
@@ -512,6 +535,7 @@ PanelWindow {
                     spacing: Math.round(Theme.spacingXs * Config.uiScale)
                     model: root.results
                     boundsBehavior: Flickable.StopAtBounds
+                    cacheBuffer: Math.round(Theme.launcherItemHeight * Config.uiScale * 6)
 
                     delegate: Rectangle {
                         id: rowItem
@@ -576,6 +600,7 @@ PanelWindow {
                                     source: rowItem.isApp ? rowItem.modelData.iconSource : ""
                                     asynchronous: true
                                     mipmap: true
+                                    backer.cache: true
                                 }
 
                                 Text {

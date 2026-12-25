@@ -128,13 +128,15 @@ Singleton {
     readonly property color textMuted: root.activePalette.textMuted
     readonly property color textInverse: root._accentLuminance > 0.52 ? root.background : root.textPrimary
 
-    // Bordes y divisores translúcidos (capa "glass")
-    readonly property color borderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.10)
-    readonly property color borderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.19)
-    readonly property color glassBorderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
-    readonly property color glassBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.16)
-    readonly property color glassBorderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.24)
-    readonly property color divider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.12)
+    // Bordes y divisores translúcidos (capa "glass" con contraste fino sobre fondos claros y oscuros)
+    readonly property color borderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
+    readonly property color borderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.21)
+    readonly property color glassBorderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.12)
+    readonly property color glassBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.19)
+    readonly property color glassBorderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.28)
+    readonly property color glassInnerHighlight: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
+    readonly property color glassInnerBottom: Qt.rgba(background.r, background.g, background.b, 0.24)
+    readonly property color divider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.13)
 
     // Acentos semánticos discretos (solo para confirmaciones / estados críticos)
     readonly property color danger: root.activePalette.danger
@@ -287,30 +289,30 @@ Singleton {
     readonly property int islandPlaySize: 34
     readonly property int islandRadiusExpanded: 20
 
-    // Duraciones de animación (ms) vinculadas a Config.animationPreset
+    // Duraciones de animación (ms) vinculadas a Config.animationPreset (Fase 10: más ágiles)
     readonly property bool animationsEnabled: Config.animationPreset !== "none"
     readonly property int animFast: {
         if (Config.animationPreset === "none")
             return 0;
         if (Config.animationPreset === "snappy")
-            return 75;
-        return 130;
+            return 60;
+        return 85;
     }
     readonly property int animNormal: {
         if (Config.animationPreset === "none")
             return 0;
         if (Config.animationPreset === "snappy")
-            return 110;
-        return 200;
+            return 90;
+        return 120;
     }
     readonly property int animSlow: {
         if (Config.animationPreset === "none")
             return 0;
         if (Config.animationPreset === "snappy")
-            return 160;
-        return 280;
+            return 130;
+        return 180;
     }
-    readonly property int animSlideOffset: 8
+    readonly property int animSlideOffset: 6
 
     // Clima minimalista en calendario (Fase 9)
     readonly property int weatherIconSize: 22
@@ -326,19 +328,19 @@ Singleton {
         surfaceElevated.r,
         surfaceElevated.g,
         surfaceElevated.b,
-        Math.min(0.95, Math.max(0.28, panelOpacity * 0.72))
+        Math.min(0.95, Math.max(0.32, panelOpacity * 0.74))
     )
     readonly property color glassCardHoverBackground: Qt.rgba(
         surfaceHover.r,
         surfaceHover.g,
         surfaceHover.b,
-        Math.min(0.96, Math.max(0.38, panelOpacity * 0.86))
+        Math.min(0.96, Math.max(0.42, panelOpacity * 0.88))
     )
     readonly property color glassCardActiveBackground: Qt.rgba(
         surfaceActive.r,
         surfaceActive.g,
         surfaceActive.b,
-        Math.min(0.98, Math.max(0.48, panelOpacity * 0.94))
+        Math.min(0.98, Math.max(0.50, panelOpacity * 0.94))
     )
     readonly property color glassOverlayBackground: Qt.rgba(
         background.r,

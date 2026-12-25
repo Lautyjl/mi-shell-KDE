@@ -18,7 +18,7 @@ PanelWindow {
     Behavior on openProgress {
         NumberAnimation {
             duration: root.isVisibleState ? Theme.animNormal : Theme.animFast
-            easing.type: root.isVisibleState ? Easing.OutCubic : Easing.InCubic
+            easing.type: Easing.OutCubic
         }
     }
 
@@ -69,6 +69,18 @@ PanelWindow {
             y: Theme.animationsEnabled
                 ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
                 : 0
+        }
+
+        // Brillo interior superior sutil para acabado cristalino
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
+            anchors.left: parent.left
+            anchors.leftMargin: parent.radius
+            anchors.right: parent.right
+            anchors.rightMargin: parent.radius
+            height: Theme.borderWidth
+            color: Theme.glassInnerHighlight
         }
 
         RowLayout {

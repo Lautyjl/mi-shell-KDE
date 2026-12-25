@@ -28,7 +28,7 @@ PanelWindow {
     Behavior on openProgress {
         NumberAnimation {
             duration: root.isActiveVisible ? Theme.animNormal : Theme.animFast
-            easing.type: root.isActiveVisible ? Easing.OutCubic : Easing.InCubic
+            easing.type: Easing.OutCubic
         }
     }
 
@@ -202,6 +202,18 @@ PanelWindow {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        }
+
+        // Brillo interior superior sutil para acabado cristalino
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
+            anchors.left: parent.left
+            anchors.leftMargin: parent.radius
+            anchors.right: parent.right
+            anchors.rightMargin: parent.radius
+            height: Theme.borderWidth
+            color: Theme.glassInnerHighlight
         }
 
         ColumnLayout {
