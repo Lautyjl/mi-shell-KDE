@@ -319,6 +319,37 @@ Singleton {
     readonly property int weatherRefreshButtonSize: 24
     readonly property int weatherInputHeight: 34
 
+    // Popup de rendimiento de hardware (Fase 11A)
+    readonly property int hardwarePopupWidth: 368
+    readonly property int hardwareCardPadding: 10
+    readonly property int hardwareChartHeight: 42
+    readonly property int hardwareChartLineWidth: 2
+    readonly property int hardwareHistoryMaxSamples: 30
+    readonly property color hardwareTempWarnColor: danger
+    readonly property color chartGridColor: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.08)
+    readonly property color chartCpuColor: surfaceAccent
+    readonly property color chartCpuFill: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.18)
+    readonly property color chartRamColor: textPrimary
+    readonly property color chartRamFill: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.13)
+    readonly property color chartGpuColor: textSecondary
+    readonly property color chartGpuFill: Qt.rgba(textSecondary.r, textSecondary.g, textSecondary.b, 0.15)
+    readonly property color chartVramColor: Qt.rgba(
+        surfaceAccent.r * 0.65 + textSecondary.r * 0.35,
+        surfaceAccent.g * 0.65 + textSecondary.g * 0.35,
+        surfaceAccent.b * 0.65 + textSecondary.b * 0.35,
+        1.0
+    )
+    readonly property color chartVramFill: Qt.rgba(chartVramColor.r, chartVramColor.g, chartVramColor.b, 0.16)
+
+    // Hub Central unificado (Calendario + Clima + Eventos iCal + Notificaciones, Fase 11A)
+    readonly property int hubWidth: 688
+    readonly property int hubLeftColumnWidth: 308
+    readonly property int hubMaxHeight: 600
+    readonly property int hubEventDotSize: 4
+    readonly property int hubEventsMaxHeight: 152
+    readonly property int hubNotifMinHeight: 160
+    readonly property int hubFocusBorderWidth: 1
+
     // Colores calculados con opacidad lista para usar en módulos (efecto glass global)
     readonly property color transparent: "transparent"
     readonly property color barBackground: Qt.rgba(background.r, background.g, background.b, barOpacity)

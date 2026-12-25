@@ -3,6 +3,7 @@ Bar 1.0 Bar.qml
 BarPill 1.0 BarPill.qml
 IconGlyph 1.0 IconGlyph.qml
 CalendarPopup 1.0 CalendarPopup.qml
+HardwarePopup 1.0 HardwarePopup.qml
 SessionPopup 1.0 SessionPopup.qml
 TaskContextMenu 1.0 TaskContextMenu.qml
 TrayStrip 1.0 TrayStrip.qml

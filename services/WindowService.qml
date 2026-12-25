@@ -19,6 +19,9 @@ Singleton {
     property string currentDesktopId: ""
     property bool desktopsAvailable: false
 
+    // Telemetría de hardware emitida cada 2 s por el bridge en Rust (consumida por SystemService)
+    signal telemetryReceived(var data)
+
     // Orden estable de aparición para ciclar de forma predecible entre ventanas de una misma app
     property var _windowOrder: ({})
     property int _orderSeq: 0
@@ -80,6 +83,10 @@ Singleton {
             }
             if (msg.type === "currentDesktop" && typeof msg.current === "string") {
                 root.currentDesktopId = msg.current;
+                return;
+            }
+            if (msg.type === "telemetry") {
+                root.telemetryReceived(msg);
                 return;
             }
             if (msg.type === "windows" && Array.isArray(msg.windows)) {

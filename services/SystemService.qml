@@ -2,22 +2,57 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import "../config"
+import "../theme"
 
 Singleton {
     id: root
 
-    // --- Métricas de sistema (CPU y RAM) ---
+    // --- Métricas de hardware (recibidas desde el bridge nativo en Rust, cero polling en QML) ---
+    property bool telemetryAvailable: false
     property int cpuUsage: 0
+    property bool hasCpuTemp: false
+    property real cpuTempC: 0
+
     property int ramUsage: 0
+    property real ramUsedMb: 0
+    property real ramTotalMb: 0
     property real ramUsedGb: 0
     property real ramTotalGb: 0
 
-    property double _prevCpuTotal: 0
-    property double _prevCpuIdle: 0
+    property bool gpuAvailable: false
+    property bool hasGpuUsage: false
+    property int gpuUsage: 0
+    property bool hasGpuTempEdge: false
+    property real gpuTempEdgeC: 0
+    property bool hasGpuTempJunction: false
+    property real gpuTempJunctionC: 0
+    property bool hasGpuFanRpm: false
+    property int gpuFanRpm: 0
+
+    property bool vramAvailable: false
+    property int vramUsage: 0
+    property real vramUsedMb: 0
+    property real vramTotalMb: 0
+    property real vramUsedGb: 0
+    property real vramTotalGb: 0
+
+    // Historial en tiempo real (~30 muestras) para gráficos livianos en HardwarePopup
+    readonly property int maxHistorySamples: Theme.hardwareHistoryMaxSamples
+    property var cpuHistory: []
+    property var ramHistory: []
+    property var gpuHistory: []
+    property var vramHistory: []
+    property int historyVersion: 0
+
+    Connections {
+        target: WindowService
+        function onTelemetryReceived(data) {
+            root._applyTelemetry(data);
+        }
+    }
 
     // --- Audio (PipeWire): salida y micrófono ---
     readonly property var audioSink: Pipewire.defaultAudioSink
@@ -121,77 +156,104 @@ Singleton {
     }
     readonly property bool hasLiveWindowTitle: activeToplevel !== null && ((activeToplevel.title || "").trim().length > 0 || (activeToplevel.appId || "").trim().length > 0)
 
-    // --- Lectura periódica de CPU (/proc/stat) y RAM (/proc/meminfo) ---
-    Process {
-        id: statsProcess
-        command: ["/usr/bin/sh", "-c", "head -n 1 /proc/stat; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo"]
-        stdout: StdioCollector {
-            onStreamFinished: root._parseStats(this.text)
-        }
+    function _pushHistorySample(arr, value) {
+        const clamped = Math.max(0, Math.min(100, Number(value) || 0));
+        const next = arr ? arr.slice() : [];
+        next.push(clamped);
+        const cap = Math.max(10, root.maxHistorySamples);
+        if (next.length > cap)
+            next.splice(0, next.length - cap);
+        return next;
     }
 
-    Timer {
-        interval: Math.max(500, Config.statsIntervalMs)
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!statsProcess.running)
-                statsProcess.running = true;
-        }
-    }
-
-    function _parseStats(rawText) {
-        if (!rawText)
+    function _applyTelemetry(data) {
+        if (!data || typeof data !== "object")
             return;
-        const lines = rawText.trim().split("\n");
-        let memTotalKb = 0;
-        let memAvailableKb = 0;
 
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i].trim();
-            if (line.startsWith("cpu ")) {
-                const parts = line.split(/\s+/);
-                if (parts.length >= 5) {
-                    const user = Number(parts[1]) || 0;
-                    const nice = Number(parts[2]) || 0;
-                    const sys = Number(parts[3]) || 0;
-                    const idle = Number(parts[4]) || 0;
-                    const iowait = Number(parts[5]) || 0;
-                    const irq = Number(parts[6]) || 0;
-                    const softirq = Number(parts[7]) || 0;
-                    const steal = Number(parts[8]) || 0;
+        root.telemetryAvailable = true;
 
-                    const idleAll = idle + iowait;
-                    const total = user + nice + sys + idleAll + irq + softirq + steal;
-
-                    if (root._prevCpuTotal > 0 && total > root._prevCpuTotal) {
-                        const diffTotal = total - root._prevCpuTotal;
-                        const diffIdle = idleAll - root._prevCpuIdle;
-                        const usage = (1.0 - (diffIdle / diffTotal)) * 100.0;
-                        root.cpuUsage = Math.max(0, Math.min(100, Math.round(usage)));
-                    }
-
-                    root._prevCpuTotal = total;
-                    root._prevCpuIdle = idleAll;
-                }
-            } else if (line.startsWith("MemTotal:")) {
-                const match = line.match(/\d+/);
-                if (match)
-                    memTotalKb = Number(match[0]);
-            } else if (line.startsWith("MemAvailable:")) {
-                const match = line.match(/\d+/);
-                if (match)
-                    memAvailableKb = Number(match[0]);
-            }
+        if (typeof data.cpuUsage === "number")
+            root.cpuUsage = Math.max(0, Math.min(100, Math.round(data.cpuUsage)));
+        if (typeof data.cpuTempC === "number" && isFinite(data.cpuTempC) && data.cpuTempC > 0) {
+            root.cpuTempC = data.cpuTempC;
+            root.hasCpuTemp = true;
+        } else {
+            root.hasCpuTemp = false;
         }
 
-        if (memTotalKb > 0) {
-            const usedKb = Math.max(0, memTotalKb - memAvailableKb);
-            root.ramTotalGb = memTotalKb / 1048576.0;
-            root.ramUsedGb = usedKb / 1048576.0;
-            root.ramUsage = Math.max(0, Math.min(100, Math.round((usedKb / memTotalKb) * 100)));
+        if (typeof data.ramUsage === "number")
+            root.ramUsage = Math.max(0, Math.min(100, Math.round(data.ramUsage)));
+        if (typeof data.ramUsedMb === "number")
+            root.ramUsedMb = data.ramUsedMb;
+        if (typeof data.ramTotalMb === "number")
+            root.ramTotalMb = data.ramTotalMb;
+        if (typeof data.ramUsedGb === "number")
+            root.ramUsedGb = data.ramUsedGb;
+        if (typeof data.ramTotalGb === "number")
+            root.ramTotalGb = data.ramTotalGb;
+
+        root.gpuAvailable = Boolean(data.gpuAvailable);
+        if (typeof data.gpuUsage === "number" && isFinite(data.gpuUsage)) {
+            root.gpuUsage = Math.max(0, Math.min(100, Math.round(data.gpuUsage)));
+            root.hasGpuUsage = true;
+        } else {
+            root.gpuUsage = 0;
+            root.hasGpuUsage = false;
         }
+        if (typeof data.gpuTempEdgeC === "number" && isFinite(data.gpuTempEdgeC) && data.gpuTempEdgeC > 0) {
+            root.gpuTempEdgeC = data.gpuTempEdgeC;
+            root.hasGpuTempEdge = true;
+        } else {
+            root.hasGpuTempEdge = false;
+        }
+        if (typeof data.gpuTempJunctionC === "number" && isFinite(data.gpuTempJunctionC) && data.gpuTempJunctionC > 0) {
+            root.gpuTempJunctionC = data.gpuTempJunctionC;
+            root.hasGpuTempJunction = true;
+        } else {
+            root.hasGpuTempJunction = false;
+        }
+        if (typeof data.gpuFanRpm === "number" && isFinite(data.gpuFanRpm) && data.gpuFanRpm >= 0) {
+            root.gpuFanRpm = Math.round(data.gpuFanRpm);
+            root.hasGpuFanRpm = true;
+        } else {
+            root.hasGpuFanRpm = false;
+        }
+
+        root.vramAvailable = Boolean(data.vramAvailable);
+        if (root.vramAvailable) {
+            if (typeof data.vramUsage === "number")
+                root.vramUsage = Math.max(0, Math.min(100, Math.round(data.vramUsage)));
+            if (typeof data.vramUsedMb === "number")
+                root.vramUsedMb = data.vramUsedMb;
+            if (typeof data.vramTotalMb === "number")
+                root.vramTotalMb = data.vramTotalMb;
+            if (typeof data.vramUsedGb === "number")
+                root.vramUsedGb = data.vramUsedGb;
+            if (typeof data.vramTotalGb === "number")
+                root.vramTotalGb = data.vramTotalGb;
+        } else {
+            root.vramUsage = 0;
+            root.vramUsedMb = 0;
+            root.vramTotalMb = 0;
+            root.vramUsedGb = 0;
+            root.vramTotalGb = 0;
+        }
+
+        root.cpuHistory = root._pushHistorySample(root.cpuHistory, root.cpuUsage);
+        root.ramHistory = root._pushHistorySample(root.ramHistory, root.ramUsage);
+        if (root.hasGpuUsage)
+            root.gpuHistory = root._pushHistorySample(root.gpuHistory, root.gpuUsage);
+        if (root.vramAvailable)
+            root.vramHistory = root._pushHistorySample(root.vramHistory, root.vramUsage);
+        root.historyVersion = root.historyVersion + 1;
+    }
+
+    function formatMemoryPair(usedMb, totalMb, usedGb, totalGb) {
+        if (totalGb >= 1.0)
+            return `${usedGb.toFixed(1)} / ${totalGb.toFixed(1)} GiB`;
+        if (totalMb > 0)
+            return `${Math.round(usedMb)} / ${Math.round(totalMb)} MiB`;
+        return "--";
     }
 
     // --- Controles de audio (salida y micrófono) ---

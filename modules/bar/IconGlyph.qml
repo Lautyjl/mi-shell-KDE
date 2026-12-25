@@ -236,6 +236,59 @@ Canvas {
             ctx.stroke();
             break;
 
+        case "trash":
+            ctx.beginPath();
+            ctx.moveTo(3.2, 4.6);
+            ctx.lineTo(12.8, 4.6);
+            ctx.moveTo(6.2, 4.6);
+            ctx.lineTo(6.6, 2.8);
+            ctx.lineTo(9.4, 2.8);
+            ctx.lineTo(9.8, 4.6);
+            ctx.moveTo(4.6, 4.6);
+            ctx.lineTo(5.2, 13.2);
+            ctx.lineTo(10.8, 13.2);
+            ctx.lineTo(11.4, 4.6);
+            ctx.stroke();
+            break;
+
+        case "calendar":
+            ctx.beginPath();
+            ctx.roundedRect(2.4, 3.6, 11.2, 10.2, 1.8, 1.8);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.4, 6.8);
+            ctx.lineTo(13.6, 6.8);
+            ctx.moveTo(5.4, 2.0);
+            ctx.lineTo(5.4, 4.6);
+            ctx.moveTo(10.6, 2.0);
+            ctx.lineTo(10.6, 4.6);
+            ctx.stroke();
+            break;
+
+        case "cpu":
+            ctx.beginPath();
+            ctx.roundedRect(4.4, 4.4, 7.2, 7.2, 1.2, 1.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(6.2, 2.2);
+            ctx.lineTo(6.2, 4.2);
+            ctx.moveTo(9.8, 2.2);
+            ctx.lineTo(9.8, 4.2);
+            ctx.moveTo(6.2, 11.8);
+            ctx.lineTo(6.2, 13.8);
+            ctx.moveTo(9.8, 11.8);
+            ctx.lineTo(9.8, 13.8);
+            ctx.moveTo(2.2, 6.2);
+            ctx.lineTo(4.2, 6.2);
+            ctx.moveTo(2.2, 9.8);
+            ctx.lineTo(4.2, 9.8);
+            ctx.moveTo(11.8, 6.2);
+            ctx.lineTo(13.8, 6.2);
+            ctx.moveTo(11.8, 9.8);
+            ctx.lineTo(13.8, 9.8);
+            ctx.stroke();
+            break;
+
         case "weather_sun":
             ctx.beginPath();
             ctx.arc(8.0, 8.0, 3.0, 0, Math.PI * 2);

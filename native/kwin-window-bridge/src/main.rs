@@ -4,6 +4,8 @@
 //! (sin polling) y ejecutar acciones (activar, minimizar, cerrar). Se limpia por completo
 //! al recibir EOF en stdin, SIGTERM, SIGINT, error de tubería en stdout o el comando `quit`.
 
+mod telemetry;
+
 use std::collections::HashSet;
 use std::ffi::CString;
 use std::fs;
@@ -40,6 +42,8 @@ const DBUS_PROPS_IFACE: &str = "org.freedesktop.DBus.Properties";
 const DBUS_CALL_TIMEOUT: Duration = Duration::from_millis(1500);
 const ACTION_CLEANUP_DELAY: Duration = Duration::from_millis(300);
 const DESKTOPS_RETRY_DELAY: Duration = Duration::from_millis(2000);
+const TELEMETRY_INITIAL_DELAY: Duration = Duration::from_millis(250);
+const TELEMETRY_INTERVAL: Duration = Duration::from_secs(2);
 
 const WATCHER_JS: &str = r#"(function () {
     const connected = ({});
@@ -806,6 +810,18 @@ async fn shutdown(conn: &Connection, state: &BridgeState) {
     let _ = conn.object_server().remove::<WindowsInterface, _>(DBUS_PATH).await;
 }
 
+async fn telemetry_loop(state: Arc<BridgeState>) {
+    let mut collector = telemetry::TelemetryCollector::new();
+    Timer::after(TELEMETRY_INITIAL_DELAY).await;
+    loop {
+        if state.closing.load(Ordering::Acquire) {
+            return;
+        }
+        state.emit(&collector.collect_json());
+        Timer::after(TELEMETRY_INTERVAL).await;
+    }
+}
+
 async fn run() -> ExitCode {
     let sig_read_fd = match setup_signals() {
         Ok(fd) => fd,
@@ -856,6 +872,11 @@ async fn run() -> ExitCode {
     let desktops_state = Arc::clone(&state);
     conn.executor()
         .spawn(desktops_loop(desktops_conn, desktops_state), "kwin-desktops")
+        .detach();
+
+    let telemetry_state = Arc::clone(&state);
+    conn.executor()
+        .spawn(telemetry_loop(telemetry_state), "hardware-telemetry")
         .detach();
 
     let stdin_task = stdin_loop(conn.clone(), Arc::clone(&state));
