@@ -42,6 +42,7 @@ mi-shell-KDE/
 │   ├── BluetoothService.qml    # Adaptador y dispositivos emparejados vía bluetoothctl
 │   ├── ControlService.qml      # Perfiles de energía (D-Bus), Luz nocturna (KWin) y Keep Awake
 │   ├── WindowService.qml       # Ventanas abiertas y tareas reales (KWin 6 bridge)
+│   ├── ObsService.qml          # Estado y control de OBS Studio WebSocket v5 (vía Rust)
 │   ├── KdeThemeService.qml     # Lectura reactiva del color de énfasis desde kdeglobals
 │   ├── AudioVisualizerService.qml # Ecualizador en vivo con cava (solo mientras reproduce)
 │   ├── OsdService.qml          # Estado centralizado del OSD (volumen, mic, Luz nocturna)
@@ -98,6 +99,7 @@ mi-shell-KDE/
 │       ├── Cargo.toml
 │       └── src/
 │           ├── main.rs
+│           ├── obs.rs          # Cliente liviano OBS WebSocket v5 (RFC 6455 + SHA-1/SHA-256)
 │           └── telemetry.rs    # Lectura nativa de CPU, RAM, GPU y VRAM (/proc + /sys)
 ├── scripts/
 │   ├── install.sh              # Crea symlink en ~/.config/quickshell/mi-shell-KDE y compila binarios nativos
@@ -287,6 +289,23 @@ quickshell ipc -c mi-shell-KDE call island collapse
 - **Hub Central unificado (`modules/bar/CalendarPopup.qml`):** dos columnas limpias:
   - **Izquierda:** reloj, calendario mensual interactivo (punto de acento en días con eventos; clic para filtrar o ver próximos), franja de clima Open-Meteo y bloque compacto de **Eventos**.
   - **Derecha:** **Centro de Notificaciones** integrado (historial, *No molestar* y *Limpiar*). El botón de campana en la barra (y `notifications toggleHistory`) abre este mismo Hub enfocado en notificaciones sin duplicar ventanas.
+
+## Fase 11B — Control directo de OBS Studio, Reproductor Ondas y Menú de Sesión a pantalla completa
+
+- **Cliente OBS WebSocket v5 en Rust (`native/kwin-window-bridge/src/obs.rs` + `services/ObsService.qml`):**
+  - Implementación pura en Rust sin dependencias externas ni TLS (handshake RFC 6455, SHA-1, SHA-256, Base64, `Hello` op 0 → `Identify` op 1 → `Identified` op 2, `GetRecordStatus` y eventos `RecordStateChanged`).
+  - Reconexión automática silenciosa cada 6 s cuando OBS está cerrado y detección de contraseña inválida (código de cierre `4009`).
+  - Binario final de **1.8 MB** y `VmRSS` en vivo de **3 988 kB (~3.9 MB)**.
+  - Comandos por `stdin`: `obs_config`, `obs_toggle_record`, `obs_toggle_pause` y `obs_stop_record`. Eventos JSON `"type": "obs"`.
+  - **UI limpia:** píldora con punto rojo/ámbar y cronómetro `MM:SS` en `Bar.qml` visible solo cuando OBS graba o está en pausa (clic izquierdo pausa/reanuda, clic derecho detiene); franja compacta **Grabar / Pausar / Detener** en el Hub Central (`CalendarPopup.qml`) visible solo cuando OBS está conectado; sección **OBS STUDIO (WEBSOCKET)** en `Settings.qml` con interruptor, puerto, contraseña oculta e indicador de estado.
+- **Reproductor de música con 2 modos (`modules/media/MusicPopup.qml`):**
+  - Preferencia `Config.musicPopupMode` (`"classic"` por defecto / `"waves"`, persistida en `user-config.json` v8).
+  - Botón discreto en la cabecera del propio popup para alternar al vuelo entre **Clásico** (intacto) y **Ondas** (carátula grande + metadatos centrados + visualizador fluido reactivo al audio de `cava` con tokens Glass/acento, 0 CPU cuando el popup está cerrado o la música en pausa).
+- **Menú de sesión con 2 estilos (`modules/bar/SessionPopup.qml` + `shell.qml`):**
+  - Preferencia `Config.sessionMenuStyle` (`"compact"` por defecto / `"fullscreen"`, persistida en `user-config.json` v8 y selectable en **Configuración → APARIENCIA**).
+  - **Compacto:** tarjeta original junto a la barra.
+  - **Pantalla completa:** overlay cristalino a pantalla completa (`PanelWindow`) con 4 tarjetas grandes centradas (**Bloquear**, **Cerrar sesión**, **Reiniciar**, **Apagar**), confirmación inline para reinicio/apagado, navegación por teclado (`Tab` / flechas / `Enter`) y cierre con `Esc` o clic afuera.
+  - Comando IPC: `quickshell ipc -c mi-shell-KDE call session toggle`.
 
 ## Uso diario en KDE Plasma
 
