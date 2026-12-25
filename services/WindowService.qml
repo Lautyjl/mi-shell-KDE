@@ -22,6 +22,11 @@ Singleton {
     // Telemetría de hardware emitida cada 2 s por el bridge en Rust (consumida por SystemService)
     signal telemetryReceived(var data)
 
+    // Estado de OBS Studio WebSocket v5 emitido por el bridge en Rust (consumido por ObsService)
+    readonly property bool bridgeRunning: bridgeProcess.running
+    signal obsReceived(var data)
+    signal bridgeStarted()
+
     // Orden estable de aparición para ciclar de forma predecible entre ventanas de una misma app
     property var _windowOrder: ({})
     property int _orderSeq: 0
@@ -41,6 +46,10 @@ Singleton {
         command: [root._bridgePath]
         stdinEnabled: true
         running: true
+        onRunningChanged: {
+            if (running)
+                root.bridgeStarted();
+        }
         stdout: SplitParser {
             onRead: function(line) {
                 root._handleBridgeLine(line);
@@ -49,6 +58,13 @@ Singleton {
         onExited: function() {
             root.available = false;
             root.desktopsAvailable = false;
+            root.obsReceived({
+                connected: false,
+                recording: false,
+                paused: false,
+                recordTimeMs: 0,
+                error: ""
+            });
         }
     }
 
@@ -87,6 +103,10 @@ Singleton {
             }
             if (msg.type === "telemetry") {
                 root.telemetryReceived(msg);
+                return;
+            }
+            if (msg.type === "obs") {
+                root.obsReceived(msg);
                 return;
             }
             if (msg.type === "windows" && Array.isArray(msg.windows)) {
@@ -139,6 +159,10 @@ Singleton {
             return false;
         bridgeProcess.write(JSON.stringify(obj) + "\n");
         return true;
+    }
+
+    function sendObsCommand(obj) {
+        return root._sendCommand(obj);
     }
 
     function _stripDesktopExt(id) {

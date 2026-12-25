@@ -4,6 +4,7 @@
 //! (sin polling) y ejecutar acciones (activar, minimizar, cerrar). Se limpia por completo
 //! al recibir EOF en stdin, SIGTERM, SIGINT, error de tubería en stdout o el comando `quit`.
 
+mod obs;
 mod telemetry;
 
 use std::collections::HashSet;
@@ -236,6 +237,14 @@ struct Command {
     action: String,
     #[serde(default)]
     id: Option<Value>,
+    #[serde(default)]
+    host: Option<String>,
+    #[serde(default)]
+    port: Option<u16>,
+    #[serde(default)]
+    password: Option<String>,
+    #[serde(default)]
+    enabled: Option<bool>,
 }
 
 struct BridgeState {
@@ -695,7 +704,12 @@ async fn run_action_js(conn: &Connection, state: &Arc<BridgeState>, js_code: Str
         .detach();
 }
 
-async fn handle_command(conn: &Connection, state: &Arc<BridgeState>, raw_line: &[u8]) {
+async fn handle_command(
+    conn: &Connection,
+    state: &Arc<BridgeState>,
+    obs: &obs::ObsHandle,
+    raw_line: &[u8],
+) {
     let text = String::from_utf8_lossy(raw_line);
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -711,6 +725,17 @@ async fn handle_command(conn: &Connection, state: &Arc<BridgeState>, raw_line: &
         "refresh_desktops" => {
             let _ = emit_desktops_snapshot(conn, state).await;
         }
+        "obs_config" => {
+            obs.update_config(obs::ObsConfig {
+                host: cmd.host.unwrap_or_else(|| "127.0.0.1".to_string()),
+                port: cmd.port.unwrap_or(4455),
+                password: cmd.password.unwrap_or_default(),
+                enabled: cmd.enabled.unwrap_or(false),
+            });
+        }
+        "obs_toggle_record" => obs.toggle_record(),
+        "obs_toggle_pause" => obs.toggle_pause(),
+        "obs_stop_record" => obs.stop_record(),
         _ => {
             let win_id = value_id_to_string(cmd.id.as_ref());
             if let Some(js) = build_action_js(action, &win_id) {
@@ -720,14 +745,14 @@ async fn handle_command(conn: &Connection, state: &Arc<BridgeState>, raw_line: &
     }
 }
 
-async fn stdin_loop(conn: Connection, state: Arc<BridgeState>) {
+async fn stdin_loop(conn: Connection, state: Arc<BridgeState>, obs: obs::ObsHandle) {
     let Ok(stdin) = Async::new(StdinFd) else {
         // Si stdin no soporta epoll (ej. archivo regular), leer hasta EOF de forma directa.
         let mut buf = Vec::new();
         if io::stdin().read_to_end(&mut buf).is_ok() {
             for line in buf.split(|&b| b == b'\n') {
                 if !line.is_empty() {
-                    handle_command(&conn, &state, line).await;
+                    handle_command(&conn, &state, &obs, line).await;
                     if state.closing.load(Ordering::Acquire) {
                         break;
                     }
@@ -747,7 +772,7 @@ async fn stdin_loop(conn: Connection, state: Arc<BridgeState>) {
                 pending.extend_from_slice(&chunk[..n]);
                 while let Some(pos) = pending.iter().position(|&b| b == b'\n') {
                     let line: Vec<u8> = pending.drain(..=pos).collect();
-                    handle_command(&conn, &state, &line[..pos]).await;
+                    handle_command(&conn, &state, &obs, &line[..pos]).await;
                     if state.closing.load(Ordering::Acquire) {
                         return;
                     }
@@ -866,6 +891,11 @@ async fn run() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    let obs_handle = match obs::ObsHandle::new() {
+        Ok(h) => h,
+        Err(_) => return ExitCode::FAILURE,
+    };
+
     start_watcher(&conn, &state).await;
 
     let desktops_conn = conn.clone();
@@ -879,7 +909,21 @@ async fn run() -> ExitCode {
         .spawn(telemetry_loop(telemetry_state), "hardware-telemetry")
         .detach();
 
-    let stdin_task = stdin_loop(conn.clone(), Arc::clone(&state));
+    let obs_task_handle = obs_handle.clone();
+    let obs_state_check = Arc::clone(&state);
+    let obs_state_emit = Arc::clone(&state);
+    conn.executor()
+        .spawn(
+            obs::obs_loop(
+                obs_task_handle,
+                move || obs_state_check.closing.load(Ordering::Acquire),
+                move |val| obs_state_emit.emit(val),
+            ),
+            "obs-websocket",
+        )
+        .detach();
+
+    let stdin_task = stdin_loop(conn.clone(), Arc::clone(&state), obs_handle);
     let signal_task = wait_signal(sig_read_fd);
     let name_lost_task = wait_name_lost(conn.clone(), Arc::clone(&state));
 

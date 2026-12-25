@@ -15,3 +15,4 @@ singleton OsdService 1.0 OsdService.qml
 singleton NotificationService 1.0 NotificationService.qml
 singleton WeatherService 1.0 WeatherService.qml
 singleton CalendarEventsService 1.0 CalendarEventsService.qml
+singleton ObsService 1.0 ObsService.qml
