@@ -128,6 +128,39 @@ Canvas {
             ctx.lineTo(12.4, 8.8);
             ctx.stroke();
             break;
+
+        case "waves":
+            ctx.beginPath();
+            ctx.moveTo(2.4, 8.0);
+            ctx.lineTo(2.4, 8.0);
+            ctx.moveTo(4.6, 5.4);
+            ctx.lineTo(4.6, 10.6);
+            ctx.moveTo(7.0, 2.8);
+            ctx.lineTo(7.0, 13.2);
+            ctx.moveTo(9.4, 4.6);
+            ctx.lineTo(9.4, 11.4);
+            ctx.moveTo(11.8, 6.2);
+            ctx.lineTo(11.8, 9.8);
+            ctx.moveTo(13.8, 7.4);
+            ctx.lineTo(13.8, 8.6);
+            ctx.stroke();
+            break;
+
+        case "classic":
+            ctx.beginPath();
+            ctx.roundedRect(2.6, 3.2, 4.6, 4.6, 1.0, 1.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8.8, 4.6);
+            ctx.lineTo(13.4, 4.6);
+            ctx.moveTo(8.8, 7.2);
+            ctx.lineTo(12.4, 7.2);
+            ctx.moveTo(2.8, 10.8);
+            ctx.lineTo(13.4, 10.8);
+            ctx.moveTo(2.8, 13.0);
+            ctx.lineTo(10.0, 13.0);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();

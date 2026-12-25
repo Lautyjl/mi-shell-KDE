@@ -35,7 +35,8 @@ PanelWindow {
     readonly property var effectiveWindow: root.hostWindow || root.dockWindow
     readonly property bool isDockMode: root.anchorMode === "dock" || (root.anchorMode === "auto" && root.dockWindow !== null && root.hostWindow === null)
     readonly property bool isBarBottom: Config.barPosition === "bottom"
-    readonly property int cardWidth: Math.round(Theme.musicPopupWidth * Config.uiScale)
+    readonly property bool isWavesMode: Config.musicPopupMode === "waves"
+    readonly property int cardWidth: Math.round((root.isWavesMode ? Theme.musicWavesPopupWidth : Theme.musicPopupWidth) * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
     readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
     readonly property real displayedProgress: root.seeking ? root.seekFraction : MediaService.progress
@@ -79,6 +80,12 @@ PanelWindow {
                 root.updateCardPosition();
                 card.forceActiveFocus();
             });
+        }
+    }
+
+    onIsWavesModeChanged: {
+        if (root.visible) {
+            Qt.callLater(root.updateCardPosition);
         }
     }
 
@@ -271,6 +278,45 @@ PanelWindow {
 
                 Item { Layout.fillWidth: true }
 
+                // Botón discreto para alternar entre modo Clásico y Ondas sin abrir Configuración
+                Rectangle {
+                    implicitHeight: Math.round(24 * Config.uiScale)
+                    implicitWidth: Math.round(modeToggleRow.implicitWidth + Math.round(12 * Config.uiScale))
+                    radius: Theme.radiusPill
+                    color: modeToggleMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
+                    border.width: Theme.borderWidth
+                    border.color: modeToggleMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                    RowLayout {
+                        id: modeToggleRow
+                        anchors.centerIn: parent
+                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                        MediaGlyph {
+                            name: root.isWavesMode ? "classic" : "waves"
+                            size: Math.round(11 * Config.uiScale)
+                            strokeColor: Theme.textSecondary
+                        }
+
+                        Text {
+                            text: root.isWavesMode ? "Clásico" : "Ondas"
+                            renderType: Text.NativeRendering
+                            color: Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    MouseArea {
+                        id: modeToggleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Config.toggleMusicPopupMode()
+                    }
+                }
+
                 Rectangle {
                     visible: MediaService.canRaise
                     implicitWidth: Math.round(24 * Config.uiScale)
@@ -370,8 +416,9 @@ PanelWindow {
                 }
             }
 
-            // Carátula grande + metadatos
+            // --- Modo Clásico: Carátula + metadatos + ecualizador compacto ---
             RowLayout {
+                visible: !root.isWavesMode
                 Layout.fillWidth: true
                 spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
@@ -427,11 +474,243 @@ PanelWindow {
                 }
             }
 
-            // Ecualizador sutil (solo cuando está habilitado y cava está disponible)
+            // Ecualizador sutil (solo en modo Clásico cuando está habilitado y cava disponible)
             AudioVisualizer {
-                visible: Config.enableMusicVisualizer && AudioVisualizerService.available
+                visible: !root.isWavesMode && Config.enableMusicVisualizer && AudioVisualizerService.available
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: Math.round(2 * Config.uiScale)
+            }
+
+            // --- Modo Ondas: Carátula protagonista + metadatos centrados + visualizador grande reactivo ---
+            ColumnLayout {
+                visible: root.isWavesMode
+                Layout.fillWidth: true
+                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                RoundedImage {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: Math.round(Theme.musicWavesArtSize * Config.uiScale)
+                    implicitHeight: Math.round(Theme.musicWavesArtSize * Config.uiScale)
+                    radius: Theme.radiusLg
+                    source: MediaService.artUrl
+                    fallbackIconSize: Math.round(36 * Config.uiScale)
+                    fallbackIconColor: Theme.textMuted
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Math.round(2 * Config.uiScale)
+
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: MediaService.displayTitle
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round((Theme.fontSizeLg + 1) * Config.uiScale)
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: MediaService.artist.length > 0
+                        horizontalAlignment: Text.AlignHCenter
+                        text: MediaService.artist
+                        renderType: Text.NativeRendering
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: MediaService.album.length > 0
+                        horizontalAlignment: Text.AlignHCenter
+                        text: MediaService.album
+                        renderType: Text.NativeRendering
+                        color: Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                        elide: Text.ElideRight
+                    }
+                }
+
+                // Contenedor Glass del visualizador grande (0 CPU cuando el popup está cerrado o en pausa)
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(Theme.musicWavesHeight * Config.uiScale)
+                    radius: Theme.radiusMd
+                    color: Theme.glassCardBackground
+                    border.width: Theme.borderWidth
+                    border.color: Theme.glassBorderSubtle
+                    clip: true
+
+                    Canvas {
+                        id: waveCanvas
+                        anchors.fill: parent
+                        anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
+                        antialiasing: true
+                        renderTarget: Canvas.FramebufferObject
+
+                        readonly property bool liveActive: (
+                            root.isActiveVisible
+                            && root.isWavesMode
+                            && Config.enableMusicVisualizer
+                            && MediaService.isPlaying
+                            && AudioVisualizerService.active
+                        )
+
+                        onVisibleChanged: {
+                            if (visible)
+                                requestPaint();
+                        }
+                        onWidthChanged: {
+                            if (visible)
+                                requestPaint();
+                        }
+                        onHeightChanged: {
+                            if (visible)
+                                requestPaint();
+                        }
+                        onLiveActiveChanged: {
+                            if (visible)
+                                requestPaint();
+                        }
+
+                        Connections {
+                            target: AudioVisualizerService
+                            enabled: waveCanvas.liveActive
+                            function onLevelsChanged() {
+                                waveCanvas.requestPaint();
+                            }
+                        }
+
+                        Connections {
+                            target: Theme
+                            function onSurfaceAccentChanged() {
+                                if (waveCanvas.visible)
+                                    waveCanvas.requestPaint();
+                            }
+                        }
+
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            const w = width;
+                            const h = height;
+                            ctx.reset();
+                            if (w <= 2 || h <= 2)
+                                return;
+
+                            const midY = h / 2.0;
+                            const maxAmp = Math.max(4, h * 0.44);
+                            const arr = (waveCanvas.liveActive && AudioVisualizerService.levels)
+                                ? AudioVisualizerService.levels
+                                : [];
+                            const n = arr.length > 1 ? arr.length : 16;
+
+                            // Línea base sutil en reposo
+                            ctx.strokeStyle = Theme.musicWaveBaseline;
+                            ctx.lineWidth = 1;
+                            ctx.beginPath();
+                            ctx.moveTo(0, midY);
+                            ctx.lineTo(w, midY);
+                            ctx.stroke();
+
+                            if (!waveCanvas.liveActive || arr.length === 0)
+                                return;
+
+                            // 1) Barras verticales suaves reactivas de fondo
+                            const gap = Math.round(Theme.musicWavesBarGap * Config.uiScale);
+                            const barW = Math.max(2, (w - gap * (n - 1)) / n);
+                            ctx.fillStyle = Theme.musicWaveLineSecondary;
+                            for (let i = 0; i < n; i++) {
+                                const lv = Math.max(0.0, Math.min(1.0, Number(arr[i]) || 0));
+                                const bh = Math.max(3, lv * maxAmp * 1.9);
+                                const bx = i * (barW + gap);
+                                const by = midY - bh / 2.0;
+                                ctx.beginPath();
+                                ctx.roundedRect(bx, by, barW, bh, barW / 2.0, barW / 2.0);
+                                ctx.fill();
+                            }
+
+                            // 2) Onda simétrica fluida (curvas cuadráticas) con relleno acento
+                            const ptsTop = [];
+                            const ptsBot = [];
+                            for (let i = 0; i < n; i++) {
+                                const lv = Math.max(0.0, Math.min(1.0, Number(arr[i]) || 0));
+                                const x = (n > 1) ? (i * w) / (n - 1) : w / 2.0;
+                                const amp = Math.max(1.5, lv * maxAmp);
+                                ptsTop.push({ x: x, y: midY - amp });
+                                ptsBot.push({ x: x, y: midY + amp });
+                            }
+
+                            const grad = ctx.createLinearGradient(0, 0, 0, h);
+                            grad.addColorStop(0.0, Theme.musicWaveFillTop);
+                            grad.addColorStop(0.5, Theme.musicWaveFillBottom);
+                            grad.addColorStop(1.0, Theme.musicWaveFillTop);
+
+                            ctx.beginPath();
+                            ctx.moveTo(ptsTop[0].x, ptsTop[0].y);
+                            for (let i = 0; i < n - 1; i++) {
+                                const mx = (ptsTop[i].x + ptsTop[i + 1].x) / 2.0;
+                                const my = (ptsTop[i].y + ptsTop[i + 1].y) / 2.0;
+                                ctx.quadraticCurveTo(ptsTop[i].x, ptsTop[i].y, mx, my);
+                            }
+                            ctx.lineTo(ptsTop[n - 1].x, ptsTop[n - 1].y);
+                            ctx.lineTo(ptsBot[n - 1].x, ptsBot[n - 1].y);
+                            for (let i = n - 1; i > 0; i--) {
+                                const mx = (ptsBot[i].x + ptsBot[i - 1].x) / 2.0;
+                                const my = (ptsBot[i].y + ptsBot[i - 1].y) / 2.0;
+                                ctx.quadraticCurveTo(ptsBot[i].x, ptsBot[i].y, mx, my);
+                            }
+                            ctx.lineTo(ptsBot[0].x, ptsBot[0].y);
+                            ctx.closePath();
+                            ctx.fillStyle = grad;
+                            ctx.fill();
+
+                            // Contornos nítidos superior e inferior
+                            ctx.strokeStyle = Theme.surfaceAccent;
+                            ctx.lineWidth = Math.max(1.5, Math.round(2 * Config.uiScale));
+                            ctx.lineCap = "round";
+                            ctx.lineJoin = "round";
+
+                            ctx.beginPath();
+                            ctx.moveTo(ptsTop[0].x, ptsTop[0].y);
+                            for (let i = 0; i < n - 1; i++) {
+                                const mx = (ptsTop[i].x + ptsTop[i + 1].x) / 2.0;
+                                const my = (ptsTop[i].y + ptsTop[i + 1].y) / 2.0;
+                                ctx.quadraticCurveTo(ptsTop[i].x, ptsTop[i].y, mx, my);
+                            }
+                            ctx.lineTo(ptsTop[n - 1].x, ptsTop[n - 1].y);
+                            ctx.stroke();
+
+                            ctx.beginPath();
+                            ctx.moveTo(ptsBot[0].x, ptsBot[0].y);
+                            for (let i = 0; i < n - 1; i++) {
+                                const mx = (ptsBot[i].x + ptsBot[i + 1].x) / 2.0;
+                                const my = (ptsBot[i].y + ptsBot[i + 1].y) / 2.0;
+                                ctx.quadraticCurveTo(ptsBot[i].x, ptsBot[i].y, mx, my);
+                            }
+                            ctx.lineTo(ptsBot[n - 1].x, ptsBot[n - 1].y);
+                            ctx.stroke();
+                        }
+                    }
+
+                    Text {
+                        visible: !Config.enableMusicVisualizer || !AudioVisualizerService.available
+                        anchors.centerIn: parent
+                        text: !AudioVisualizerService.available
+                            ? "cava no detectado"
+                            : "Visualizador desactivado"
+                        renderType: Text.NativeRendering
+                        color: Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    }
+                }
             }
 
             // Barra de progreso interactiva (cuando el reproductor reporta posición/duración)
