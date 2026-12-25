@@ -21,8 +21,10 @@ use futures_lite::future;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use zbus::fdo::{DBusProxy, RequestNameFlags};
-use zbus::names::WellKnownName;
-use zbus::{Connection, connection, interface};
+use zbus::message::Type as MessageType;
+use zbus::names::{InterfaceName, WellKnownName};
+use zbus::zvariant::{ObjectPath, OwnedValue};
+use zbus::{Connection, MatchRule, MessageStream, connection, interface};
 
 const DBUS_NAME: &str = "org.kde.miShellKDE.Windows";
 const DBUS_PATH: &str = "/Windows";
@@ -31,9 +33,13 @@ const WATCHER_SCRIPT_NAME: &str = "mi-shell-kde-windows";
 const KWIN_BUS_NAME: &str = "org.kde.KWin";
 const KWIN_SCRIPTING_PATH: &str = "/Scripting";
 const KWIN_SCRIPTING_IFACE: &str = "org.kde.kwin.Scripting";
+const KWIN_VDM_PATH: &str = "/VirtualDesktopManager";
+const KWIN_VDM_IFACE: &str = "org.kde.KWin.VirtualDesktopManager";
+const DBUS_PROPS_IFACE: &str = "org.freedesktop.DBus.Properties";
 
 const DBUS_CALL_TIMEOUT: Duration = Duration::from_millis(1500);
 const ACTION_CLEANUP_DELAY: Duration = Duration::from_millis(300);
+const DESKTOPS_RETRY_DELAY: Duration = Duration::from_millis(2000);
 
 const WATCHER_JS: &str = r#"(function () {
     const connected = ({});
@@ -279,6 +285,194 @@ impl BridgeState {
     fn emit_status(&self, available: bool) {
         self.emit(&json!({ "type": "status", "available": available }));
     }
+
+    fn emit_desktops(&self, desktops: Vec<(u32, String, String)>, current: String) {
+        let mut sorted = desktops;
+        sorted.sort_by_key(|(pos, _, _)| *pos);
+        let list: Vec<Value> = sorted
+            .into_iter()
+            .map(|(position, id, name)| {
+                json!({
+                    "position": position,
+                    "id": id,
+                    "name": name,
+                })
+            })
+            .collect();
+        self.emit(&json!({
+            "type": "desktops",
+            "desktops": list,
+            "current": current,
+        }));
+    }
+
+    fn emit_current_desktop(&self, current: String) {
+        self.emit(&json!({
+            "type": "currentDesktop",
+            "current": current,
+        }));
+    }
+}
+
+async fn get_vdm_property_raw(conn: &Connection, property: &str) -> Option<OwnedValue> {
+    let reply = with_timeout(conn.call_method(
+        Some(KWIN_BUS_NAME),
+        KWIN_VDM_PATH,
+        Some(DBUS_PROPS_IFACE),
+        "Get",
+        &(KWIN_VDM_IFACE, property),
+    ))
+    .await?
+    .ok()?;
+    reply.body().deserialize().ok()
+}
+
+async fn get_vdm_desktops(conn: &Connection) -> Option<Vec<(u32, String, String)>> {
+    let val = get_vdm_property_raw(conn, "desktops").await?;
+    // KWin 6 declara `a(iss)` en introspección pero envía `a(uss)` en tiempo de ejecución.
+    if let Ok(list) = Vec::<(u32, String, String)>::try_from(val.try_clone().ok()?) {
+        return Some(list);
+    }
+    let signed = Vec::<(i32, String, String)>::try_from(val).ok()?;
+    Some(
+        signed
+            .into_iter()
+            .map(|(pos, id, name)| (pos.max(0) as u32, id, name))
+            .collect(),
+    )
+}
+
+async fn get_vdm_current(conn: &Connection) -> Option<String> {
+    let val = get_vdm_property_raw(conn, "current").await?;
+    String::try_from(val).ok()
+}
+
+async fn emit_desktops_snapshot(conn: &Connection, state: &BridgeState) -> bool {
+    if state.closing.load(Ordering::Acquire) {
+        return false;
+    }
+    let Some(desktops) = get_vdm_desktops(conn).await else {
+        return false;
+    };
+    let current = get_vdm_current(conn).await.unwrap_or_default();
+    state.emit_desktops(desktops, current);
+    true
+}
+
+async fn desktops_loop(conn: Connection, state: Arc<BridgeState>) {
+    let mut initial_ok = emit_desktops_snapshot(&conn, &state).await;
+
+    let vdm_iface = InterfaceName::from_static_str(KWIN_VDM_IFACE).ok();
+    let vdm_path = ObjectPath::from_static_str(KWIN_VDM_PATH).ok();
+    let mut vdm_stream = match (vdm_iface, vdm_path) {
+        (Some(iface), Some(path)) => match MatchRule::builder()
+            .msg_type(MessageType::Signal)
+            .interface(iface)
+            .and_then(|b| b.path(path))
+            .map(|b| b.build())
+        {
+            Ok(rule) => MessageStream::for_match_rule(rule, &conn, None).await.ok(),
+            Err(_) => None,
+        },
+        _ => None,
+    };
+
+    let owner_stream = match MatchRule::builder()
+        .msg_type(MessageType::Signal)
+        .sender("org.freedesktop.DBus")
+        .and_then(|b| b.interface("org.freedesktop.DBus"))
+        .and_then(|b| b.member("NameOwnerChanged"))
+        .and_then(|b| b.arg(0, KWIN_BUS_NAME))
+        .map(|b| b.build())
+    {
+        Ok(rule) => MessageStream::for_match_rule(rule, &conn, None).await.ok(),
+        Err(_) => None,
+    };
+
+    enum Event {
+        Vdm(Option<Result<zbus::Message, zbus::Error>>),
+        Owner(Option<Result<zbus::Message, zbus::Error>>),
+        Retry,
+    }
+
+    let mut owner_stream = owner_stream;
+
+    loop {
+        if state.closing.load(Ordering::Acquire) {
+            return;
+        }
+
+        let vdm_fut = async {
+            match vdm_stream.as_mut() {
+                Some(stream) => Event::Vdm(stream.next().await),
+                None => future::pending().await,
+            }
+        };
+
+        let owner_fut = async {
+            match owner_stream.as_mut() {
+                Some(stream) => Event::Owner(stream.next().await),
+                None => future::pending().await,
+            }
+        };
+
+        let retry_fut = async {
+            if !initial_ok {
+                Timer::after(DESKTOPS_RETRY_DELAY).await;
+                Event::Retry
+            } else {
+                future::pending().await
+            }
+        };
+
+        match future::or(future::or(vdm_fut, owner_fut), retry_fut).await {
+            Event::Vdm(Some(Ok(msg))) => {
+                let header = msg.header();
+                let Some(member) = header.member() else {
+                    continue;
+                };
+                match member.as_str() {
+                    "currentChanged" => {
+                        if let Ok(current_id) = msg.body().deserialize::<String>() {
+                            state.emit_current_desktop(current_id);
+                        } else {
+                            let _ = emit_desktops_snapshot(&conn, &state).await;
+                        }
+                    }
+                    "desktopCreated"
+                    | "desktopRemoved"
+                    | "desktopDataChanged"
+                    | "countChanged" => {
+                        initial_ok = emit_desktops_snapshot(&conn, &state).await;
+                    }
+                    _ => {}
+                }
+            }
+            Event::Vdm(Some(Err(_))) => continue,
+            Event::Vdm(None) => {
+                vdm_stream = None;
+            }
+            Event::Owner(Some(Ok(msg))) => {
+                if let Ok((_name, _old_owner, new_owner)) =
+                    msg.body().deserialize::<(String, String, String)>()
+                    && !new_owner.is_empty()
+                {
+                    initial_ok = emit_desktops_snapshot(&conn, &state).await;
+                }
+            }
+            Event::Owner(Some(Err(_))) => continue,
+            Event::Owner(None) => {
+                owner_stream = None;
+            }
+            Event::Retry => {
+                initial_ok = emit_desktops_snapshot(&conn, &state).await;
+            }
+        }
+
+        if vdm_stream.is_none() && owner_stream.is_none() && initial_ok {
+            return;
+        }
+    }
 }
 
 struct WindowsInterface {
@@ -510,6 +704,9 @@ async fn handle_command(conn: &Connection, state: &Arc<BridgeState>, raw_line: &
     match action {
         "quit" => state.request_shutdown(),
         "restart_watcher" => start_watcher(conn, state).await,
+        "refresh_desktops" => {
+            let _ = emit_desktops_snapshot(conn, state).await;
+        }
         _ => {
             let win_id = value_id_to_string(cmd.id.as_ref());
             if let Some(js) = build_action_js(action, &win_id) {
@@ -654,6 +851,12 @@ async fn run() -> ExitCode {
     }
 
     start_watcher(&conn, &state).await;
+
+    let desktops_conn = conn.clone();
+    let desktops_state = Arc::clone(&state);
+    conn.executor()
+        .spawn(desktops_loop(desktops_conn, desktops_state), "kwin-desktops")
+        .detach();
 
     let stdin_task = stdin_loop(conn.clone(), Arc::clone(&state));
     let signal_task = wait_signal(sig_read_fd);

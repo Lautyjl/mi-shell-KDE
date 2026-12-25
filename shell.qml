@@ -18,6 +18,11 @@ ShellRoot {
     property bool controlCenterOpen: false
     property bool settingsOpen: false
 
+    Component.onCompleted: {
+        // Garantiza que el monitor nativo de portapapeles (wl-paste) arranque con la shell
+        ClipboardService.refresh();
+    }
+
     function toggleLauncher() {
         root.controlCenterOpen = false;
         root.settingsOpen = false;

@@ -13,6 +13,12 @@ Singleton {
     property string activeWindowId: ""
     property bool available: false
 
+    // Escritorios virtuales reales reportados reactivamente por el mismo bridge en Rust
+    // Formato: [{ position, id, name }]
+    property var desktops: []
+    property string currentDesktopId: ""
+    property bool desktopsAvailable: false
+
     // Orden estable de aparición para ciclar de forma predecible entre ventanas de una misma app
     property var _windowOrder: ({})
     property int _orderSeq: 0
@@ -39,6 +45,7 @@ Singleton {
         }
         onExited: function() {
             root.available = false;
+            root.desktopsAvailable = false;
         }
     }
 
@@ -62,6 +69,17 @@ Singleton {
                 return;
             if (msg.type === "status") {
                 root.available = Boolean(msg.available);
+                return;
+            }
+            if (msg.type === "desktops" && Array.isArray(msg.desktops)) {
+                root.desktops = msg.desktops;
+                if (typeof msg.current === "string")
+                    root.currentDesktopId = msg.current;
+                root.desktopsAvailable = msg.desktops.length > 0;
+                return;
+            }
+            if (msg.type === "currentDesktop" && typeof msg.current === "string") {
+                root.currentDesktopId = msg.current;
                 return;
             }
             if (msg.type === "windows" && Array.isArray(msg.windows)) {
@@ -333,6 +351,10 @@ Singleton {
 
     function refresh() {
         root._sendCommand({ action: "refresh" });
+    }
+
+    function refreshDesktops() {
+        root._sendCommand({ action: "refresh_desktops" });
     }
 
     function activateWindow(winId) {

@@ -25,6 +25,7 @@ Singleton {
     property bool _historyLoaded: false
     property bool _pendingSave: false
     property bool _shuttingDown: false
+    property int _watchRetryMs: 1500
     property string _pendingWriteLine: ""
     property string _internalCopyText: ""
     property double _internalCopyTimestamp: 0
@@ -52,12 +53,13 @@ Singleton {
 
     Component.onCompleted: {
         root._loadHistory();
-        if (!watchProcess.running)
-            watchProcess.running = true;
+        root._startWatcher();
     }
 
     Component.onDestruction: {
         root._shuttingDown = true;
+        watchRetryTimer.stop();
+        watchStabilityTimer.stop();
         watchProcess.running = false;
     }
 
@@ -87,11 +89,37 @@ Singleton {
         }
         onStarted: {
             root.available = true;
+            watchRetryTimer.stop();
+            watchStabilityTimer.restart();
         }
         onExited: function() {
-            if (!root._shuttingDown)
+            watchStabilityTimer.stop();
+            if (!root._shuttingDown) {
                 root.available = false;
+                watchRetryTimer.interval = root._watchRetryMs;
+                watchRetryTimer.restart();
+                root._watchRetryMs = Math.min(10000, Math.round(root._watchRetryMs * 1.5));
+            }
         }
+    }
+
+    // Resetea el backoff solo si wl-paste permanece estable al menos 5 s
+    Timer {
+        id: watchStabilityTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            if (watchProcess.running && !root._shuttingDown)
+                root._watchRetryMs = 1500;
+        }
+    }
+
+    // Reintento automático ante arranque temprano de Wayland o caída inesperada de wl-paste
+    Timer {
+        id: watchRetryTimer
+        interval: 1500
+        repeat: false
+        onTriggered: root._startWatcher()
     }
 
     Process {
@@ -300,9 +328,23 @@ Singleton {
         return true;
     }
 
+    function _startWatcher() {
+        if (root._shuttingDown || watchProcess.running)
+            return;
+        const waylandDisplay = String(Quickshell.env("WAYLAND_DISPLAY") || "").trim();
+        if (waylandDisplay.length === 0) {
+            root.available = false;
+            watchRetryTimer.interval = root._watchRetryMs;
+            watchRetryTimer.restart();
+            return;
+        }
+        watchProcess.running = true;
+    }
+
     function refresh() {
-        if (!root._shuttingDown && !watchProcess.running)
-            watchProcess.running = true;
+        root._watchRetryMs = 1500;
+        watchRetryTimer.stop();
+        root._startWatcher();
     }
 
     function filter(query) {
