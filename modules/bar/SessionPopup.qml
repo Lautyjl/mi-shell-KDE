@@ -15,6 +15,7 @@ PanelWindow {
 
     // "" | "reboot" | "poweroff"
     property string pendingAction: ""
+    property int selectedIndex: 0
     property real cardX: 0
     property real openProgress: root.open ? 1.0 : 0.0
 
@@ -25,10 +26,17 @@ PanelWindow {
         }
     }
 
+    readonly property bool isFullscreen: Config.sessionMenuStyle === "fullscreen"
     readonly property bool isBottom: Config.barPosition === "bottom"
     readonly property int cardWidth: Math.round(230 * Config.uiScale)
     readonly property int edgePad: Math.round(Theme.barMarginHorizontal * Config.uiScale)
     readonly property int cardGap: Math.round(Theme.popupGap * Config.uiScale)
+    readonly property var fullscreenActions: [
+        { id: "lock", label: "Bloquear", icon: "lock", danger: false, needsConfirm: false },
+        { id: "logout", label: "Cerrar sesión", icon: "logout", danger: false, needsConfirm: false },
+        { id: "reboot", label: "Reiniciar", icon: "reboot", danger: false, needsConfirm: true },
+        { id: "poweroff", label: "Apagar", icon: "power", danger: true, needsConfirm: true }
+    ]
 
     signal closeRequested()
 
@@ -45,8 +53,8 @@ PanelWindow {
     }
 
     margins {
-        top: root.isBottom ? 0 : (root.barWindow ? root.barWindow.popupEdgeOffset : 0)
-        bottom: root.isBottom ? (root.barWindow ? root.barWindow.popupEdgeOffset : 0) : 0
+        top: root.isFullscreen ? 0 : (root.isBottom ? 0 : (root.barWindow ? root.barWindow.popupEdgeOffset : 0))
+        bottom: root.isFullscreen ? 0 : (root.isBottom ? (root.barWindow ? root.barWindow.popupEdgeOffset : 0) : 0)
     }
 
     WlrLayershell.layer: WlrLayer.Overlay
@@ -55,16 +63,35 @@ PanelWindow {
 
     onOpenChanged: {
         root.pendingAction = "";
+        root.selectedIndex = 0;
         if (root.open) {
             Qt.callLater(function() {
-                root.updateCardPosition();
-                card.forceActiveFocus();
+                if (!root.isFullscreen)
+                    root.updateCardPosition();
+                if (root.isFullscreen)
+                    fullscreenKeyScope.forceActiveFocus();
+                else
+                    card.forceActiveFocus();
+            });
+        }
+    }
+
+    onIsFullscreenChanged: {
+        root.pendingAction = "";
+        if (root.open) {
+            Qt.callLater(function() {
+                if (!root.isFullscreen) {
+                    root.updateCardPosition();
+                    card.forceActiveFocus();
+                } else {
+                    fullscreenKeyScope.forceActiveFocus();
+                }
             });
         }
     }
 
     onWidthChanged: {
-        if (root.open)
+        if (root.open && !root.isFullscreen)
             root.updateCardPosition();
     }
 
@@ -77,18 +104,32 @@ PanelWindow {
         root.cardX = Math.max(root.edgePad, Math.min(maxX, Math.round(rawX)));
     }
 
-    function executeConfirmedAction() {
-        const action = root.pendingAction;
+    function runSystemAction(actionId) {
         root.pendingAction = "";
         root.closeRequested();
-        if (action === "reboot") {
+        if (actionId === "lock")
+            SystemService.lockSession();
+        else if (actionId === "logout")
+            SystemService.logoutSession();
+        else if (actionId === "reboot")
             SystemService.rebootSystem();
-        } else if (action === "poweroff") {
+        else if (actionId === "poweroff")
             SystemService.powerOffSystem();
-        }
     }
 
-    // Capa invisible para cerrar al hacer clic afuera del popup
+    function triggerAction(actionId, needsConfirm) {
+        if (needsConfirm && root.pendingAction !== actionId) {
+            root.pendingAction = actionId;
+            return;
+        }
+        root.runSystemAction(actionId);
+    }
+
+    function executeConfirmedAction() {
+        root.runSystemAction(root.pendingAction);
+    }
+
+    // Capa invisible para cerrar al hacer clic afuera del popup (o del contenido en fullscreen)
     MouseArea {
         id: clickAwayArea
         anchors.fill: parent
@@ -96,8 +137,12 @@ PanelWindow {
         onClicked: root.closeRequested()
     }
 
+    // =========================================================================
+    // MODO COMPACTO: Tarjeta original junto a la barra (intacta)
+    // =========================================================================
     Rectangle {
         id: card
+        visible: !root.isFullscreen
         x: Math.round(root.cardX)
         y: Math.round(root.isBottom
             ? Math.max(root.edgePad, root.height - height - root.cardGap)
@@ -111,7 +156,7 @@ PanelWindow {
         color: Theme.glassSurface
         border.width: Theme.borderWidth
         border.color: Theme.glassBorderStrong
-        focus: true
+        focus: !root.isFullscreen
         clip: true
         opacity: root.openProgress
         scale: Theme.animationsEnabled ? (0.97 + 0.03 * root.openProgress) : 1.0
@@ -206,10 +251,7 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.closeRequested();
-                            SystemService.lockSession();
-                        }
+                        onClicked: root.runSystemAction("lock")
                     }
                 }
 
@@ -370,6 +412,213 @@ PanelWindow {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODO PANTALLA COMPLETA: Overlay cristalino con 4 tarjetas grandes
+    // =========================================================================
+    Rectangle {
+        id: fullscreenKeyScope
+        visible: root.isFullscreen
+        anchors.fill: parent
+        color: Theme.sessionFullscreenBackdrop
+        opacity: root.openProgress
+        focus: root.isFullscreen
+
+        Keys.onEscapePressed: function(event) {
+            if (root.pendingAction.length > 0)
+                root.pendingAction = "";
+            else
+                root.closeRequested();
+            event.accepted = true;
+        }
+        Keys.onLeftPressed: function(event) {
+            root.pendingAction = "";
+            root.selectedIndex = (root.selectedIndex + root.fullscreenActions.length - 1) % root.fullscreenActions.length;
+            event.accepted = true;
+        }
+        Keys.onRightPressed: function(event) {
+            root.pendingAction = "";
+            root.selectedIndex = (root.selectedIndex + 1) % root.fullscreenActions.length;
+            event.accepted = true;
+        }
+        Keys.onTabPressed: function(event) {
+            root.pendingAction = "";
+            root.selectedIndex = (root.selectedIndex + 1) % root.fullscreenActions.length;
+            event.accepted = true;
+        }
+        Keys.onBacktabPressed: function(event) {
+            root.pendingAction = "";
+            root.selectedIndex = (root.selectedIndex + root.fullscreenActions.length - 1) % root.fullscreenActions.length;
+            event.accepted = true;
+        }
+        Keys.onReturnPressed: function(event) {
+            const act = root.fullscreenActions[root.selectedIndex];
+            if (act)
+                root.triggerAction(act.id, act.needsConfirm);
+            event.accepted = true;
+        }
+        Keys.onEnterPressed: function(event) {
+            const act = root.fullscreenActions[root.selectedIndex];
+            if (act)
+                root.triggerAction(act.id, act.needsConfirm);
+            event.accepted = true;
+        }
+        Keys.onSpacePressed: function(event) {
+            const act = root.fullscreenActions[root.selectedIndex];
+            if (act)
+                root.triggerAction(act.id, act.needsConfirm);
+            event.accepted = true;
+        }
+
+        // Clic fuera de las tarjetas cierra el overlay
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            onClicked: root.closeRequested()
+        }
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            spacing: Math.round(Theme.spacingLg * 2 * Config.uiScale)
+            scale: Theme.animationsEnabled ? (0.96 + 0.04 * root.openProgress) : 1.0
+
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: TimeService.timeText
+                    renderType: Text.NativeRendering
+                    color: Theme.textPrimary
+                    font.family: Theme.monoFamily
+                    font.pixelSize: Math.round(Theme.sessionFullscreenTitleSize * Config.uiScale)
+                    font.weight: Font.DemiBold
+                }
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: root.pendingAction === "reboot"
+                        ? "Presioná Enter o clic otra vez para confirmar el reinicio"
+                        : (root.pendingAction === "poweroff"
+                            ? "Presioná Enter o clic otra vez para confirmar el apagado"
+                            : "Elegí una acción de sesión")
+                    renderType: Text.NativeRendering
+                    color: root.pendingAction.length > 0 ? Theme.danger : Theme.textSecondary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: Math.round(Theme.sessionFullscreenCardGap * Config.uiScale)
+
+                Repeater {
+                    model: root.fullscreenActions
+
+                    Rectangle {
+                        id: fsCard
+                        required property var modelData
+                        required property int index
+
+                        readonly property bool isSelected: root.selectedIndex === fsCard.index
+                        readonly property bool isPending: root.pendingAction === fsCard.modelData.id
+                        readonly property bool useDanger: fsCard.isPending || (fsCard.modelData.danger && (fsCard.isSelected || fsMouse.containsMouse))
+
+                        implicitWidth: Math.round(Theme.sessionFullscreenCardSize * Config.uiScale)
+                        implicitHeight: Math.round(Theme.sessionFullscreenCardSize * Config.uiScale)
+                        radius: Theme.radiusLg
+                        color: {
+                            if (fsCard.isPending)
+                                return Theme.dangerSurface;
+                            if (fsCard.useDanger)
+                                return Theme.dangerSurface;
+                            if (fsCard.isSelected || fsMouse.containsMouse)
+                                return Theme.sessionFullscreenCardFocusBg;
+                            return Theme.sessionFullscreenCardBg;
+                        }
+                        border.width: (fsCard.isSelected || fsCard.isPending)
+                            ? Math.round(Theme.borderWidth * 2)
+                            : Theme.borderWidth
+                        border.color: {
+                            if (fsCard.isPending || fsCard.useDanger)
+                                return Theme.dangerBorder;
+                            if (fsCard.isSelected || fsMouse.containsMouse)
+                                return Theme.surfaceAccent;
+                            return Theme.glassBorder;
+                        }
+                        scale: (fsCard.isSelected || fsMouse.containsMouse) ? 1.04 : 1.0
+
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: Theme.animFast
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+                        Behavior on border.color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        // Brillo interior superior sutil
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.topMargin: Theme.borderWidth
+                            anchors.left: parent.left
+                            anchors.leftMargin: parent.radius
+                            anchors.right: parent.right
+                            anchors.rightMargin: parent.radius
+                            height: Theme.borderWidth
+                            color: Theme.glassInnerHighlight
+                        }
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                            IconGlyph {
+                                Layout.alignment: Qt.AlignHCenter
+                                name: fsCard.modelData.icon
+                                size: Math.round(Theme.sessionFullscreenIconSize * Config.uiScale)
+                                strokeColor: fsCard.useDanger ? Theme.danger : Theme.textPrimary
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: fsCard.isPending ? "Confirmar" : fsCard.modelData.label
+                                renderType: Text.NativeRendering
+                                color: fsCard.useDanger ? Theme.danger : Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                font.weight: (fsCard.isSelected || fsCard.isPending) ? Font.DemiBold : Font.Medium
+                            }
+                        }
+
+                        MouseArea {
+                            id: fsMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.selectedIndex = fsCard.index
+                            onClicked: root.triggerAction(fsCard.modelData.id, fsCard.modelData.needsConfirm)
+                        }
+                    }
+                }
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: "← → o Tab para navegar · Enter para ejecutar · Esc para cancelar"
+                renderType: Text.NativeRendering
+                color: Theme.textMuted
+                font.family: Theme.monoFamily
+                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
             }
         }
     }

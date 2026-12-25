@@ -344,6 +344,10 @@ Singleton {
         Quickshell.execDetached(["loginctl", "lock-session"]);
     }
 
+    function logoutSession() {
+        Quickshell.execDetached(["qdbus-qt6", "org.kde.Shutdown", "/Shutdown", "logout"]);
+    }
+
     function rebootSystem() {
         Quickshell.execDetached(["systemctl", "reboot"]);
     }

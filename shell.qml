@@ -17,6 +17,7 @@ ShellRoot {
 
     property bool controlCenterOpen: false
     property bool settingsOpen: false
+    property bool sessionOpen: false
 
     Component.onCompleted: {
         // Garantiza que el monitor nativo de portapapeles (wl-paste) arranque con la shell
@@ -26,6 +27,7 @@ ShellRoot {
     function toggleLauncher() {
         root.controlCenterOpen = false;
         root.settingsOpen = false;
+        root.sessionOpen = false;
         NotificationService.closeHistory();
         if (barLoader.item)
             barLoader.item.closeLocalPopups();
@@ -40,6 +42,7 @@ ShellRoot {
         if (!Config.enableControlCenter)
             return;
         root.settingsOpen = false;
+        root.sessionOpen = false;
         NotificationService.closeHistory();
         if (launcherLoader.item)
             launcherLoader.item.close();
@@ -52,6 +55,7 @@ ShellRoot {
         if (!Config.enableSettings)
             return;
         root.controlCenterOpen = false;
+        root.sessionOpen = false;
         NotificationService.closeHistory();
         if (launcherLoader.item)
             launcherLoader.item.close();
@@ -60,11 +64,23 @@ ShellRoot {
         root.settingsOpen = !root.settingsOpen;
     }
 
+    function toggleSessionMenu() {
+        root.controlCenterOpen = false;
+        root.settingsOpen = false;
+        NotificationService.closeHistory();
+        if (launcherLoader.item)
+            launcherLoader.item.close();
+        if (barLoader.item)
+            barLoader.item.closeLocalPopups();
+        root.sessionOpen = !root.sessionOpen;
+    }
+
     function toggleNotificationsHistory() {
         if (!Config.enableNotifications)
             return;
         root.controlCenterOpen = false;
         root.settingsOpen = false;
+        root.sessionOpen = false;
         if (launcherLoader.item)
             launcherLoader.item.close();
         if (barLoader.item) {
@@ -80,10 +96,12 @@ ShellRoot {
         active: Config.enableBar
         sourceComponent: Bar {
             controlCenterOpen: root.controlCenterOpen
+            sessionOpen: root.sessionOpen
             onLauncherRequested: root.toggleLauncher()
             onControlCenterRequested: root.toggleControlCenter()
             onSettingsRequested: root.toggleSettings()
             onNotificationsHistoryRequested: root.toggleNotificationsHistory()
+            onSessionRequested: root.toggleSessionMenu()
         }
     }
 
@@ -156,6 +174,14 @@ ShellRoot {
         }
     }
 
+    // Menú de sesión (Compacto o Pantalla completa según Config.sessionMenuStyle)
+    SessionPopup {
+        barWindow: barLoader.item
+        anchorItem: barLoader.item ? barLoader.item.sessionAnchor : null
+        open: root.sessionOpen
+        onCloseRequested: root.sessionOpen = false
+    }
+
     // IPC para controlar el launcher desde atajos de teclado de KDE
     // Ej: quickshell ipc -c mi-shell-KDE call launcher toggle
     IpcHandler {
@@ -168,6 +194,7 @@ ShellRoot {
         function open(): void {
             root.controlCenterOpen = false;
             root.settingsOpen = false;
+            root.sessionOpen = false;
             if (barLoader.item)
                 barLoader.item.closeLocalPopups();
             if (Config.enableLauncher && launcherLoader.item)
@@ -179,6 +206,7 @@ ShellRoot {
         function openClipboard(): void {
             root.controlCenterOpen = false;
             root.settingsOpen = false;
+            root.sessionOpen = false;
             if (barLoader.item)
                 barLoader.item.closeLocalPopups();
             if (Config.enableLauncher && launcherLoader.item)
@@ -276,6 +304,20 @@ ShellRoot {
         function collapse(): void {
             if (islandLoader.item)
                 islandLoader.item.collapse();
+        }
+    }
+
+    // IPC para controlar el menú de sesión (Fase 11B)
+    // Ej: quickshell ipc -c mi-shell-KDE call session toggle
+    IpcHandler {
+        target: "session"
+
+        function toggle(): void {
+            root.toggleSessionMenu();
+        }
+
+        function close(): void {
+            root.sessionOpen = false;
         }
     }
 }
