@@ -163,9 +163,9 @@ PanelWindow {
             root.maxCardHeight
         ))
         radius: Theme.radiusMd
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
 
@@ -198,7 +198,7 @@ PanelWindow {
                     implicitWidth: Math.round(22 * Config.uiScale)
                     implicitHeight: Math.round(22 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: backSubMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: backSubMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                     IconGlyph {
                         anchors.centerIn: parent
@@ -317,7 +317,7 @@ PanelWindow {
             implicitHeight: Math.round(Theme.trayMenuRowHeight * Config.uiScale)
             radius: Theme.radiusSm
             opacity: rowRect.isEnabled ? 1.0 : Theme.mutedOpacity
-            color: (rowRect.isEnabled && rowMouse.containsMouse) ? Theme.surfaceHover : Theme.transparent
+            color: (rowRect.isEnabled && rowMouse.containsMouse) ? Theme.glassCardHoverBackground : Theme.transparent
 
             RowLayout {
                 anchors.fill: parent

@@ -145,9 +145,9 @@ PanelWindow {
             root.maxCardHeight
         ))
         radius: Theme.radiusLg
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
         opacity: root.openProgress
@@ -193,9 +193,9 @@ PanelWindow {
                     implicitWidth: Math.round(26 * Config.uiScale)
                     implicitHeight: Math.round(26 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: backMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: backMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.glassBorderSubtle
 
                     ControlGlyph {
                         anchors.centerIn: parent
@@ -236,9 +236,9 @@ PanelWindow {
                     implicitHeight: Math.round(24 * Config.uiScale)
                     implicitWidth: Math.round(wifiSubToggleLabel.implicitWidth + Math.round(16 * Config.uiScale))
                     radius: Theme.radiusPill
-                    color: NetworkService.wifiEnabled ? Theme.surfaceAccent : Theme.surfaceElevated
+                    color: NetworkService.wifiEnabled ? Theme.surfaceAccent : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: NetworkService.wifiEnabled ? Theme.surfaceAccent : Theme.borderSubtle
+                    border.color: NetworkService.wifiEnabled ? Theme.surfaceAccent : Theme.glassBorderSubtle
 
                     Text {
                         id: wifiSubToggleLabel
@@ -264,9 +264,9 @@ PanelWindow {
                     implicitHeight: Math.round(24 * Config.uiScale)
                     implicitWidth: Math.round(btSubToggleLabel.implicitWidth + Math.round(16 * Config.uiScale))
                     radius: Theme.radiusPill
-                    color: BluetoothService.powered ? Theme.surfaceAccent : Theme.surfaceElevated
+                    color: BluetoothService.powered ? Theme.surfaceAccent : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: BluetoothService.powered ? Theme.surfaceAccent : Theme.borderSubtle
+                    border.color: BluetoothService.powered ? Theme.surfaceAccent : Theme.glassBorderSubtle
 
                     Text {
                         id: btSubToggleLabel
@@ -293,7 +293,7 @@ PanelWindow {
                     implicitWidth: Math.round(26 * Config.uiScale)
                     implicitHeight: Math.round(26 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: settingsBtnMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: settingsBtnMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                     ControlGlyph {
                         anchors.centerIn: parent
@@ -319,7 +319,7 @@ PanelWindow {
                     implicitWidth: Math.round(26 * Config.uiScale)
                     implicitHeight: Math.round(26 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: refreshMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                     ControlGlyph {
                         anchors.centerIn: parent
@@ -342,7 +342,7 @@ PanelWindow {
                     implicitWidth: Math.round(26 * Config.uiScale)
                     implicitHeight: Math.round(26 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: closeMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                     ControlGlyph {
                         anchors.centerIn: parent
@@ -374,9 +374,9 @@ PanelWindow {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(audioCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
                     radius: Theme.radiusMd
-                    color: Theme.surfaceElevated
+                    color: Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.glassBorderSubtle
 
                     ColumnLayout {
                         id: audioCol
@@ -395,9 +395,9 @@ PanelWindow {
                                 implicitWidth: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
                                 implicitHeight: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
                                 radius: Theme.radiusSm
-                                color: outMuteMouse.containsMouse ? Theme.surfaceHover : Theme.surface
+                                color: outMuteMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
                                 border.width: Theme.borderWidth
-                                border.color: Theme.borderSubtle
+                                border.color: Theme.glassBorderSubtle
 
                                 ControlGlyph {
                                     anchors.centerIn: parent
@@ -466,7 +466,7 @@ PanelWindow {
                                 implicitWidth: Math.round(26 * Config.uiScale)
                                 implicitHeight: Math.round(26 * Config.uiScale)
                                 radius: Theme.radiusSm
-                                color: (outExpandMouse.containsMouse || root.outputsExpanded) ? Theme.surfaceHover : Theme.transparent
+                                color: (outExpandMouse.containsMouse || root.outputsExpanded) ? Theme.glassCardHoverBackground : Theme.transparent
 
                                 ControlGlyph {
                                     anchors.centerIn: parent
@@ -517,10 +517,10 @@ PanelWindow {
                                     implicitHeight: Math.round(32 * Config.uiScale)
                                     radius: Theme.radiusSm
                                     color: outDevRow.modelData.isDefault
-                                        ? Theme.surfaceActive
-                                        : (outDevMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                        ? Theme.glassCardActiveBackground
+                                        : (outDevMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground)
                                     border.width: Theme.borderWidth
-                                    border.color: outDevRow.modelData.isDefault ? Theme.borderStrong : Theme.borderSubtle
+                                    border.color: outDevRow.modelData.isDefault ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
                                     RowLayout {
                                         anchors.fill: parent
@@ -587,9 +587,9 @@ PanelWindow {
                                 implicitWidth: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
                                 implicitHeight: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
                                 radius: Theme.radiusSm
-                                color: micMuteMouse.containsMouse ? Theme.surfaceHover : Theme.surface
+                                color: micMuteMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
                                 border.width: Theme.borderWidth
-                                border.color: Theme.borderSubtle
+                                border.color: Theme.glassBorderSubtle
 
                                 ControlGlyph {
                                     anchors.centerIn: parent
@@ -652,7 +652,7 @@ PanelWindow {
                                 implicitWidth: Math.round(26 * Config.uiScale)
                                 implicitHeight: Math.round(26 * Config.uiScale)
                                 radius: Theme.radiusSm
-                                color: (inExpandMouse.containsMouse || root.inputsExpanded) ? Theme.surfaceHover : Theme.transparent
+                                color: (inExpandMouse.containsMouse || root.inputsExpanded) ? Theme.glassCardHoverBackground : Theme.transparent
 
                                 ControlGlyph {
                                     anchors.centerIn: parent
@@ -703,10 +703,10 @@ PanelWindow {
                                     implicitHeight: Math.round(32 * Config.uiScale)
                                     radius: Theme.radiusSm
                                     color: inDevRow.modelData.isDefault
-                                        ? Theme.surfaceActive
-                                        : (inDevMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                        ? Theme.glassCardActiveBackground
+                                        : (inDevMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground)
                                     border.width: Theme.borderWidth
-                                    border.color: inDevRow.modelData.isDefault ? Theme.borderStrong : Theme.borderSubtle
+                                    border.color: inDevRow.modelData.isDefault ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
                                     RowLayout {
                                         anchors.fill: parent
@@ -774,9 +774,9 @@ PanelWindow {
                         implicitHeight: Math.round(Theme.controlCenterToggleHeight * Config.uiScale)
                         radius: Theme.radiusMd
                         opacity: NetworkService.available ? 1.0 : Theme.mutedOpacity
-                        color: wifiTile.isOn ? Theme.surfaceAccent : Theme.surfaceElevated
+                        color: wifiTile.isOn ? Theme.surfaceAccent : Theme.glassCardBackground
                         border.width: Theme.borderWidth
-                        border.color: wifiTile.isOn ? Theme.surfaceAccent : Theme.borderSubtle
+                        border.color: wifiTile.isOn ? Theme.surfaceAccent : Theme.glassBorderSubtle
 
                         Behavior on color {
                             ColorAnimation { duration: Theme.animFast }
@@ -888,9 +888,9 @@ PanelWindow {
                         implicitHeight: Math.round(Theme.controlCenterToggleHeight * Config.uiScale)
                         radius: Theme.radiusMd
                         opacity: BluetoothService.available ? 1.0 : Theme.mutedOpacity
-                        color: btTile.isOn ? Theme.surfaceAccent : Theme.surfaceElevated
+                        color: btTile.isOn ? Theme.surfaceAccent : Theme.glassCardBackground
                         border.width: Theme.borderWidth
-                        border.color: btTile.isOn ? Theme.surfaceAccent : Theme.borderSubtle
+                        border.color: btTile.isOn ? Theme.surfaceAccent : Theme.glassBorderSubtle
 
                         Behavior on color {
                             ColorAnimation { duration: Theme.animFast }
@@ -1000,9 +1000,9 @@ PanelWindow {
                         opacity: ControlService.powerProfilesAvailable ? 1.0 : Theme.mutedOpacity
                         color: powerTile.isPerf
                             ? Theme.surfaceAccent
-                            : (powerTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            : (powerTileMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: powerTile.isPerf ? Theme.surfaceAccent : (powerTileMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
+                        border.color: powerTile.isPerf ? Theme.surfaceAccent : (powerTileMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
 
                         Behavior on color {
                             ColorAnimation { duration: Theme.animFast }
@@ -1068,9 +1068,9 @@ PanelWindow {
                         opacity: ControlService.nightLightAvailable ? 1.0 : Theme.mutedOpacity
                         color: nightTile.isOn
                             ? Theme.surfaceAccent
-                            : (nightTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            : (nightTileMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: nightTile.isOn ? Theme.surfaceAccent : (nightTileMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
+                        border.color: nightTile.isOn ? Theme.surfaceAccent : (nightTileMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
 
                         Behavior on color {
                             ColorAnimation { duration: Theme.animFast }
@@ -1138,9 +1138,9 @@ PanelWindow {
                         radius: Theme.radiusMd
                         color: awakeTile.isOn
                             ? Theme.surfaceAccent
-                            : (awakeTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            : (awakeTileMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: awakeTile.isOn ? Theme.surfaceAccent : (awakeTileMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
+                        border.color: awakeTile.isOn ? Theme.surfaceAccent : (awakeTileMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
 
                         Behavior on color {
                             ColorAnimation { duration: Theme.animFast }
@@ -1205,9 +1205,9 @@ PanelWindow {
                         radius: Theme.radiusMd
                         color: dndTile.isOn
                             ? Theme.surfaceAccent
-                            : (dndTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            : (dndTileMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: dndTile.isOn ? Theme.surfaceAccent : (dndTileMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
+                        border.color: dndTile.isOn ? Theme.surfaceAccent : (dndTileMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
 
                         Behavior on color {
                             ColorAnimation { duration: Theme.animFast }
@@ -1303,10 +1303,10 @@ PanelWindow {
                         height: Math.round(Theme.controlCenterRowHeight * Config.uiScale)
                         radius: Theme.radiusSm
                         color: wifiRow.modelData.inUse
-                            ? Theme.surfaceActive
-                            : (wifiRowMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            ? Theme.glassCardActiveBackground
+                            : (wifiRowMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: wifiRow.modelData.inUse ? Theme.borderStrong : Theme.borderSubtle
+                        border.color: wifiRow.modelData.inUse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
                         RowLayout {
                             anchors.fill: parent
@@ -1437,10 +1437,10 @@ PanelWindow {
                         height: Math.round(Theme.controlCenterRowHeight * Config.uiScale)
                         radius: Theme.radiusSm
                         color: btRow.modelData.connected
-                            ? Theme.surfaceActive
-                            : (btRowMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            ? Theme.glassCardActiveBackground
+                            : (btRowMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: btRow.modelData.connected ? Theme.borderStrong : Theme.borderSubtle
+                        border.color: btRow.modelData.connected ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
                         RowLayout {
                             anchors.fill: parent

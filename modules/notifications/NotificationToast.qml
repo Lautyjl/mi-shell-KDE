@@ -87,11 +87,11 @@ Rectangle {
     implicitWidth: Math.round(Theme.notifWidth * Config.uiScale)
     implicitHeight: Math.round(contentCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2 + (root.autoExpire ? Math.round(Theme.notifProgressHeight * Config.uiScale) : 0))
     radius: Theme.radiusMd
-    color: hoverHandler.hovered ? Theme.surfaceElevated : Theme.popupBackground
+    color: hoverHandler.hovered ? Theme.glassCardHoverBackground : Theme.glassSurface
     border.width: Theme.borderWidth
     border.color: root.isCritical
         ? Theme.dangerBorder
-        : (hoverHandler.hovered ? Theme.borderStrong : Theme.borderSubtle)
+        : (hoverHandler.hovered ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
     clip: true
     opacity: root.enterProgress
     transform: Translate {
@@ -152,9 +152,9 @@ Rectangle {
                     anchors.fill: parent
                     visible: root.notificationData.iconSource.length === 0
                     radius: Theme.radiusSm
-                    color: root.isCritical ? Theme.dangerSurface : Theme.surfaceHover
+                    color: root.isCritical ? Theme.dangerSurface : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: root.isCritical ? Theme.dangerBorder : Theme.borderSubtle
+                    border.color: root.isCritical ? Theme.dangerBorder : Theme.glassBorderSubtle
 
                     Text {
                         anchors.centerIn: parent
@@ -199,7 +199,7 @@ Rectangle {
                         implicitWidth: Math.round(18 * Config.uiScale)
                         implicitHeight: Math.round(18 * Config.uiScale)
                         radius: Theme.radiusSm
-                        color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                        color: closeMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                         NotificationGlyph {
                             anchors.centerIn: parent
@@ -260,9 +260,9 @@ Rectangle {
                     implicitHeight: Math.round(Theme.notifActionHeight * Config.uiScale)
                     implicitWidth: Math.round(actionLabel.implicitWidth + Math.round(18 * Config.uiScale))
                     radius: Theme.radiusSm
-                    color: actionMouse.containsMouse ? Theme.surfaceActive : Theme.surfaceHover
+                    color: actionMouse.containsMouse ? Theme.glassCardActiveBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: actionMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+                    border.color: actionMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.animFast }
@@ -301,7 +301,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: Math.round(Theme.notifProgressHeight * Config.uiScale)
-        color: Theme.surfaceHover
+        color: Theme.glassTrackBackground
 
         Rectangle {
             anchors.left: parent.left

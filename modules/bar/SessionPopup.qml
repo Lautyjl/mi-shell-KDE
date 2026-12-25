@@ -108,9 +108,9 @@ PanelWindow {
             Math.max(100, root.height - root.cardGap - root.edgePad)
         ))
         radius: Theme.radiusLg
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
         opacity: root.openProgress
@@ -163,9 +163,9 @@ PanelWindow {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(34 * Config.uiScale)
                     radius: Theme.radiusMd
-                    color: lockMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: lockMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: lockMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+                    border.color: lockMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -206,9 +206,9 @@ PanelWindow {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(34 * Config.uiScale)
                     radius: Theme.radiusMd
-                    color: rebootMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: rebootMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: rebootMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+                    border.color: rebootMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -246,9 +246,9 @@ PanelWindow {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(34 * Config.uiScale)
                     radius: Theme.radiusMd
-                    color: powerMouse.containsMouse ? Theme.dangerSurface : Theme.surfaceElevated
+                    color: powerMouse.containsMouse ? Theme.dangerSurface : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: powerMouse.containsMouse ? Theme.dangerBorder : Theme.borderSubtle
+                    border.color: powerMouse.containsMouse ? Theme.dangerBorder : Theme.glassBorderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -309,9 +309,9 @@ PanelWindow {
                         Layout.fillWidth: true
                         implicitHeight: Math.round(32 * Config.uiScale)
                         radius: Theme.radiusMd
-                        color: cancelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                        color: cancelMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                         border.width: Theme.borderWidth
-                        border.color: Theme.borderSubtle
+                        border.color: Theme.glassBorderSubtle
 
                         Text {
                             anchors.centerIn: parent

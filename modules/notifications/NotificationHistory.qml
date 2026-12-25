@@ -81,9 +81,9 @@ PanelWindow {
             root.maxCardHeight
         ))
         radius: Theme.radiusLg
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
         opacity: root.openProgress
@@ -136,9 +136,9 @@ PanelWindow {
                     implicitHeight: Math.round(24 * Config.uiScale)
                     implicitWidth: Math.round(dndLabel.implicitWidth + Math.round(14 * Config.uiScale))
                     radius: Theme.radiusPill
-                    color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.surfaceElevated
+                    color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.borderSubtle
+                    border.color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.glassBorderSubtle
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.animFast }
@@ -211,7 +211,7 @@ PanelWindow {
                     implicitWidth: Math.round(24 * Config.uiScale)
                     implicitHeight: Math.round(24 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: closeHistMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: closeHistMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                     NotificationGlyph {
                         anchors.centerIn: parent
@@ -262,7 +262,7 @@ PanelWindow {
                         implicitWidth: Math.round(24 * Config.uiScale)
                         implicitHeight: Math.round(24 * Config.uiScale)
                         radius: Theme.radiusSm
-                        color: retryMouse.containsMouse ? Theme.surfaceHover : Theme.surface
+                        color: retryMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
 
                         NotificationGlyph {
                             anchors.centerIn: parent
@@ -309,9 +309,9 @@ PanelWindow {
                     width: historyList.width
                     height: Math.round(rowContent.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
                     radius: Theme.radiusMd
-                    color: rowHover.hovered ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: rowHover.hovered ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: histRow.isCritical ? Theme.dangerBorder : Theme.borderSubtle
+                    border.color: histRow.isCritical ? Theme.dangerBorder : Theme.glassBorderSubtle
 
                     HoverHandler {
                         id: rowHover
@@ -344,7 +344,7 @@ PanelWindow {
                                 radius: Theme.radiusSm
                                 color: histRow.isCritical ? Theme.dangerSurface : Theme.surface
                                 border.width: Theme.borderWidth
-                                border.color: histRow.isCritical ? Theme.dangerBorder : Theme.borderSubtle
+                                border.color: histRow.isCritical ? Theme.dangerBorder : Theme.glassBorderSubtle
 
                                 Text {
                                     anchors.centerIn: parent
@@ -389,7 +389,7 @@ PanelWindow {
                                     implicitHeight: Math.round(18 * Config.uiScale)
                                     radius: Theme.radiusSm
                                     opacity: (rowHover.hovered || delItemMouse.containsMouse) ? 1.0 : 0.0
-                                    color: delItemMouse.containsMouse ? Theme.surfaceActive : Theme.transparent
+                                    color: delItemMouse.containsMouse ? Theme.glassCardActiveBackground : Theme.transparent
 
                                     NotificationGlyph {
                                         anchors.centerIn: parent

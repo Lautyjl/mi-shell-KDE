@@ -60,9 +60,9 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         radius: Theme.radiusLg
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         opacity: root.openProgress
         scale: Theme.animationsEnabled ? (0.95 + 0.05 * root.openProgress) : 1.0
         transform: Translate {
@@ -81,9 +81,9 @@ PanelWindow {
                 implicitWidth: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
                 implicitHeight: Math.round(Theme.controlCenterIconBadgeSize * Config.uiScale)
                 radius: Theme.radiusPill
-                color: OsdService.muted ? Theme.surfaceHover : Theme.accentSubtle
+                color: OsdService.muted ? Theme.glassCardBackground : Theme.accentSubtle
                 border.width: Theme.borderWidth
-                border.color: OsdService.muted ? Theme.borderSubtle : Theme.accentBorder
+                border.color: OsdService.muted ? Theme.glassBorderSubtle : Theme.accentBorder
 
                 ControlGlyph {
                     anchors.centerIn: parent
@@ -127,7 +127,7 @@ PanelWindow {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(Theme.osdBarHeight * Config.uiScale)
                     radius: Theme.radiusPill
-                    color: Theme.surfaceHover
+                    color: Theme.glassTrackBackground
                     clip: true
 
                     Rectangle {

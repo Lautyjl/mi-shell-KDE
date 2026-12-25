@@ -128,21 +128,25 @@ Singleton {
     readonly property color textMuted: root.activePalette.textMuted
     readonly property color textInverse: root._accentLuminance > 0.52 ? root.background : root.textPrimary
 
-    // Bordes y divisores
-    readonly property color borderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.09)
-    readonly property color borderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.17)
+    // Bordes y divisores translúcidos (capa "glass")
+    readonly property color borderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.10)
+    readonly property color borderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.19)
+    readonly property color glassBorderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
+    readonly property color glassBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.16)
+    readonly property color glassBorderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.24)
     readonly property color divider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.12)
 
     // Acentos semánticos discretos (solo para confirmaciones / estados críticos)
     readonly property color danger: root.activePalette.danger
-    readonly property color dangerSurface: Qt.rgba(danger.r, danger.g, danger.b, 0.16)
-    readonly property color dangerBorder: Qt.rgba(danger.r, danger.g, danger.b, 0.42)
+    readonly property color dangerSurface: Qt.rgba(danger.r, danger.g, danger.b, 0.18)
+    readonly property color dangerBorder: Qt.rgba(danger.r, danger.g, danger.b, 0.44)
 
-    // Opacidad global (barOpacity conectada en vivo a Config.barOpacity)
+    // Opacidad global (barOpacity y panelOpacity conectadas en vivo a Config)
     readonly property real barOpacity: Config.barOpacity
-    readonly property real popupOpacity: 0.96
+    readonly property real panelOpacity: Config.panelOpacity
+    readonly property real popupOpacity: root.panelOpacity
     readonly property real mutedOpacity: 0.55
-    readonly property real scrimOpacity: 0.45
+    readonly property real scrimOpacity: 0.36
 
     // Tipografía (fuentes instaladas verificadas en Fedora)
     readonly property string fontFamily: "Noto Sans"
@@ -308,14 +312,70 @@ Singleton {
     }
     readonly property int animSlideOffset: 8
 
-    // Colores calculados con opacidad lista para usar en módulos
+    // Clima minimalista en calendario (Fase 9)
+    readonly property int weatherIconSize: 22
+    readonly property int weatherRefreshButtonSize: 24
+    readonly property int weatherInputHeight: 34
+
+    // Colores calculados con opacidad lista para usar en módulos (efecto glass global)
     readonly property color transparent: "transparent"
     readonly property color barBackground: Qt.rgba(background.r, background.g, background.b, barOpacity)
-    readonly property color popupBackground: Qt.rgba(surface.r, surface.g, surface.b, popupOpacity)
+    readonly property color popupBackground: Qt.rgba(surface.r, surface.g, surface.b, panelOpacity)
+    readonly property color glassSurface: popupBackground
+    readonly property color glassCardBackground: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        Math.min(0.95, Math.max(0.28, panelOpacity * 0.72))
+    )
+    readonly property color glassCardHoverBackground: Qt.rgba(
+        surfaceHover.r,
+        surfaceHover.g,
+        surfaceHover.b,
+        Math.min(0.96, Math.max(0.38, panelOpacity * 0.86))
+    )
+    readonly property color glassCardActiveBackground: Qt.rgba(
+        surfaceActive.r,
+        surfaceActive.g,
+        surfaceActive.b,
+        Math.min(0.98, Math.max(0.48, panelOpacity * 0.94))
+    )
+    readonly property color glassOverlayBackground: Qt.rgba(
+        background.r,
+        background.g,
+        background.b,
+        Math.min(0.92, Math.max(0.30, panelOpacity * 0.68))
+    )
+    readonly property color glassTrackBackground: Qt.rgba(
+        surfaceHover.r,
+        surfaceHover.g,
+        surfaceHover.b,
+        Math.min(0.92, Math.max(0.32, panelOpacity * 0.76))
+    )
     readonly property color scrimBackground: Qt.rgba(background.r, background.g, background.b, scrimOpacity)
-    readonly property color pillBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.90)
-    readonly property color pillHoverBackground: Qt.rgba(surfaceHover.r, surfaceHover.g, surfaceHover.b, 0.96)
-    readonly property color pillActiveBackground: Qt.rgba(surfaceActive.r, surfaceActive.g, surfaceActive.b, 1.0)
-    readonly property color badgeBackground: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.95)
+    readonly property color pillBackground: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        Math.min(0.92, Math.max(0.40, barOpacity * 0.86))
+    )
+    readonly property color pillHoverBackground: Qt.rgba(
+        surfaceHover.r,
+        surfaceHover.g,
+        surfaceHover.b,
+        Math.min(0.96, Math.max(0.52, barOpacity * 0.94))
+    )
+    readonly property color pillActiveBackground: Qt.rgba(
+        surfaceActive.r,
+        surfaceActive.g,
+        surfaceActive.b,
+        Math.min(0.98, Math.max(0.58, panelOpacity * 0.96))
+    )
+    readonly property color badgeBackground: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        Math.min(0.94, Math.max(0.38, panelOpacity * 0.84))
+    )
     readonly property color accentHoverOverlay: Qt.rgba(textInverse.r, textInverse.g, textInverse.b, 0.10)
 }

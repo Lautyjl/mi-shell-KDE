@@ -175,9 +175,9 @@ Item {
             width: root.targetWidth
             height: root.targetHeight
             radius: root.targetRadius
-            color: Theme.popupBackground
+            color: Theme.glassSurface
             border.width: Theme.borderWidth
-            border.color: (islandHover.hovered || root.mode !== "compact") ? Theme.borderStrong : Theme.borderSubtle
+            border.color: (islandHover.hovered || root.mode !== "compact") ? Theme.glassBorderStrong : Theme.glassBorderSubtle
             clip: true
 
             Behavior on width {
@@ -354,7 +354,7 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: Math.round((Theme.osdBarHeight - 1) * Config.uiScale)
                         radius: Theme.radiusPill
-                        color: Theme.surfaceHover
+                        color: Theme.glassTrackBackground
                         clip: true
 
                         Rectangle {
@@ -441,7 +441,7 @@ Item {
                             implicitWidth: Math.round(24 * Config.uiScale)
                             implicitHeight: Math.round(24 * Config.uiScale)
                             radius: Theme.radiusPill
-                            color: collapseMediaMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                            color: collapseMediaMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                             ControlGlyph {
                                 anchors.centerIn: parent
@@ -471,7 +471,7 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: Math.round(Theme.musicProgressHeight * 0.66 * Config.uiScale)
                         radius: Theme.radiusPill
-                        color: Theme.surfaceHover
+                        color: Theme.glassTrackBackground
                         clip: true
 
                         Rectangle {
@@ -494,9 +494,9 @@ Item {
                             implicitHeight: Math.round(Theme.islandControlSize * Config.uiScale)
                             radius: Theme.radiusPill
                             opacity: MediaService.canGoPrevious ? 1.0 : Theme.mutedOpacity
-                            color: prevMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: prevMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                             border.width: Theme.borderWidth
-                            border.color: Theme.borderSubtle
+                            border.color: Theme.glassBorderSubtle
 
                             MediaGlyph {
                                 anchors.centerIn: parent
@@ -544,9 +544,9 @@ Item {
                             implicitHeight: Math.round(Theme.islandControlSize * Config.uiScale)
                             radius: Theme.radiusPill
                             opacity: MediaService.canGoNext ? 1.0 : Theme.mutedOpacity
-                            color: nextMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: nextMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                             border.width: Theme.borderWidth
-                            border.color: Theme.borderSubtle
+                            border.color: Theme.glassBorderSubtle
 
                             MediaGlyph {
                                 anchors.centerIn: parent
@@ -599,9 +599,9 @@ Item {
                         implicitHeight: Math.round(28 * Config.uiScale)
                         implicitWidth: Math.round(volChipRow.implicitWidth + Math.round(14 * Config.uiScale))
                         radius: Theme.radiusPill
-                        color: volChipMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                        color: volChipMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
                         border.width: Theme.borderWidth
-                        border.color: Theme.borderSubtle
+                        border.color: Theme.glassBorderSubtle
 
                         RowLayout {
                             id: volChipRow
@@ -639,9 +639,9 @@ Item {
                         radius: Theme.radiusPill
                         color: Config.doNotDisturb
                             ? Theme.surfaceAccent
-                            : (dndChipMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            : (dndChipMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.borderSubtle
+                        border.color: Config.doNotDisturb ? Theme.surfaceAccent : Theme.glassBorderSubtle
 
                         ControlGlyph {
                             anchors.centerIn: parent
@@ -663,7 +663,7 @@ Item {
                         implicitWidth: Math.round(24 * Config.uiScale)
                         implicitHeight: Math.round(24 * Config.uiScale)
                         radius: Theme.radiusPill
-                        color: collapseIdleMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                        color: collapseIdleMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                         ControlGlyph {
                             anchors.centerIn: parent

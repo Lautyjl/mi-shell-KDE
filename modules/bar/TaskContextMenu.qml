@@ -95,9 +95,9 @@ PanelWindow {
             Math.max(Math.round(80 * Config.uiScale), root.height - root.cardGap - root.edgePad)
         ))
         radius: Theme.radiusMd
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
 
@@ -145,7 +145,7 @@ PanelWindow {
                 Layout.fillWidth: true
                 implicitHeight: Math.round(Theme.taskContextMenuRowHeight * Config.uiScale)
                 radius: Theme.radiusSm
-                color: newWinMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                color: newWinMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                 RowLayout {
                     anchors.fill: parent
@@ -189,7 +189,7 @@ PanelWindow {
                 Layout.fillWidth: true
                 implicitHeight: Math.round(Theme.taskContextMenuRowHeight * Config.uiScale)
                 radius: Theme.radiusSm
-                color: pinMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                color: pinMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                 RowLayout {
                     anchors.fill: parent

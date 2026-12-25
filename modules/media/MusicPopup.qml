@@ -179,9 +179,9 @@ PanelWindow {
         width: root.cardWidth
         height: Math.round(layout.implicitHeight + Math.round(Theme.popupPadding * Config.uiScale) * 2)
         radius: Theme.radiusLg
-        color: Theme.popupBackground
+        color: Theme.glassSurface
         border.width: Theme.borderWidth
-        border.color: Theme.borderStrong
+        border.color: Theme.glassBorderStrong
         focus: true
         clip: true
         opacity: root.openProgress
@@ -223,7 +223,7 @@ PanelWindow {
                     radius: Theme.radiusPill
                     color: Theme.badgeBackground
                     border.width: Theme.borderWidth
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.glassBorderSubtle
 
                     RowLayout {
                         id: playerHeaderRow
@@ -264,7 +264,7 @@ PanelWindow {
                     implicitWidth: Math.round(24 * Config.uiScale)
                     implicitHeight: Math.round(24 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: raiseMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: raiseMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                     MediaGlyph {
                         anchors.centerIn: parent
@@ -289,7 +289,7 @@ PanelWindow {
                     implicitWidth: Math.round(24 * Config.uiScale)
                     implicitHeight: Math.round(24 * Config.uiScale)
                     radius: Theme.radiusSm
-                    color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                    color: closeMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
 
                     MediaGlyph {
                         anchors.centerIn: parent
@@ -330,9 +330,9 @@ PanelWindow {
                         radius: Theme.radiusPill
                         color: playerChip.isSelected
                             ? Theme.surfaceAccent
-                            : (chipMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            : (chipMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
                         border.width: Theme.borderWidth
-                        border.color: playerChip.isSelected ? Theme.surfaceAccent : Theme.borderSubtle
+                        border.color: playerChip.isSelected ? Theme.surfaceAccent : Theme.glassBorderSubtle
 
                         Text {
                             id: chipLabel
@@ -440,7 +440,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         height: Math.round(Theme.musicProgressHeight * Config.uiScale)
                         radius: Theme.radiusPill
-                        color: Theme.surfaceHover
+                        color: Theme.glassTrackBackground
 
                         Rectangle {
                             id: progressFill
@@ -523,12 +523,12 @@ PanelWindow {
                     radius: Theme.radiusPill
                     opacity: MediaService.canGoPrevious ? 1.0 : Theme.mutedOpacity
                     color: (MediaService.canGoPrevious && prevMouse.containsMouse)
-                        ? Theme.surfaceHover
-                        : Theme.surfaceElevated
+                        ? Theme.glassCardHoverBackground
+                        : Theme.glassCardBackground
                     border.width: Theme.borderWidth
                     border.color: (MediaService.canGoPrevious && prevMouse.containsMouse)
-                        ? Theme.borderStrong
-                        : Theme.borderSubtle
+                        ? Theme.glassBorderStrong
+                        : Theme.glassBorderSubtle
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.animFast }
@@ -591,12 +591,12 @@ PanelWindow {
                     radius: Theme.radiusPill
                     opacity: MediaService.canGoNext ? 1.0 : Theme.mutedOpacity
                     color: (MediaService.canGoNext && nextMouse.containsMouse)
-                        ? Theme.surfaceHover
-                        : Theme.surfaceElevated
+                        ? Theme.glassCardHoverBackground
+                        : Theme.glassCardBackground
                     border.width: Theme.borderWidth
                     border.color: (MediaService.canGoNext && nextMouse.containsMouse)
-                        ? Theme.borderStrong
-                        : Theme.borderSubtle
+                        ? Theme.glassBorderStrong
+                        : Theme.glassBorderSubtle
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.animFast }
