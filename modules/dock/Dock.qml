@@ -283,6 +283,7 @@ PanelWindow {
                                     source: appSlot.modelData.iconSource
                                     asynchronous: true
                                     mipmap: true
+                                    backer.cache: true
                                 }
 
                                 Rectangle {
@@ -309,8 +310,18 @@ PanelWindow {
                                 id: appMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: AppsService.launch(appSlot.modelData)
+                                onClicked: function(mouse) {
+                                    if (mouse.button === Qt.MiddleButton) {
+                                        if (Config.taskbarMiddleClickAction === "close")
+                                            WindowService.closeAppWindow(appSlot.modelData);
+                                        else
+                                            AppsService.launch(appSlot.modelData);
+                                    } else {
+                                        AppsService.launch(appSlot.modelData);
+                                    }
+                                }
                             }
                         }
 

@@ -27,6 +27,7 @@ Singleton {
     readonly property string defaultColorPreset: "monochrome"
     readonly property string defaultAnimationPreset: "smooth"
     readonly property bool defaultBarShowPinnedApps: true
+    readonly property string defaultTaskbarMiddleClickAction: "new-instance"
     readonly property bool defaultBarShowMedia: true
     readonly property bool defaultBarShowTray: true
     readonly property bool defaultEnableMusicVisualizer: true
@@ -88,6 +89,8 @@ Singleton {
     property bool showActiveWindow: false
     property bool showDate: true
     property bool barShowPinnedApps: root.defaultBarShowPinnedApps
+    // Valores soportados para taskbarMiddleClickAction: "new-instance" | "close"
+    property string taskbarMiddleClickAction: root.defaultTaskbarMiddleClickAction
     property bool barShowMedia: root.defaultBarShowMedia
     property bool barShowTray: root.defaultBarShowTray
     property bool enableMusicVisualizer: root.defaultEnableMusicVisualizer
@@ -173,6 +176,10 @@ Singleton {
 
     function _sanitizeBarPosition(value) {
         return value === "bottom" ? "bottom" : "top";
+    }
+
+    function _sanitizeTaskbarMiddleClickAction(value) {
+        return value === "close" ? "close" : "new-instance";
     }
 
     function _sanitizeBarStyle(value) {
@@ -274,15 +281,37 @@ Singleton {
     }
 
     function isPinned(desktopId) {
+        return root.pinnedIndex(desktopId) >= 0;
+    }
+
+    function pinnedIndex(desktopId) {
         const key = root._stripDesktopExt(desktopId);
         if (key.length === 0)
-            return false;
+            return -1;
         const list = root.pinnedApps || [];
         for (let i = 0; i < list.length; i++) {
             if (root._stripDesktopExt(list[i]) === key)
-                return true;
+                return i;
         }
-        return false;
+        return -1;
+    }
+
+    function movePinnedApp(fromIndex, toIndex) {
+        const list = root.pinnedApps || [];
+        const from = Number(fromIndex);
+        const to = Number(toIndex);
+        if (!isFinite(from) || !isFinite(to))
+            return false;
+        const fi = Math.trunc(from);
+        const ti = Math.trunc(to);
+        if (fi < 0 || fi >= list.length || ti < 0 || ti >= list.length || fi === ti)
+            return false;
+        const next = list.slice();
+        const moved = next.splice(fi, 1)[0];
+        next.splice(ti, 0, moved);
+        root.pinnedApps = root._sanitizePinnedApps(next);
+        root.saveUserConfig();
+        return true;
     }
 
     function setPinnedApps(list) {
@@ -387,6 +416,11 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setTaskbarMiddleClickAction(action) {
+        root.taskbarMiddleClickAction = root._sanitizeTaskbarMiddleClickAction(action);
+        root.saveUserConfig();
+    }
+
     function setBarShowMedia(enabled) {
         root.barShowMedia = Boolean(enabled);
         root.saveUserConfig();
@@ -451,6 +485,7 @@ Singleton {
         root.colorPreset = root.defaultColorPreset;
         root.animationPreset = root.defaultAnimationPreset;
         root.barShowPinnedApps = root.defaultBarShowPinnedApps;
+        root.taskbarMiddleClickAction = root.defaultTaskbarMiddleClickAction;
         root.barShowMedia = root.defaultBarShowMedia;
         root.barShowTray = root.defaultBarShowTray;
         root.enableMusicVisualizer = root.defaultEnableMusicVisualizer;
@@ -472,7 +507,7 @@ Singleton {
 
     function buildUserConfigPayload() {
         return {
-            version: 5,
+            version: 6,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -482,6 +517,7 @@ Singleton {
             colorPreset: root._sanitizeColorPreset(root.colorPreset),
             animationPreset: root._sanitizeAnimationPreset(root.animationPreset),
             barShowPinnedApps: Boolean(root.barShowPinnedApps),
+            taskbarMiddleClickAction: root._sanitizeTaskbarMiddleClickAction(root.taskbarMiddleClickAction),
             barShowMedia: Boolean(root.barShowMedia),
             barShowTray: Boolean(root.barShowTray),
             enableMusicVisualizer: Boolean(root.enableMusicVisualizer),
@@ -526,6 +562,8 @@ Singleton {
                 root.animationPreset = root._sanitizeAnimationPreset(parsed.animationPreset);
             if (typeof parsed.barShowPinnedApps === "boolean")
                 root.barShowPinnedApps = parsed.barShowPinnedApps;
+            if (typeof parsed.taskbarMiddleClickAction === "string")
+                root.taskbarMiddleClickAction = root._sanitizeTaskbarMiddleClickAction(parsed.taskbarMiddleClickAction);
             if (typeof parsed.barShowMedia === "boolean")
                 root.barShowMedia = parsed.barShowMedia;
             if (typeof parsed.barShowTray === "boolean")

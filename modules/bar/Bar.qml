@@ -114,7 +114,7 @@ PanelWindow {
         radius: Config.barFloating ? Theme.radiusLg : 0
         color: Theme.barBackground
         border.width: Config.barFloating ? Theme.borderWidth : 0
-        border.color: Theme.borderSubtle
+        border.color: Theme.glassBorderStrong
 
         // En modo acoplado, borde sutil de 1px únicamente hacia el lado de las ventanas
         Rectangle {
@@ -288,16 +288,21 @@ PanelWindow {
                         implicitHeight: appSlot.btnSize
                         width: appSlot.btnSize
                         height: appSlot.btnSize
+                        z: appMouse.dragActive ? 10 : 0
 
                         Rectangle {
                             id: appButton
                             anchors.fill: parent
                             radius: Theme.radiusSm
+                            opacity: appMouse.dragActive ? 0.85 : 1.0
                             color: appSlot.isActive
                                 ? Theme.surfaceActive
                                 : (appMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
-                            border.width: (appSlot.isActive || appMouse.containsMouse) ? Theme.borderWidth : 0
-                            border.color: appSlot.isActive ? Theme.borderStrong : Theme.borderSubtle
+                            border.width: (appSlot.isActive || appMouse.containsMouse || appMouse.dragActive) ? Theme.borderWidth : 0
+                            border.color: (appSlot.isActive || appMouse.dragActive) ? Theme.glassBorderStrong : Theme.borderSubtle
+                            transform: Translate {
+                                x: appMouse.dragActive ? Math.round(appMouse.dragOffsetX) : 0
+                            }
 
                             Behavior on color {
                                 ColorAnimation { duration: Theme.animFast }
@@ -330,6 +335,7 @@ PanelWindow {
                                     source: appSlot.modelData.iconSource
                                     asynchronous: true
                                     mipmap: true
+                                    backer.cache: true
                                 }
 
                                 Rectangle {
@@ -389,30 +395,95 @@ PanelWindow {
                                     ColorAnimation { duration: Theme.animFast }
                                 }
                             }
+                        }
 
-                            MouseArea {
-                                id: appMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: function(mouse) {
-                                    if (mouse.button === Qt.RightButton) {
-                                        barWindow.openTaskMenu(appSlot.modelData, appSlot);
-                                    } else if (mouse.button === Qt.MiddleButton) {
-                                        barWindow.closeLocalPopups();
-                                        if (appSlot.modelData.app)
-                                            AppsService.launch(appSlot.modelData.app);
-                                    } else {
-                                        barWindow.closeLocalPopups();
-                                        WindowService.handleTaskClick(appSlot.modelData);
+                        MouseArea {
+                            id: appMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                            cursorShape: appMouse.dragActive ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+                            property bool dragActive: false
+                            property bool suppressNextClick: false
+                            property real pressRowX: 0
+                            property real dragOffsetX: 0
+                            readonly property int dragThreshold: Math.round(8 * Config.uiScale)
+
+                            onPressed: function(mouse) {
+                                if (mouse.button === Qt.LeftButton && appSlot.modelData.isPinned) {
+                                    appMouse.pressRowX = appMouse.mapToItem(taskbarRow, mouse.x, mouse.y).x;
+                                    appMouse.dragActive = false;
+                                    appMouse.dragOffsetX = 0;
+                                    appMouse.suppressNextClick = false;
+                                }
+                            }
+
+                            onPositionChanged: function(mouse) {
+                                if (!(appMouse.pressedButtons & Qt.LeftButton) || !appSlot.modelData.isPinned)
+                                    return;
+                                const curX = appMouse.mapToItem(taskbarRow, mouse.x, mouse.y).x;
+                                const dx = curX - appMouse.pressRowX;
+                                if (!appMouse.dragActive && Math.abs(dx) >= appMouse.dragThreshold)
+                                    appMouse.dragActive = true;
+                                if (appMouse.dragActive)
+                                    appMouse.dragOffsetX = dx;
+                            }
+
+                            onReleased: function(mouse) {
+                                if (mouse.button !== Qt.LeftButton || !appMouse.dragActive)
+                                    return;
+                                const fromIdx = Config.pinnedIndex(appSlot.modelData.appId);
+                                const items = barWindow.taskbarItems || [];
+                                const pinnedShown = [];
+                                for (let i = 0; i < items.length; i++) {
+                                    if (items[i].isPinned)
+                                        pinnedShown.push(items[i]);
+                                }
+                                let toIdx = fromIdx;
+                                if (pinnedShown.length > 1) {
+                                    const step = appSlot.btnSize + Math.round(2 * Config.uiScale);
+                                    const droppedCenterX = appSlot.x + appSlot.width / 2 + appMouse.dragOffsetX;
+                                    const slotIdx = Math.max(0, Math.min(pinnedShown.length - 1, Math.floor(droppedCenterX / step)));
+                                    toIdx = Config.pinnedIndex(pinnedShown[slotIdx].appId);
+                                }
+                                appMouse.dragActive = false;
+                                appMouse.dragOffsetX = 0;
+                                appMouse.suppressNextClick = true;
+                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx)
+                                    Config.movePinnedApp(fromIdx, toIdx);
+                            }
+
+                            onCanceled: {
+                                appMouse.dragActive = false;
+                                appMouse.dragOffsetX = 0;
+                                appMouse.suppressNextClick = false;
+                            }
+
+                            onClicked: function(mouse) {
+                                if (mouse.button === Qt.LeftButton && appMouse.suppressNextClick) {
+                                    appMouse.suppressNextClick = false;
+                                    return;
+                                }
+                                if (mouse.button === Qt.RightButton) {
+                                    barWindow.openTaskMenu(appSlot.modelData, appSlot);
+                                } else if (mouse.button === Qt.MiddleButton) {
+                                    barWindow.closeLocalPopups();
+                                    if (Config.taskbarMiddleClickAction === "close") {
+                                        if (appSlot.isRunning)
+                                            WindowService.closeTaskWindow(appSlot.modelData);
+                                    } else if (appSlot.modelData.app) {
+                                        AppsService.launch(appSlot.modelData.app);
                                     }
+                                } else {
+                                    barWindow.closeLocalPopups();
+                                    WindowService.handleTaskClick(appSlot.modelData);
                                 }
                             }
                         }
 
                         PopupWindow {
-                            visible: appMouse.containsMouse && !barWindow.taskMenuOpen
+                            visible: appMouse.containsMouse && !barWindow.taskMenuOpen && !appMouse.dragActive
                             color: Theme.transparent
                             implicitWidth: Math.round(appTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(appTipText.implicitHeight + Math.round(10 * Config.uiScale))
@@ -713,15 +784,23 @@ PanelWindow {
                 }
             }
 
-            // Volumen (PipeWire): clic silencia, rueda sube/baja
+            // Volumen (PipeWire): clic/clic medio silencia, rueda sube/baja en pasos de 5% con OSD
             BarPill {
                 id: volumePill
                 horizontalPadding: Math.round(10 * Config.uiScale)
 
-                onClicked: SystemService.toggleMute()
+                onClicked: {
+                    SystemService.toggleMute();
+                    OsdService.showVolumeFeedback();
+                }
+                onMiddleClicked: {
+                    SystemService.toggleMute();
+                    OsdService.showVolumeFeedback();
+                }
                 onWheelScrolled: function(angleDeltaY) {
                     const step = angleDeltaY > 0 ? Config.volumeStep : -Config.volumeStep;
                     SystemService.adjustVolume(step);
+                    OsdService.showVolumeFeedback();
                 }
 
                 RowLayout {

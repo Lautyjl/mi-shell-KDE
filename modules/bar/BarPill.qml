@@ -16,6 +16,7 @@ Rectangle {
     property string tooltipText: ""
 
     signal clicked()
+    signal middleClicked()
     signal wheelScrolled(real angleDeltaY)
 
     readonly property bool hovered: mouseArea.containsMouse
@@ -58,11 +59,15 @@ Rectangle {
         anchors.fill: parent
         enabled: root.interactive || root.tooltipText.length > 0
         hoverEnabled: true
-        acceptedButtons: root.interactive ? Qt.LeftButton : Qt.NoButton
+        acceptedButtons: root.interactive ? (Qt.LeftButton | Qt.MiddleButton) : Qt.NoButton
         cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
 
-        onClicked: {
-            if (root.interactive)
+        onClicked: function(mouse) {
+            if (!root.interactive)
+                return;
+            if (mouse.button === Qt.MiddleButton)
+                root.middleClicked();
+            else if (mouse.button === Qt.LeftButton)
                 root.clicked();
         }
         onWheel: function(wheel) {

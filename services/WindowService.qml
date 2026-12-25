@@ -436,4 +436,27 @@ Singleton {
         }
         root.closeWindow(wins[0].id);
     }
+
+    function closeAppWindow(app) {
+        if (!app || !app.id)
+            return;
+        const targetKey = root._stripDesktopExt(app.id);
+        const wins = root.windows || [];
+        let fallbackId = "";
+        for (let i = 0; i < wins.length; i++) {
+            const w = wins[i];
+            const resolved = root._resolveAppForWindow(w);
+            const key = root._canonicalWindowKey(w, resolved);
+            if (key !== targetKey)
+                continue;
+            if (w.active) {
+                root.closeWindow(w.id);
+                return;
+            }
+            if (fallbackId.length === 0)
+                fallbackId = String(w.id || "");
+        }
+        if (fallbackId.length > 0)
+            root.closeWindow(fallbackId);
+    }
 }

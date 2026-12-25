@@ -90,6 +90,21 @@ Singleton {
         root.active = false;
     }
 
+    function showVolumeFeedback() {
+        if (!Config.enableOsd && !Config.enableDynamicIsland)
+            return;
+        if (!SystemService.audioAvailable)
+            return;
+        const pct = SystemService.volumePercent;
+        const muted = Boolean(SystemService.isMuted);
+        root._lastVolPct = pct;
+        root._lastMuted = muted;
+        const icon = root._volumeIconName(pct, muted);
+        const label = muted ? "Silenciado" : "Volumen";
+        const valText = muted ? "Mute" : (pct + "%");
+        root.show("volume", icon, label, muted ? 0.0 : (pct / 100.0), muted, true, valText);
+    }
+
     function _checkVolumeChange() {
         const avail = Boolean(SystemService.audioAvailable);
         const pct = SystemService.volumePercent;

@@ -18,7 +18,7 @@ PanelWindow {
     Behavior on openProgress {
         NumberAnimation {
             duration: root.open ? Theme.animNormal : Theme.animFast
-            easing.type: root.open ? Easing.OutCubic : Easing.InCubic
+            easing.type: Easing.OutCubic
         }
     }
 
@@ -147,6 +147,18 @@ PanelWindow {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        }
+
+        // Brillo interior superior sutil para acabado cristalino
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
+            anchors.left: parent.left
+            anchors.leftMargin: parent.radius
+            anchors.right: parent.right
+            anchors.rightMargin: parent.radius
+            height: Theme.borderWidth
+            color: Theme.glassInnerHighlight
         }
 
         ColumnLayout {
@@ -602,6 +614,77 @@ PanelWindow {
                                     SettingsSwitch {
                                         checked: Config.barShowPinnedApps
                                         onToggled: function(nextValue) { Config.setBarShowPinnedApps(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // Acción de clic del medio en barra de tareas (y Dock)
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Clic del medio en barra de tareas"
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Repeater {
+                                            model: [
+                                                { label: "Nueva instancia", value: "new-instance" },
+                                                { label: "Cerrar ventana", value: "close" }
+                                            ]
+
+                                            Rectangle {
+                                                id: midClickBtn
+                                                required property var modelData
+                                                readonly property bool selected: Config.taskbarMiddleClickAction === midClickBtn.modelData.value
+
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: midClickBtn.selected
+                                                    ? Theme.surfaceAccent
+                                                    : (midClickMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                                border.width: Theme.borderWidth
+                                                border.color: midClickBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
+
+                                                Behavior on color {
+                                                    ColorAnimation { duration: Theme.animFast }
+                                                }
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: midClickBtn.modelData.label
+                                                    renderType: Text.NativeRendering
+                                                    color: midClickBtn.selected ? Theme.textInverse : Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    font.weight: midClickBtn.selected ? Font.DemiBold : Font.Normal
+                                                }
+
+                                                MouseArea {
+                                                    id: midClickMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: Config.setTaskbarMiddleClickAction(midClickBtn.modelData.value)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 

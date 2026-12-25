@@ -217,7 +217,9 @@ Singleton {
 
     function adjustVolume(delta) {
         if (root.audioAvailable) {
-            root.setVolume(root.audioSink.audio.volume + delta);
+            const raw = root.audioSink.audio.volume + delta;
+            const rounded = Math.round(raw * 100) / 100;
+            root.setVolume(rounded);
         } else {
             const pct = Math.round(Math.abs(delta) * 100);
             const dir = delta >= 0 ? "+" : "-";
