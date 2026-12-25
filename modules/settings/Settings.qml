@@ -48,6 +48,7 @@ PanelWindow {
         Math.min(1.0, (Config.panelOpacity - root.minPanelOpacity) / root.panelOpacitySpan)
     )
     property bool weatherSearchSubmitted: false
+    property string icalDraftUrl: ""
 
     signal closeRequested()
 
@@ -83,6 +84,8 @@ PanelWindow {
         if (root.open) {
             root.confirmingReset = false;
             root.weatherSearchSubmitted = false;
+            root.icalDraftUrl = Config.icalUrl;
+            icalUrlInput.text = Config.icalUrl;
             KdeThemeService.refresh();
             if (Config.enableNotifications)
                 NotificationService.refreshDaemonStatus();
@@ -1822,6 +1825,219 @@ PanelWindow {
                             }
                         }
 
+                        // === SECCIÓN: EVENTOS iCAL ===
+                        Text {
+                            text: "EVENTOS DEL CALENDARIO (iCAL)"
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: Math.round(icalSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
+                            radius: Theme.radiusMd
+                            color: Theme.glassCardBackground
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorderSubtle
+
+                            ColumnLayout {
+                                id: icalSectionCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
+                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                                // Interruptor de eventos iCal
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Mostrar eventos en el Hub Central"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: {
+                                                if (!Config.enableCalendarEvents)
+                                                    return "Desactivado";
+                                                if (!CalendarEventsService.hasUrl)
+                                                    return "Sin URL .ics configurada";
+                                                if (CalendarEventsService.loading)
+                                                    return "Actualizando eventos...";
+                                                if (CalendarEventsService.error)
+                                                    return CalendarEventsService.errorMessage || "Error al cargar el feed";
+                                                if (CalendarEventsService.lastUpdatedText.length > 0)
+                                                    return `${CalendarEventsService.eventCount} evento(s) · Actualizado ${CalendarEventsService.lastUpdatedText}`;
+                                                return "Feed configurado";
+                                            }
+                                            renderType: Text.NativeRendering
+                                            color: (Config.enableCalendarEvents && CalendarEventsService.error)
+                                                ? Theme.danger
+                                                : Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    SettingsSwitch {
+                                        checked: Config.enableCalendarEvents
+                                        onToggled: function(nextValue) { Config.setEnableCalendarEvents(nextValue); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: Config.enableCalendarEvents
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.borderWidth
+                                    color: Theme.divider
+                                }
+
+                                // URL de suscripción iCal (.ics) + botón probar/refrescar
+                                ColumnLayout {
+                                    visible: Config.enableCalendarEvents
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "URL de suscripción .ics (Google Calendar, etc.)"
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textSecondary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.glassOverlayBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: icalUrlInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+
+                                            TextInput {
+                                                id: icalUrlInput
+                                                anchors.fill: parent
+                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                selectionColor: Theme.surfaceActive
+                                                selectedTextColor: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                clip: true
+                                                onTextChanged: root.icalDraftUrl = text
+
+                                                Keys.onReturnPressed: function(event) {
+                                                    Config.setIcalUrl(icalUrlInput.text);
+                                                    if (String(icalUrlInput.text || "").trim().length > 0)
+                                                        CalendarEventsService.refresh();
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEnterPressed: function(event) {
+                                                    Config.setIcalUrl(icalUrlInput.text);
+                                                    if (String(icalUrlInput.text || "").trim().length > 0)
+                                                        CalendarEventsService.refresh();
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                                Keys.onEscapePressed: function(event) {
+                                                    card.forceActiveFocus();
+                                                    event.accepted = true;
+                                                }
+                                            }
+
+                                            Text {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                verticalAlignment: Text.AlignVCenter
+                                                visible: icalUrlInput.text.length === 0
+                                                text: "https://calendar.google.com/.../basic.ics"
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textMuted
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
+                                            implicitWidth: Math.round(icalTestLabel.implicitWidth + Math.round(18 * Config.uiScale))
+                                            radius: Theme.radiusSm
+                                            color: icalTestMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: icalTestMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+                                            opacity: CalendarEventsService.loading ? Theme.mutedOpacity : 1.0
+
+                                            Text {
+                                                id: icalTestLabel
+                                                anchors.centerIn: parent
+                                                text: CalendarEventsService.loading ? "..." : "Probar"
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                font.weight: Font.Medium
+                                            }
+
+                                            MouseArea {
+                                                id: icalTestMouse
+                                                anchors.fill: parent
+                                                enabled: !CalendarEventsService.loading
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const trimmed = String(icalUrlInput.text || "").trim();
+                                                    if (trimmed !== Config.icalUrl)
+                                                        Config.setIcalUrl(trimmed);
+                                                    else if (trimmed.length > 0)
+                                                        CalendarEventsService.refresh();
+                                                    card.forceActiveFocus();
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        text: "Pegá la dirección pública o secreta en formato iCal. Se refresca automáticamente cada 30 minutos; dejalo vacío para desactivar las consultas."
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                                    }
+                                }
+                            }
+                        }
+
                         // === RESTABLECER ===
                         Rectangle {
                             Layout.fillWidth: true
@@ -1919,6 +2135,8 @@ PanelWindow {
                                         onClicked: {
                                             if (root.confirmingReset) {
                                                 Config.resetToDefaults();
+                                                root.icalDraftUrl = Config.icalUrl;
+                                                icalUrlInput.text = Config.icalUrl;
                                                 root.confirmingReset = false;
                                             } else {
                                                 root.confirmingReset = true;

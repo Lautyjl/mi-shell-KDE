@@ -11,6 +11,8 @@ PanelWindow {
     id: barWindow
 
     property bool calendarOpen: false
+    property string calendarFocusSection: "calendar"
+    property bool hardwareOpen: false
     property bool sessionOpen: false
     property bool musicOpen: false
     property bool controlCenterOpen: false
@@ -25,6 +27,7 @@ PanelWindow {
 
     signal launcherRequested()
     signal controlCenterRequested()
+    signal settingsRequested()
     signal notificationsHistoryRequested()
 
     readonly property bool isBottom: Config.barPosition === "bottom"
@@ -41,6 +44,7 @@ PanelWindow {
 
     function closeLocalPopups() {
         barWindow.calendarOpen = false;
+        barWindow.hardwareOpen = false;
         barWindow.sessionOpen = false;
         barWindow.musicOpen = false;
         barWindow.taskMenuOpen = false;
@@ -49,6 +53,16 @@ PanelWindow {
         barWindow.trayMenuOpen = false;
         barWindow.trayMenuItem = null;
         barWindow.trayMenuAnchor = null;
+    }
+
+    function toggleHubNotifications() {
+        if (barWindow.calendarOpen && barWindow.calendarFocusSection === "notifications") {
+            barWindow.calendarOpen = false;
+            return;
+        }
+        barWindow.closeLocalPopups();
+        barWindow.calendarFocusSection = "notifications";
+        barWindow.calendarOpen = true;
     }
 
     function openTrayMenu(trayItem, anchor) {
@@ -564,9 +578,12 @@ PanelWindow {
                 horizontalPadding: Math.round(12 * Config.uiScale)
 
                 onClicked: {
-                    const next = !barWindow.calendarOpen;
+                    const shouldClose = barWindow.calendarOpen && barWindow.calendarFocusSection === "calendar";
                     barWindow.closeLocalPopups();
-                    barWindow.calendarOpen = next;
+                    if (!shouldClose) {
+                        barWindow.calendarFocusSection = "calendar";
+                        barWindow.calendarOpen = true;
+                    }
                 }
 
                 RowLayout {
@@ -720,16 +737,29 @@ PanelWindow {
                 onItemActivated: barWindow.closeLocalPopups()
             }
 
-            // CPU y RAM
+            // CPU, RAM y GPU (clic abre el popup de rendimiento con historial)
             BarPill {
                 id: statsPill
                 hostWindow: barWindow
                 visible: Config.showCpuRam
-                interactive: false
+                active: barWindow.hardwareOpen
                 horizontalPadding: Math.round(10 * Config.uiScale)
-                tooltipText: SystemService.ramTotalGb > 0
-                    ? `RAM: ${SystemService.ramUsedGb.toFixed(1)} / ${SystemService.ramTotalGb.toFixed(1)} GB`
-                    : ""
+                tooltipText: {
+                    const parts = [];
+                    if (SystemService.hasCpuTemp)
+                        parts.push(`CPU ${Math.round(SystemService.cpuTempC)}°C`);
+                    if (SystemService.ramTotalGb > 0)
+                        parts.push(`RAM ${SystemService.ramUsedGb.toFixed(1)}/${SystemService.ramTotalGb.toFixed(1)} GiB`);
+                    if (SystemService.gpuAvailable && SystemService.hasGpuTempEdge)
+                        parts.push(`GPU ${Math.round(SystemService.gpuTempEdgeC)}°C`);
+                    return parts.join(" · ");
+                }
+
+                onClicked: {
+                    const next = !barWindow.hardwareOpen;
+                    barWindow.closeLocalPopups();
+                    barWindow.hardwareOpen = next;
+                }
 
                 RowLayout {
                     spacing: Math.round(Theme.spacingSm * Config.uiScale)
@@ -775,6 +805,35 @@ PanelWindow {
 
                         Text {
                             text: `${String(SystemService.ramUsage).padStart(2, "0")}%`
+                            renderType: Text.NativeRendering
+                            color: Theme.textPrimary
+                            font.family: Theme.monoFamily
+                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: SystemService.gpuAvailable && SystemService.hasGpuUsage
+                        implicitWidth: Theme.borderWidth
+                        implicitHeight: Math.round(12 * Config.uiScale)
+                        color: Theme.divider
+                    }
+
+                    RowLayout {
+                        visible: SystemService.gpuAvailable && SystemService.hasGpuUsage
+                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                        Text {
+                            text: "GPU"
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.Medium
+                        }
+
+                        Text {
+                            text: `${String(SystemService.gpuUsage).padStart(2, "0")}%`
                             renderType: Text.NativeRendering
                             color: Theme.textPrimary
                             font.family: Theme.monoFamily
@@ -830,12 +889,12 @@ PanelWindow {
                 }
             }
 
-            // Botón discreto de historial de notificaciones (Fase 8)
+            // Botón discreto de notificaciones (abre el Hub Central enfocado en Notificaciones)
             BarPill {
                 id: bellPill
                 hostWindow: barWindow
                 visible: Config.enableNotifications
-                active: NotificationService.historyOpen
+                active: barWindow.calendarOpen && barWindow.calendarFocusSection === "notifications"
                 horizontalPadding: Math.round(9 * Config.uiScale)
                 tooltipText: Config.doNotDisturb
                     ? "Notificaciones (No molestar)"
@@ -844,7 +903,6 @@ PanelWindow {
                         : "Notificaciones")
 
                 onClicked: {
-                    barWindow.closeLocalPopups();
                     barWindow.notificationsHistoryRequested();
                 }
 
@@ -920,7 +978,19 @@ PanelWindow {
         barWindow: barWindow
         anchorItem: clockPill
         open: barWindow.calendarOpen
+        focusSection: barWindow.calendarFocusSection
         onCloseRequested: barWindow.calendarOpen = false
+        onSettingsRequested: {
+            barWindow.calendarOpen = false;
+            barWindow.settingsRequested();
+        }
+    }
+
+    HardwarePopup {
+        barWindow: barWindow
+        anchorItem: statsPill
+        open: barWindow.hardwareOpen
+        onCloseRequested: barWindow.hardwareOpen = false
     }
 
     MusicPopup {

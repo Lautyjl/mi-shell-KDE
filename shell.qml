@@ -63,15 +63,15 @@ ShellRoot {
     function toggleNotificationsHistory() {
         if (!Config.enableNotifications)
             return;
-        if (!NotificationService.historyOpen) {
-            root.controlCenterOpen = false;
-            root.settingsOpen = false;
-            if (launcherLoader.item)
-                launcherLoader.item.close();
-            if (barLoader.item)
-                barLoader.item.closeLocalPopups();
+        root.controlCenterOpen = false;
+        root.settingsOpen = false;
+        if (launcherLoader.item)
+            launcherLoader.item.close();
+        if (barLoader.item) {
+            barLoader.item.toggleHubNotifications();
+        } else {
+            NotificationService.toggleHistory();
         }
-        NotificationService.toggleHistory();
     }
 
     // Barra única principal minimalista (Fase 1 + apps ancladas y música MPRIS)
@@ -82,6 +82,7 @@ ShellRoot {
             controlCenterOpen: root.controlCenterOpen
             onLauncherRequested: root.toggleLauncher()
             onControlCenterRequested: root.toggleControlCenter()
+            onSettingsRequested: root.toggleSettings()
             onNotificationsHistoryRequested: root.toggleNotificationsHistory()
         }
     }
@@ -137,22 +138,12 @@ ShellRoot {
         }
     }
 
-    // Popups de notificaciones (Fase 8)
+    // Popups de notificaciones (Fase 8; el historial vive integrado en el Hub Central de CalendarPopup)
     Loader {
         id: notifPopupsLoader
         active: Config.enableNotifications
         sourceComponent: NotificationPopups {
             barWindow: barLoader.item
-        }
-    }
-
-    // Historial de notificaciones (Fase 8)
-    Loader {
-        id: notifHistoryLoader
-        active: Config.enableNotifications
-        sourceComponent: NotificationHistory {
-            barWindow: barLoader.item
-            onCloseRequested: NotificationService.closeHistory()
         }
     }
 

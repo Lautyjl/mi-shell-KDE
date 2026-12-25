@@ -43,6 +43,8 @@ Singleton {
     readonly property string defaultWeatherCity: "Quilmes"
     readonly property real defaultWeatherLat: -34.7206
     readonly property real defaultWeatherLon: -58.2546
+    readonly property bool defaultEnableCalendarEvents: true
+    readonly property string defaultIcalUrl: ""
     readonly property var defaultPinnedApps: [
         "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
         "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
@@ -63,6 +65,7 @@ Singleton {
     property bool doNotDisturb: root.defaultDoNotDisturb
     property bool enableDynamicIsland: root.defaultEnableDynamicIsland
     property bool enableWeather: root.defaultEnableWeather
+    property bool enableCalendarEvents: root.defaultEnableCalendarEvents
 
     // Posición, escala y estilo general
     // Valores soportados para barPosition: "top" | "bottom"
@@ -119,6 +122,10 @@ Singleton {
     property real weatherLat: root.defaultWeatherLat
     property real weatherLon: root.defaultWeatherLon
     property int weatherRefreshIntervalMs: 30 * 60 * 1000
+
+    // Configuración de eventos iCal en Hub Central (Fase 11A)
+    property string icalUrl: root.defaultIcalUrl
+    property int calendarEventsRefreshIntervalMs: 30 * 60 * 1000
 
     // Aplicaciones ancladas compartidas (barra única y dock opcional)
     // IDs .desktop reales instalados en Fedora
@@ -241,6 +248,13 @@ Singleton {
         if (!isFinite(n))
             return root.defaultWeatherLon;
         return Math.round(Math.max(-180, Math.min(180, n)) * 10000) / 10000;
+    }
+
+    function _sanitizeIcalUrl(value) {
+        const s = String(value || "").trim();
+        if (s.length === 0)
+            return "";
+        return s.slice(0, 2048);
     }
 
     function _sanitizeDockBottomOffset(value) {
@@ -411,6 +425,16 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setEnableCalendarEvents(enabled) {
+        root.enableCalendarEvents = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setIcalUrl(url) {
+        root.icalUrl = root._sanitizeIcalUrl(url);
+        root.saveUserConfig();
+    }
+
     function setBarShowPinnedApps(enabled) {
         root.barShowPinnedApps = Boolean(enabled);
         root.saveUserConfig();
@@ -501,13 +525,15 @@ Singleton {
         root.weatherCity = root.defaultWeatherCity;
         root.weatherLat = root.defaultWeatherLat;
         root.weatherLon = root.defaultWeatherLon;
+        root.enableCalendarEvents = root.defaultEnableCalendarEvents;
+        root.icalUrl = root.defaultIcalUrl;
         root.pinnedApps = root.defaultPinnedApps.slice();
         root.saveUserConfig();
     }
 
     function buildUserConfigPayload() {
         return {
-            version: 6,
+            version: 7,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -533,6 +559,8 @@ Singleton {
             weatherCity: root._sanitizeWeatherCity(root.weatherCity),
             weatherLat: root._sanitizeWeatherLat(root.weatherLat),
             weatherLon: root._sanitizeWeatherLon(root.weatherLon),
+            enableCalendarEvents: Boolean(root.enableCalendarEvents),
+            icalUrl: root._sanitizeIcalUrl(root.icalUrl),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
     }
@@ -594,6 +622,10 @@ Singleton {
                 root.weatherLat = root._sanitizeWeatherLat(parsed.weatherLat);
             if (typeof parsed.weatherLon === "number")
                 root.weatherLon = root._sanitizeWeatherLon(parsed.weatherLon);
+            if (typeof parsed.enableCalendarEvents === "boolean")
+                root.enableCalendarEvents = parsed.enableCalendarEvents;
+            if (typeof parsed.icalUrl === "string")
+                root.icalUrl = root._sanitizeIcalUrl(parsed.icalUrl);
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {
