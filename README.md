@@ -35,7 +35,6 @@ mi-shell-KDE/
 │   ├── AppsService.qml         # Aplicaciones reales (.desktop sistema, usuario y Flatpak)
 │   ├── ClipboardService.qml    # Historial del portapapeles nativo (wl-clipboard con reconexión)
 │   ├── WeatherService.qml      # Clima actual y geocodificación (Open-Meteo, cada 30 min)
-│   ├── CalcService.qml         # Evaluador aritmético seguro en JS puro (sin eval/Function)
 │   ├── MediaService.qml        # Control de reproductores MPRIS (metadatos, seek, selector)
 │   ├── NetworkService.qml      # Red Wi-Fi/Ethernet vía nmcli (toggle + lista de redes)
 │   ├── BluetoothService.qml    # Adaptador y dispositivos emparejados vía bluetoothctl
@@ -261,7 +260,16 @@ quickshell ipc -c mi-shell-KDE call island collapse
 - **Estabilidad de `ClipboardService.qml`:** arranque explícito desde `shell.qml` y reintento automático con backoff ante arranque temprano de Wayland o salida inesperada de `wl-paste`, manteniendo 0 procesos huérfanos al cerrar la shell.
 - **Transparencias globales ("Glass"):** `Config.panelOpacity` (`0.82` por defecto, rango `0.45`–`1.00`) y tokens translúcidos en `theme/Theme.qml` (`glassSurface`, `glassCardBackground`, `glassCardHoverBackground`, `glassOverlayBackground`, `glassBorderSubtle`, `glassBorderStrong`) aplicados en todos los popups, tarjetas y overlays, con slider en vivo en **Configuración**.
 - **Clima minimalista en calendario (`WeatherService.qml`):** Open-Meteo sin API key (temperatura, sensación térmica, máxima/mínima, descripción corta en español e iconos vectoriales monocromos cada 30 min), configurable con `enableWeather` y buscador de ciudad en **Configuración** (geocodificación de Open-Meteo). Por defecto: `Quilmes` (`-34.7206, -58.2546`).
-- **Calculadora rápida en Launcher (`CalcService.qml`):** parser aritmético recursivo puro en JavaScript (sin `eval()` ni `Function`) que soporta `+`, `-`, `*`, `/`, `%`, `^`, paréntesis y decimales con coma o punto. Muestra tarjeta arriba de todo en **Aplicaciones** y copia el resultado al portapapeles con `Enter` o clic.
+- **Calculadora rápida en Launcher (`CalcService.qml`):** *(removida en Fase 10 para mantener el Launcher enfocado en Aplicaciones y Portapapeles)*.
+
+## Fase 10 — Fluidez visual, estética Glass, limpieza del Launcher y QoL en barra de tareas
+
+- **Animaciones ágiles ("Snappy") y apertura instantánea:** duraciones recortadas en `theme/Theme.qml` (`"smooth"`: `85/120/180 ms`, `"snappy"`: `60/90/130 ms`, `Easing.OutCubic`, `animSlideOffset: 6`). `Launcher.qml` y `ControlCenter.qml` difieren el refresco de procesos externos tras el primer frame, `IconImage` usa `asynchronous: true` + `backer.cache: true` en toda la shell y la lista del launcher usa `cacheBuffer`.
+- **Acabado cristalino ("Glass") sin hacks:** Quickshell `0.2.1` (`0.2.1^git20260209.dacfa9d-6.fc45`) no expone `org_kde_kwin_blur` ni `ext_background_effect_v1` sobre `PanelWindow` / `WlrLayershell`, por lo que se pulió el acabado en `theme/Theme.qml` (bordes translúcidos más definidos y línea superior de brillo interior `glassInnerHighlight` en popups/overlays) para mejor contraste tanto sobre fondos claros como oscuros.
+- **Launcher enfocado:** se eliminó `services/CalcService.qml`, la tarjeta/lógica de calculadora en `modules/launcher/Launcher.qml` y el glifo `calc` en `LauncherGlyph.qml`.
+- **Volumen con rueda y clic medio en la barra:** girar la rueda sobre el indicador de volumen ajusta en pasos limpios de `5%` (`0%`–`100%`) y dispara el OSD propio; el clic izquierdo o clic del medio alterna silenciar/activar audio (`mute`) mostrando también el OSD.
+- **Clic del medio en barra de tareas y Dock:** nueva preferencia persistida `Config.taskbarMiddleClickAction` (`"new-instance"` por defecto / `"close"`, `user-config.json` v6, configurable en **Configuración → BARRA**). Lanza una nueva instancia vía `AppsService.launch` o cierra la ventana activa de la app vía `WindowService`.
+- **Reordenar apps ancladas desde la UI:** `Config.movePinnedApp(fromIndex, toIndex)` con validación de límites y guardado atómico. Disponible tanto desde `TaskContextMenu.qml` (**Mover a la izquierda** / **Mover a la derecha**, deshabilitadas en los extremos) como mediante arrastre horizontal directo en la barra (umbral de movimiento de `8 px` escalados para no interferir con clics normales).
 
 ## Uso diario en KDE Plasma
 
