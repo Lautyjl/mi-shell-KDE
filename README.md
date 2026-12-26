@@ -44,6 +44,7 @@ mi-shell-KDE/
 │   ├── WindowService.qml       # Ventanas abiertas y tareas reales (KWin 6 bridge)
 │   ├── ObsService.qml          # Estado y control de OBS Studio WebSocket v5 (vía Rust)
 │   ├── KdeThemeService.qml     # Lectura reactiva del color de énfasis desde kdeglobals
+│   ├── WallpaperThemeService.qml # Paleta dinámica oscura desde el fondo activo (imagen o video)
 │   ├── AudioVisualizerService.qml # Ecualizador en vivo con cava (solo mientras reproduce)
 │   ├── OsdService.qml          # Estado centralizado del OSD (volumen, mic, Luz nocturna)
 │   └── NotificationService.qml # NotificationServer (con chequeo D-Bus) + historial y DND
@@ -155,7 +156,7 @@ El launcher (`modules/launcher/`) lee las aplicaciones reales instaladas en Fedo
 - **`Enter`:** abre la aplicación seleccionada, copia el resultado de la calculadora (si escribiste una expresión aritmética) o vuelve a copiar el elemento del portapapeles.
 - **`Tab`:** alterna entre las pestañas **Aplicaciones** y **Portapapeles**.
 - **Anclar/desanclar apps desde el launcher:** clic en el icono de **pin** de la fila o **clic derecho** sobre la aplicación (se sincroniza al instante con la barra y `user-config.json`).
-- **`Esc` o clic afuera:** cierra el launcher.
+- **`Meta / Esc` o clic afuera:** cierra el launcher (soltar `Meta` sola lo cierra con margen de gracia anti-rebote, sin afectar combos como `Meta+Tab` o `Meta+L`).
 
 ### Control por IPC (para atajos de teclado en KDE)
 Con la shell en ejecución podés invocar el launcher desde terminal o desde **Preferencias del sistema → Teclado → Atajos → Añadir nuevo → Comando o guion**:
@@ -213,7 +214,7 @@ quickshell ipc -c mi-shell-KDE call settings toggle
 Todos los cambios se aplican en vivo y se guardan automáticamente fuera del repositorio en `~/.config/mi-shell-KDE/user-config.json`:
 - **Barra:** `barPosition` (`"top"` / `"bottom"`), `barStyle` (`"docked"` acoplada sin espacio muerto / `"floating"` flotante), `barFloatingMargin` (`2`–`24 px`, visible en modo flotante), `uiScale` (`0.9`, `1.0`, `1.1`, `1.15`, `1.25`), `barOpacity` (`0.40` – `1.00`), `panelOpacity` (`0.45` – `1.00`, efecto glass global en popups, tarjetas y overlays).
 - **Interruptores:** `barShowPinnedApps`, `barShowMedia`, `barShowTray`, `enableMusicVisualizer` (ecualizador con `cava`), `enableDock`, `dockAutoHide`, `syncKdeAccent`, `enableOsd`, `enableNotifications`, `doNotDisturb`, `enableDynamicIsland` y `enableWeather` (con buscador de ciudad vía Open-Meteo).
-- **Apariencia y animaciones (Fase 6):** `colorPreset` (`"monochrome"`, `"tokyo-night"`, `"catppuccin-mocha"`, `"nord"`, `"gruvbox-dark"`) con muestras visuales, `animationPreset` (`"smooth"`, `"snappy"`, `"none"`) y botón directo **"Efectos de ventanas de KDE"** (`kcmshell6 kcm_kwin_effects`).
+- **Apariencia y animaciones (Fase 6):** `colorPreset` (`"monochrome"`, `"tokyo-night"`, `"catppuccin-mocha"`, `"nord"`, `"gruvbox-dark"`, `"dynamic"`) con muestras visuales, `animationPreset` (`"smooth"`, `"snappy"`, `"none"`) y botón directo **"Efectos de ventanas de KDE"** (`kcmshell6 kcm_kwin_effects`). En modo **Dinámica (Fondo)**, `WallpaperThemeService.qml` detecta fondos estáticos (`org.kde.image` / `org.kde.slideshow`) y animados (`luisbocanegra.smart.video.wallpaper.reborn` vía `ffmpeg`, extrayendo un único fotograma cacheado por ruta y `mtime`), deriva una paleta oscura con contraste WCAG AA, muestra vista previa de colores y botón **Reanalizar fondo**.
 - `dockBottomOffset` y `pinnedApps`.
 - Botón **"Restaurar valores por defecto"** con confirmación inline (`Config.resetToDefaults()`).
 
@@ -231,7 +232,7 @@ Con `syncKdeAccent` activado (apagado por defecto para conservar el acento de ca
 - Antes de montar `NotificationServer`, el servicio comprueba vía D-Bus quién posee `org.freedesktop.Notifications`:
   - Si está libre (como ocurre cuando el applet de notificaciones de Plasma no está activo), toma el bus automáticamente (`daemonActive: true`).
   - Si `plasmashell` u otro daemon (`dunst`, `mako`, etc.) ya lo tiene tomado, **no cuelga ni ensucia los logs**: muestra el propietario real (`conflictOwner`) en **Configuración** y en el historial con un botón para reintentar.
-- **Popups (toasts):** esquina superior derecha respetando `barPosition` y `popupEdgeOffset` (máximo 4 visibles), icono real, urgencia sutil, botones de acción reales si la app los incluye, cierre con clic y pausa del temporizador al pasar el mouse.
+- **Popups (toasts):** esquina superior derecha con `barPosition: "top"` o esquina inferior derecha (apilado invertido sobre la barra) con `barPosition: "bottom"`, respetando `popupEdgeOffset` (máximo 4 visibles), icono real, urgencia sutil, botones de acción reales si la app los incluye, auto-cierre centralizado en `NotificationService` (normalizado entre `3 s` y `15 s`, `5 s` por defecto, conservando siempre el aviso en el historial), cierre con clic y pausa del temporizador al pasar el mouse.
 - **No molestar (`doNotDisturb`):** toggle persistido disponible en **Ajustes Rápidos**, **Configuración** y el historial; silencia los popups pero sigue guardando las notificaciones en el historial.
 - **Cómo ceder el bus desde KDE Plasma (si en alguna sesión `plasmashell` toma `org.freedesktop.Notifications`):**
   1. Clic derecho en el panel nativo de Plasma → *Entrar en modo de edición*.
