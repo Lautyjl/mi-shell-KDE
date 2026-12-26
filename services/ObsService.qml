@@ -14,6 +14,8 @@ Singleton {
     property real displayTimeMs: 0
     property bool authError: false
     property string errorCode: ""
+    property string lastError: ""
+    property bool busy: false
     property bool launching: false
 
     readonly property bool isActive: root.connected && (root.recording || root.paused)
@@ -101,6 +103,14 @@ Singleton {
         onTriggered: root.launching = false
     }
 
+    // Evita dobles clics accidentales que envíen dos toggles seguidos
+    Timer {
+        id: busyTimer
+        interval: 350
+        repeat: false
+        onTriggered: root.busy = false
+    }
+
     // Reloj local de 1 s para el cronómetro mientras OBS graba sin generar tráfico IPC
     Timer {
         id: elapsedTickTimer
@@ -117,14 +127,27 @@ Singleton {
         const nextRecording = nextConnected && Boolean(data.recording);
         const nextPaused = nextRecording && Boolean(data.paused);
         const err = String(data.error || "");
+        const nextLastError = nextConnected ? String(data.lastError || "") : "";
         const ms = Number(data.recordTimeMs);
         const safeMs = (nextRecording && isFinite(ms) && ms >= 0) ? ms : 0;
+        const stateChanged = (
+            nextConnected !== root.connected
+            || nextRecording !== root.recording
+            || nextPaused !== root.paused
+            || nextLastError !== root.lastError
+        );
 
         root.connected = nextConnected;
         root.recording = nextRecording;
         root.paused = nextPaused;
         root.errorCode = err;
         root.authError = (err === "auth");
+        root.lastError = nextLastError;
+
+        if (root.busy && (!nextConnected || stateChanged)) {
+            busyTimer.stop();
+            root.busy = false;
+        }
 
         if (nextConnected) {
             root.launching = false;
@@ -168,16 +191,23 @@ Singleton {
         });
     }
 
-    function toggleRecord() {
-        if (!Config.enableObsControl || !root.connected)
+    function _dispatchControl(action) {
+        if (!Config.enableObsControl || !root.connected || root.busy)
             return;
-        WindowService.sendObsCommand({ action: "obs_toggle_record" });
+        root.busy = true;
+        busyTimer.restart();
+        if (!WindowService.sendObsCommand({ action: action })) {
+            busyTimer.stop();
+            root.busy = false;
+        }
+    }
+
+    function toggleRecord() {
+        root._dispatchControl("obs_toggle_record");
     }
 
     function togglePause() {
-        if (!Config.enableObsControl || !root.connected)
-            return;
-        WindowService.sendObsCommand({ action: "obs_toggle_pause" });
+        root._dispatchControl("obs_toggle_pause");
     }
 
     function launchObs() {
@@ -195,8 +225,6 @@ Singleton {
     }
 
     function stopRecord() {
-        if (!Config.enableObsControl || !root.connected)
-            return;
-        WindowService.sendObsCommand({ action: "obs_stop_record" });
+        root._dispatchControl("obs_stop_record");
     }
 }

@@ -63,7 +63,8 @@ Singleton {
                 recording: false,
                 paused: false,
                 recordTimeMs: 0,
-                error: ""
+                error: "",
+                lastError: ""
             });
         }
     }
@@ -155,9 +156,17 @@ Singleton {
     }
 
     function _sendCommand(obj) {
-        if (!bridgeProcess.running)
+        if (!bridgeProcess.running || !obj || typeof obj !== "object")
             return false;
-        bridgeProcess.write(JSON.stringify(obj) + "\n");
+        let line = "";
+        try {
+            line = JSON.stringify(obj);
+        } catch (err) {
+            return false;
+        }
+        if (!line || line.length === 0)
+            return false;
+        bridgeProcess.write(line.endsWith("\n") ? line : (line + "\n"));
         return true;
     }
 

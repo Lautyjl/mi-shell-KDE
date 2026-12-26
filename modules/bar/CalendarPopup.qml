@@ -257,6 +257,7 @@ PanelWindow {
                 clip: true
                 contentWidth: width
                 contentHeight: leftCol.implicitHeight
+                interactive: contentHeight > height
                 boundsBehavior: Flickable.StopAtBounds
 
                 ColumnLayout {
@@ -844,9 +845,10 @@ PanelWindow {
 
                     // Franja compacta de OBS Studio (control directo conectado o botón "Abrir OBS" si está cerrado)
                     Rectangle {
+                        id: obsHubCard
                         visible: Config.enableObsControl
                         Layout.fillWidth: true
-                        implicitHeight: Math.round(obsHubRow.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                        implicitHeight: Math.round(obsHubCol.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
                         radius: Theme.radiusMd
                         color: ObsService.isActive
                             ? (ObsService.paused ? Theme.obsPausedSurface : Theme.obsRecordingSurface)
@@ -856,192 +858,271 @@ PanelWindow {
                             ? (ObsService.paused ? Theme.obsPausedBorder : Theme.obsRecordingBorder)
                             : (!ObsService.connected && ObsService.authError ? Theme.dangerBorder : Theme.glassBorderSubtle)
 
-                        RowLayout {
-                            id: obsHubRow
-                            anchors.fill: parent
+                        ColumnLayout {
+                            id: obsHubCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
                             anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
                             anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
                             anchors.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                            anchors.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                            Rectangle {
-                                implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
-                                implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
-                                radius: Theme.radiusPill
-                                color: {
-                                    if (!ObsService.connected)
-                                        return ObsService.authError ? Theme.danger : Theme.textMuted;
-                                    if (ObsService.paused)
-                                        return Theme.obsPausedColor;
-                                    return ObsService.recording ? Theme.obsRecordingColor : Theme.obsConnectedColor;
-                                }
-                            }
-
-                            ColumnLayout {
+                            RowLayout {
+                                id: obsHubRow
                                 Layout.fillWidth: true
-                                spacing: 0
+                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: {
+                                Rectangle {
+                                    implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
+                                    implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
+                                    radius: Theme.radiusPill
+                                    color: {
                                         if (!ObsService.connected)
-                                            return "OBS Studio";
+                                            return ObsService.authError ? Theme.danger : Theme.textMuted;
                                         if (ObsService.paused)
-                                            return "OBS · En pausa";
-                                        return ObsService.recording ? "OBS · Grabando" : "OBS Studio";
+                                            return Theme.obsPausedColor;
+                                        return ObsService.recording ? Theme.obsRecordingColor : Theme.obsConnectedColor;
                                     }
-                                    renderType: Text.NativeRendering
-                                    color: Theme.textPrimary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                    font.weight: Font.DemiBold
-                                    elide: Text.ElideRight
                                 }
 
-                                Text {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: {
-                                        if (!ObsService.connected) {
-                                            if (ObsService.authError)
-                                                return "Error de contraseña";
-                                            return ObsService.launching ? "Iniciando OBS..." : "Cerrado";
+                                    spacing: 0
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: {
+                                            if (!ObsService.connected)
+                                                return "OBS Studio";
+                                            if (ObsService.paused)
+                                                return "OBS · En pausa";
+                                            return ObsService.recording ? "OBS · Grabando" : "OBS Studio";
                                         }
-                                        return ObsService.isActive ? ObsService.elapsedText : "Listo para grabar";
-                                    }
-                                    renderType: Text.NativeRendering
-                                    color: !ObsService.connected && ObsService.authError ? Theme.danger : Theme.textSecondary
-                                    font.family: (ObsService.connected && ObsService.isActive) ? Theme.monoFamily : Theme.fontFamily
-                                    font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            // Abrir OBS (solo cuando no está conectado)
-                            Rectangle {
-                                visible: !ObsService.connected
-                                implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
-                                implicitWidth: Math.round(obsOpenLabel.implicitWidth + Math.round(16 * Config.uiScale))
-                                radius: Theme.radiusSm
-                                opacity: ObsService.launching ? Theme.mutedOpacity : 1.0
-                                color: (obsOpenMouse.containsMouse && !ObsService.launching)
-                                    ? Theme.glassCardHoverBackground
-                                    : Theme.glassOverlayBackground
-                                border.width: Theme.borderWidth
-                                border.color: (obsOpenMouse.containsMouse && !ObsService.launching)
-                                    ? Theme.glassBorderStrong
-                                    : Theme.glassBorderSubtle
-
-                                Text {
-                                    id: obsOpenLabel
-                                    anchors.centerIn: parent
-                                    text: ObsService.launching ? "Abriendo..." : "Abrir OBS"
-                                    renderType: Text.NativeRendering
-                                    color: Theme.textPrimary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                    font.weight: Font.Medium
-                                }
-
-                                MouseArea {
-                                    id: obsOpenMouse
-                                    anchors.fill: parent
-                                    enabled: !ObsService.launching
-                                    hoverEnabled: enabled
-                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                    onClicked: ObsService.launchObs()
-                                }
-                            }
-
-                            // Iniciar grabación (solo cuando está conectado y no está grabando)
-                            Rectangle {
-                                visible: ObsService.connected && !ObsService.isActive
-                                implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
-                                implicitWidth: Math.round(obsRecRow.implicitWidth + Math.round(14 * Config.uiScale))
-                                radius: Theme.radiusSm
-                                color: obsRecMouse.containsMouse ? Theme.obsRecordingSurface : Theme.glassOverlayBackground
-                                border.width: Theme.borderWidth
-                                border.color: obsRecMouse.containsMouse ? Theme.obsRecordingBorder : Theme.glassBorderSubtle
-
-                                RowLayout {
-                                    id: obsRecRow
-                                    anchors.centerIn: parent
-                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                    IconGlyph {
-                                        name: "record"
-                                        size: Math.round(10 * Config.uiScale)
-                                        strokeColor: Theme.obsRecordingColor
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
                                     }
 
                                     Text {
-                                        text: "Grabar"
+                                        Layout.fillWidth: true
+                                        text: {
+                                            if (!ObsService.connected) {
+                                                if (ObsService.authError)
+                                                    return "Error de contraseña";
+                                                return ObsService.launching ? "Iniciando OBS..." : "Cerrado";
+                                            }
+                                            return ObsService.isActive ? ObsService.elapsedText : "Listo para grabar";
+                                        }
+                                        renderType: Text.NativeRendering
+                                        color: !ObsService.connected && ObsService.authError ? Theme.danger : Theme.textSecondary
+                                        font.family: (ObsService.connected && ObsService.isActive) ? Theme.monoFamily : Theme.fontFamily
+                                        font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                // Abrir OBS (solo cuando no está conectado)
+                                Rectangle {
+                                    visible: !ObsService.connected
+                                    implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                    implicitWidth: Math.round(obsOpenLabel.implicitWidth + Math.round(16 * Config.uiScale))
+                                    radius: Theme.radiusSm
+                                    opacity: ObsService.launching ? Theme.mutedOpacity : 1.0
+                                    color: obsOpenMouse.pressed
+                                        ? Theme.glassCardActiveBackground
+                                        : ((obsOpenMouse.containsMouse && !ObsService.launching)
+                                            ? Theme.glassCardHoverBackground
+                                            : Theme.glassOverlayBackground)
+                                    border.width: Theme.borderWidth
+                                    border.color: (obsOpenMouse.containsMouse && !ObsService.launching)
+                                        ? Theme.glassBorderStrong
+                                        : Theme.glassBorderSubtle
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: Theme.animFast }
+                                    }
+
+                                    Text {
+                                        id: obsOpenLabel
+                                        anchors.centerIn: parent
+                                        text: ObsService.launching ? "Abriendo..." : "Abrir OBS"
                                         renderType: Text.NativeRendering
                                         color: Theme.textPrimary
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                                         font.weight: Font.Medium
                                     }
+
+                                    MouseArea {
+                                        id: obsOpenMouse
+                                        anchors.fill: parent
+                                        z: 1
+                                        enabled: !ObsService.launching
+                                        hoverEnabled: enabled
+                                        acceptedButtons: Qt.LeftButton
+                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: ObsService.launchObs()
+                                    }
                                 }
 
-                                MouseArea {
-                                    id: obsRecMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ObsService.toggleRecord()
+                                // Iniciar grabación (solo cuando está conectado y no está grabando)
+                                Rectangle {
+                                    visible: ObsService.connected && !ObsService.isActive
+                                    implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                    implicitWidth: Math.round(obsRecRow.implicitWidth + Math.round(14 * Config.uiScale))
+                                    radius: Theme.radiusSm
+                                    opacity: ObsService.busy ? Theme.mutedOpacity : 1.0
+                                    color: obsRecMouse.pressed
+                                        ? Theme.obsRecordingSurface
+                                        : (obsRecMouse.containsMouse ? Theme.obsRecordingSurface : Theme.glassOverlayBackground)
+                                    border.width: Theme.borderWidth
+                                    border.color: (obsRecMouse.pressed || obsRecMouse.containsMouse)
+                                        ? Theme.obsRecordingBorder
+                                        : Theme.glassBorderSubtle
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: Theme.animFast }
+                                    }
+
+                                    RowLayout {
+                                        id: obsRecRow
+                                        anchors.centerIn: parent
+                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                        IconGlyph {
+                                            name: "record"
+                                            size: Math.round(10 * Config.uiScale)
+                                            strokeColor: Theme.obsRecordingColor
+                                        }
+
+                                        Text {
+                                            text: "Grabar"
+                                            renderType: Text.NativeRendering
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: obsRecMouse
+                                        anchors.fill: parent
+                                        z: 1
+                                        enabled: !ObsService.busy
+                                        hoverEnabled: true
+                                        acceptedButtons: Qt.LeftButton
+                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
+                                        onClicked: ObsService.toggleRecord()
+                                    }
+                                }
+
+                                // Pausar / Reanudar (solo cuando está conectado y grabando o en pausa)
+                                Rectangle {
+                                    visible: ObsService.connected && ObsService.isActive
+                                    implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                    implicitWidth: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                    radius: Theme.radiusSm
+                                    opacity: ObsService.busy ? Theme.mutedOpacity : 1.0
+                                    color: obsPauseMouse.pressed
+                                        ? Theme.glassCardActiveBackground
+                                        : (obsPauseMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground)
+                                    border.width: Theme.borderWidth
+                                    border.color: (obsPauseMouse.pressed || obsPauseMouse.containsMouse)
+                                        ? Theme.glassBorderStrong
+                                        : Theme.glassBorderSubtle
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: Theme.animFast }
+                                    }
+
+                                    IconGlyph {
+                                        anchors.centerIn: parent
+                                        name: ObsService.paused ? "obs_play" : "obs_pause"
+                                        size: Math.round(11 * Config.uiScale)
+                                        strokeColor: ObsService.paused ? Theme.obsConnectedColor : Theme.obsPausedColor
+                                    }
+
+                                    MouseArea {
+                                        id: obsPauseMouse
+                                        anchors.fill: parent
+                                        z: 1
+                                        enabled: !ObsService.busy
+                                        hoverEnabled: true
+                                        acceptedButtons: Qt.LeftButton
+                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
+                                        onClicked: ObsService.togglePause()
+                                    }
+                                }
+
+                                // Detener (solo cuando está conectado y grabando o en pausa)
+                                Rectangle {
+                                    visible: ObsService.connected && ObsService.isActive
+                                    implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                    implicitWidth: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                    radius: Theme.radiusSm
+                                    opacity: ObsService.busy ? Theme.mutedOpacity : 1.0
+                                    color: obsStopMouse.pressed
+                                        ? Theme.dangerSurface
+                                        : (obsStopMouse.containsMouse ? Theme.dangerSurface : Theme.glassOverlayBackground)
+                                    border.width: Theme.borderWidth
+                                    border.color: (obsStopMouse.pressed || obsStopMouse.containsMouse)
+                                        ? Theme.dangerBorder
+                                        : Theme.glassBorderSubtle
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: Theme.animFast }
+                                    }
+
+                                    IconGlyph {
+                                        anchors.centerIn: parent
+                                        name: "obs_stop"
+                                        size: Math.round(10 * Config.uiScale)
+                                        strokeColor: (obsStopMouse.pressed || obsStopMouse.containsMouse) ? Theme.danger : Theme.textPrimary
+                                    }
+
+                                    MouseArea {
+                                        id: obsStopMouse
+                                        anchors.fill: parent
+                                        z: 1
+                                        enabled: !ObsService.busy
+                                        hoverEnabled: true
+                                        acceptedButtons: Qt.LeftButton
+                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
+                                        onClicked: ObsService.stopRecord()
+                                    }
                                 }
                             }
 
-                            // Pausar / Reanudar (solo cuando está conectado y grabando o en pausa)
+                            // Aviso discreto si OBS rechazó el último comando (ej. pausa no soportada)
                             Rectangle {
-                                visible: ObsService.connected && ObsService.isActive
-                                implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
-                                implicitWidth: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                visible: ObsService.connected && ObsService.lastError.length > 0
+                                Layout.fillWidth: true
+                                implicitHeight: Math.round(obsErrorText.implicitHeight + Math.round(Theme.spacingXs * Config.uiScale) * 2)
                                 radius: Theme.radiusSm
-                                color: obsPauseMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
+                                color: Theme.dangerSurface
                                 border.width: Theme.borderWidth
-                                border.color: obsPauseMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+                                border.color: Theme.dangerBorder
 
-                                IconGlyph {
-                                    anchors.centerIn: parent
-                                    name: ObsService.paused ? "record" : "obs_pause"
-                                    size: Math.round(11 * Config.uiScale)
-                                    strokeColor: ObsService.paused ? Theme.obsRecordingColor : Theme.obsPausedColor
-                                }
-
-                                MouseArea {
-                                    id: obsPauseMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ObsService.togglePause()
-                                }
-                            }
-
-                            // Detener (solo cuando está conectado y grabando o en pausa)
-                            Rectangle {
-                                visible: ObsService.connected && ObsService.isActive
-                                implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
-                                implicitWidth: Math.round(Theme.obsButtonHeight * Config.uiScale)
-                                radius: Theme.radiusSm
-                                color: obsStopMouse.containsMouse ? Theme.dangerSurface : Theme.glassOverlayBackground
-                                border.width: Theme.borderWidth
-                                border.color: obsStopMouse.containsMouse ? Theme.dangerBorder : Theme.glassBorderSubtle
-
-                                IconGlyph {
-                                    anchors.centerIn: parent
-                                    name: "obs_stop"
-                                    size: Math.round(10 * Config.uiScale)
-                                    strokeColor: obsStopMouse.containsMouse ? Theme.danger : Theme.textPrimary
-                                }
-
-                                MouseArea {
-                                    id: obsStopMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ObsService.stopRecord()
+                                Text {
+                                    id: obsErrorText
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                    anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                    text: ObsService.lastError
+                                    renderType: Text.NativeRendering
+                                    color: Theme.danger
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
                                 }
                             }
                         }

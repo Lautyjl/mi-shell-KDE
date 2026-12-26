@@ -155,6 +155,15 @@ Canvas {
             ctx.fill();
             break;
 
+        case "obs_play":
+            ctx.beginPath();
+            ctx.moveTo(4.6, 2.8);
+            ctx.lineTo(13.0, 8.0);
+            ctx.lineTo(4.6, 13.2);
+            ctx.closePath();
+            ctx.fill();
+            break;
+
         case "obs_pause":
             ctx.beginPath();
             ctx.roundedRect(3.8, 3.0, 3.0, 10.0, 0.9, 0.9);

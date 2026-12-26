@@ -13,7 +13,7 @@ use std::io;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_io::{Async, Timer};
 use futures_lite::future;
@@ -25,6 +25,7 @@ const MAX_HTTP_HEADER: usize = 16 * 1024; // 16 KiB
 const RECONNECT_DELAY: Duration = Duration::from_secs(6);
 const AUTH_RETRY_DELAY: Duration = Duration::from_secs(30);
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
+const LAST_ERROR_TTL: Duration = Duration::from_secs(6);
 const EVENT_SUB_OUTPUTS: u32 = 1 << 6; // 64 — incluye RecordStateChanged
 
 const OP_HELLO: u64 = 0;
@@ -62,6 +63,7 @@ pub struct ObsStateSnapshot {
     pub paused: bool,
     pub record_time_ms: u64,
     pub error: String,
+    pub last_error: String,
 }
 
 impl Default for ObsStateSnapshot {
@@ -72,6 +74,7 @@ impl Default for ObsStateSnapshot {
             paused: false,
             record_time_ms: 0,
             error: String::new(),
+            last_error: String::new(),
         }
     }
 }
@@ -85,6 +88,7 @@ impl ObsStateSnapshot {
             "paused": self.paused,
             "recordTimeMs": self.record_time_ms,
             "error": self.error,
+            "lastError": self.last_error,
         })
     }
 }
@@ -199,18 +203,20 @@ impl ObsHandle {
     }
 }
 
-async fn wait_event_fd(async_fd: &Async<OwnedFd>) {
+fn try_drain_event_fd(fd: &OwnedFd) {
     let mut buf = [0u8; 8];
-    let _ = async_fd
-        .read_with(|fd| {
-            let n = unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
-            if n < 0 {
-                Err(io::Error::last_os_error())
-            } else {
-                Ok(n as usize)
-            }
-        })
-        .await;
+    loop {
+        let n = unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+        if n <= 0 {
+            break;
+        }
+    }
+}
+
+async fn wait_event_fd(async_fd: &Async<OwnedFd>) {
+    // No consume el contador aquí: el bucle principal drena event_fd ANTES de drenar la cola
+    // para impedir cualquier lost wakeup incluso cuando future::or cancela esta rama.
+    let _ = async_fd.readable().await;
 }
 
 async fn sleep_or_wake(duration: Duration, event_fd: &Async<OwnedFd>) -> bool {
@@ -450,6 +456,9 @@ impl WsConn {
             }
             sent += n;
         }
+        self.stream
+            .write_with(|s| io::Write::flush(&mut &*s))
+            .await?;
         Ok(())
     }
 
@@ -526,7 +535,7 @@ impl WsConn {
 
     async fn send_frame(&self, opcode: u8, payload: &[u8]) -> io::Result<()> {
         let frame = encode_client_frame(opcode, payload);
-        self.write_all(&frame).await
+        with_timeout(IO_TIMEOUT, self.write_all(&frame)).await
     }
 
     async fn send_json(&self, value: &Value) -> io::Result<()> {
@@ -645,6 +654,36 @@ struct MessageOutcome {
     outgoing: Vec<Value>,
     auth_failed: bool,
     close_conn: bool,
+    error_set: bool,
+    error_cleared: bool,
+}
+
+fn format_obs_request_error(req_type: &str, status: &Value) -> String {
+    let label = match req_type {
+        "ToggleRecordPause" => "Pausa",
+        "StopRecord" => "Detener",
+        "ToggleRecord" => "Grabar",
+        "GetRecordStatus" => "Estado",
+        other if !other.is_empty() => other,
+        _ => "OBS",
+    };
+    let comment = status
+        .get("comment")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if !comment.is_empty() {
+        let max_chars = 120;
+        let short: String = comment.chars().take(max_chars).collect();
+        if comment.chars().count() > max_chars {
+            return format!("{label}: {short}…");
+        }
+        return format!("{label}: {short}");
+    }
+    if let Some(code) = status.get("code").and_then(Value::as_u64) {
+        return format!("{label}: código {code}");
+    }
+    format!("{label}: rechazado por OBS")
 }
 
 fn json_u64_lossy(val: Option<&Value>) -> u64 {
@@ -672,6 +711,8 @@ where
         outgoing: Vec::new(),
         auth_failed: false,
         close_conn: false,
+        error_set: false,
+        error_cleared: false,
     };
 
     let op = msg.get("op").and_then(Value::as_u64).unwrap_or(999);
@@ -703,6 +744,8 @@ where
         OP_IDENTIFIED => {
             state.connected = true;
             state.error.clear();
+            state.last_error.clear();
+            outcome.error_cleared = true;
             emit_if_changed(last_emitted, state, emit);
             *req_seq += 1;
             outcome
@@ -714,9 +757,9 @@ where
                 .get("requestType")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            let ok = d
-                .get("requestStatus")
-                .and_then(|s| s.get("result"))
+            let status = d.get("requestStatus").unwrap_or(&Value::Null);
+            let ok = status
+                .get("result")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             if ok {
@@ -743,7 +786,26 @@ where
                     req_type,
                     "StopRecord" | "ToggleRecord" | "ToggleRecordPause"
                 ) {
+                    if !state.last_error.is_empty() {
+                        state.last_error.clear();
+                        outcome.error_cleared = true;
+                        emit_if_changed(last_emitted, state, emit);
+                    }
                     // Doble seguro de sincronización: confirma estado real con OBS
+                    *req_seq += 1;
+                    outcome
+                        .outgoing
+                        .push(build_request("GetRecordStatus", &format!("rs-{req_seq}")));
+                }
+            } else {
+                // Reporta rechazos explícitos de OBS (ej. pausa no soportada por el perfil de salida)
+                state.last_error = format_obs_request_error(req_type, status);
+                outcome.error_set = true;
+                emit_if_changed(last_emitted, state, emit);
+                if matches!(
+                    req_type,
+                    "StopRecord" | "ToggleRecord" | "ToggleRecordPause"
+                ) {
                     *req_seq += 1;
                     outcome
                         .outgoing
@@ -846,7 +908,8 @@ where
             return;
         }
 
-        // Drena comandos pendientes cuando no hay conexión activa
+        // Drena event_fd ANTES de leer config y drenar comandos pendientes sin conexión activa
+        try_drain_event_fd(event_async.get_ref());
         let _ = handle.drain_commands();
         let cfg = handle.current_config();
 
@@ -870,16 +933,29 @@ where
         let mut state = ObsStateSnapshot::default();
         let mut auth_failed = false;
         let mut reconfigured = false;
+        let mut last_error_until: Option<Instant> = None;
 
         enum SessionEvent {
-            ReadMore(io::Result<usize>),
             Wake,
+            ReadMore(io::Result<usize>),
+            ErrorExpire,
         }
 
         'session: loop {
             if is_closing() {
                 let _ = ws.send_frame(0x8, &[]).await;
                 return;
+            }
+
+            // Limpia automáticamente lastError tras unos segundos si no llegó una acción exitosa
+            if let Some(deadline) = last_error_until
+                && Instant::now() >= deadline
+            {
+                last_error_until = None;
+                if !state.last_error.is_empty() {
+                    state.last_error.clear();
+                    emit_if_changed(&mut last_emitted, &state, &emit);
+                }
             }
 
             // Procesa TODAS las tramas completas ya disponibles en el buffer persistente
@@ -916,6 +992,11 @@ where
                             &mut req_seq,
                             &emit,
                         );
+                        if outcome.error_set {
+                            last_error_until = Some(Instant::now() + LAST_ERROR_TTL);
+                        } else if outcome.error_cleared {
+                            last_error_until = None;
+                        }
                         if outcome.auth_failed {
                             auth_failed = true;
                         }
@@ -932,66 +1013,99 @@ where
                 }
             }
 
-            // read_more() es cancel-safe: solo agrega bytes al buffer persistente cuando hay lectura
-            let ev = {
-                let r = async { SessionEvent::ReadMore(ws.read_more().await) };
-                let w = async {
-                    wait_event_fd(&event_async).await;
-                    SessionEvent::Wake
-                };
-                future::or(r, w).await
-            };
-
-            match ev {
-                SessionEvent::Wake => {
-                    for cmd in handle.drain_commands() {
-                        match cmd {
-                            ObsCommand::Reconfigure => {
-                                let new_cfg = handle.current_config();
-                                if new_cfg != cfg {
-                                    reconfigured = true;
-                                    break;
+            // Drena event_fd ANTES de drenar la cola de comandos: si llega un comando nuevo
+            // entre drain_commands() y wait_event_fd(), event_fd quedará legible (>0) y no
+            // habrá lost wakeup aunque el socket TCP esté completamente inactivo.
+            try_drain_event_fd(event_async.get_ref());
+            let pending_cmds = handle.drain_commands();
+            if !pending_cmds.is_empty() {
+                for cmd in pending_cmds {
+                    match cmd {
+                        ObsCommand::Reconfigure => {
+                            let new_cfg = handle.current_config();
+                            if new_cfg != cfg {
+                                reconfigured = true;
+                                break;
+                            }
+                        }
+                        ObsCommand::ToggleRecord => {
+                            if state.connected {
+                                req_seq += 1;
+                                if ws
+                                    .send_json(&build_request(
+                                        "ToggleRecord",
+                                        &format!("tr-{req_seq}"),
+                                    ))
+                                    .await
+                                    .is_err()
+                                {
+                                    break 'session;
                                 }
                             }
-                            ObsCommand::ToggleRecord => {
-                                if state.connected {
-                                    req_seq += 1;
-                                    let _ = ws
-                                        .send_json(&build_request(
-                                            "ToggleRecord",
-                                            &format!("tr-{req_seq}"),
-                                        ))
-                                        .await;
+                        }
+                        ObsCommand::TogglePause => {
+                            if state.connected {
+                                req_seq += 1;
+                                if ws
+                                    .send_json(&build_request(
+                                        "ToggleRecordPause",
+                                        &format!("tp-{req_seq}"),
+                                    ))
+                                    .await
+                                    .is_err()
+                                {
+                                    break 'session;
                                 }
                             }
-                            ObsCommand::TogglePause => {
-                                if state.connected {
-                                    req_seq += 1;
-                                    let _ = ws
-                                        .send_json(&build_request(
-                                            "ToggleRecordPause",
-                                            &format!("tp-{req_seq}"),
-                                        ))
-                                        .await;
-                                }
-                            }
-                            ObsCommand::StopRecord => {
-                                if state.connected {
-                                    req_seq += 1;
-                                    let _ = ws
-                                        .send_json(&build_request(
-                                            "StopRecord",
-                                            &format!("sr-{req_seq}"),
-                                        ))
-                                        .await;
+                        }
+                        ObsCommand::StopRecord => {
+                            if state.connected {
+                                req_seq += 1;
+                                if ws
+                                    .send_json(&build_request(
+                                        "StopRecord",
+                                        &format!("sr-{req_seq}"),
+                                    ))
+                                    .await
+                                    .is_err()
+                                {
+                                    break 'session;
                                 }
                             }
                         }
                     }
-                    if reconfigured {
-                        let _ = ws.send_frame(0x8, &[]).await;
-                        break;
+                }
+                if reconfigured {
+                    let _ = ws.send_frame(0x8, &[]).await;
+                    break 'session;
+                }
+                // Re-verifica tramas/comandos antes de dormir
+                continue 'session;
+            }
+
+            // read_more() es cancel-safe: solo agrega bytes al buffer persistente cuando hay lectura.
+            // Prioriza Wake sobre ReadMore para que tráfico entrante continuo nunca postergue comandos.
+            let ev = {
+                let w = async {
+                    wait_event_fd(&event_async).await;
+                    SessionEvent::Wake
+                };
+                let r = async { SessionEvent::ReadMore(ws.read_more().await) };
+                let t = async {
+                    match last_error_until {
+                        Some(deadline) => {
+                            Timer::at(deadline).await;
+                            SessionEvent::ErrorExpire
+                        }
+                        None => future::pending().await,
                     }
+                };
+                future::or(w, future::or(r, t)).await
+            };
+
+            match ev {
+                SessionEvent::Wake | SessionEvent::ErrorExpire => {
+                    // Se atiende al inicio de 'session
                 }
                 SessionEvent::ReadMore(Ok(0)) | SessionEvent::ReadMore(Err(_)) => {
                     break;
@@ -1013,6 +1127,7 @@ where
                 paused: false,
                 record_time_ms: 0,
                 error: "auth".to_string(),
+                last_error: String::new(),
             };
             emit_if_changed(&mut last_emitted, &err_state, &emit);
             let _ = sleep_or_wake(AUTH_RETRY_DELAY, &event_async).await;
@@ -1676,5 +1791,317 @@ mod tests {
         assert_eq!(last["recording"], false);
         assert_eq!(last["paused"], false);
         assert_eq!(last["recordTimeMs"], 0);
+    }
+
+    #[test]
+    fn test_idle_socket_dispatches_pause_and_stop_immediately() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock obs");
+        let port = listener.local_addr().expect("local addr").port();
+
+        let (pause_sent_tx, pause_sent_rx) = std::sync::mpsc::channel::<Instant>();
+        let (stop_sent_tx, stop_sent_rx) = std::sync::mpsc::channel::<Instant>();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<()>();
+
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().expect("accept");
+            sock.set_read_timeout(Some(Duration::from_secs(5))).ok();
+            let ws_key = read_http_handshake(&mut sock);
+            let accept = compute_ws_accept(&ws_key);
+            let http_resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\n\
+                 Upgrade: websocket\r\n\
+                 Connection: Upgrade\r\n\
+                 Sec-WebSocket-Accept: {accept}\r\n\
+                 \r\n"
+            );
+            sock.write_all(http_resp.as_bytes()).expect("write 101");
+            let hello = json!({ "op": OP_HELLO, "d": { "rpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, hello.as_bytes()))
+                .expect("write hello");
+            let _ = read_client_frame(&mut sock); // Identify
+            let identified =
+                json!({ "op": OP_IDENTIFIED, "d": { "negotiatedRpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, identified.as_bytes()))
+                .expect("write identified");
+            let (_, req_bytes) = read_client_frame(&mut sock);
+            let req: Value = serde_json::from_slice(&req_bytes).expect("req");
+            let status_rec = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "GetRecordStatus",
+                    "requestId": req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": {
+                        "outputActive": true,
+                        "outputPaused": false,
+                        "outputDuration": 5000
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, status_rec.as_bytes()))
+                .expect("write status");
+            // A partir de acá el socket queda completamente inactivo (cero tráfico entrante)
+            ready_tx.send(()).expect("signal ready");
+
+            // 1. Debe llegar ToggleRecordPause en <100 ms sin tráfico entrante
+            let (op1, payload1) = read_client_frame(&mut sock);
+            let pause_recv_at = Instant::now();
+            let pause_sent_at = pause_sent_rx.recv().expect("pause sent ts");
+            assert_eq!(op1, 0x1);
+            let pause_msg: Value = serde_json::from_slice(&payload1).expect("pause json");
+            assert_eq!(pause_msg["d"]["requestType"], "ToggleRecordPause");
+            let pause_latency = pause_recv_at.saturating_duration_since(pause_sent_at);
+            assert!(
+                pause_latency < Duration::from_millis(100),
+                "ToggleRecordPause demoró demasiado en socket inactivo: {pause_latency:?}"
+            );
+
+            // 2. Sigue sin haber tráfico entrante; ahora debe llegar StopRecord en <100 ms
+            let (op2, payload2) = read_client_frame(&mut sock);
+            let stop_recv_at = Instant::now();
+            let stop_sent_at = stop_sent_rx.recv().expect("stop sent ts");
+            assert_eq!(op2, 0x1);
+            let stop_msg: Value = serde_json::from_slice(&payload2).expect("stop json");
+            assert_eq!(stop_msg["d"]["requestType"], "StopRecord");
+            let stop_latency = stop_recv_at.saturating_duration_since(stop_sent_at);
+            assert!(
+                stop_latency < Duration::from_millis(100),
+                "StopRecord demoró demasiado en socket inactivo: {stop_latency:?}"
+            );
+        });
+
+        let handle = ObsHandle::new().expect("obs handle");
+        handle.update_config(ObsConfig {
+            host: "127.0.0.1".to_string(),
+            port,
+            password: String::new(),
+            enabled: true,
+        });
+
+        let closing = Arc::new(AtomicBool::new(false));
+        let closing_check = Arc::clone(&closing);
+        let closing_driver = Arc::clone(&closing);
+        let handle_driver = handle.clone();
+
+        let driver = thread::spawn(move || {
+            ready_rx.recv().expect("wait ready");
+            // Deja que obs_loop entre claramente a esperar I/O sobre el socket inactivo
+            thread::sleep(Duration::from_millis(150));
+            let t_pause = Instant::now();
+            handle_driver.toggle_pause();
+            pause_sent_tx.send(t_pause).expect("send pause ts");
+
+            thread::sleep(Duration::from_millis(120));
+            let t_stop = Instant::now();
+            handle_driver.stop_record();
+            stop_sent_tx.send(t_stop).expect("send stop ts");
+
+            thread::sleep(Duration::from_millis(60));
+            closing_driver.store(true, Ordering::Release);
+            handle_driver.wake();
+        });
+
+        future::block_on(obs_loop(
+            handle,
+            || closing_check.load(Ordering::Acquire),
+            |_| {},
+        ));
+
+        driver.join().expect("driver thread");
+        server.join().expect("server thread");
+    }
+
+    #[test]
+    fn test_failed_request_response_exposes_last_error_and_resyncs() {
+        // Verifica respaldo por código cuando OBS no envía comment
+        let err_code_only = format_obs_request_error(
+            "ToggleRecordPause",
+            &json!({ "result": false, "code": 502 }),
+        );
+        assert_eq!(err_code_only, "Pausa: código 502");
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock obs");
+        let port = listener.local_addr().expect("local addr").port();
+
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().expect("accept");
+            sock.set_read_timeout(Some(Duration::from_secs(5))).ok();
+            let ws_key = read_http_handshake(&mut sock);
+            let accept = compute_ws_accept(&ws_key);
+            let http_resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\n\
+                 Upgrade: websocket\r\n\
+                 Connection: Upgrade\r\n\
+                 Sec-WebSocket-Accept: {accept}\r\n\
+                 \r\n"
+            );
+            sock.write_all(http_resp.as_bytes()).expect("write 101");
+            let hello = json!({ "op": OP_HELLO, "d": { "rpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, hello.as_bytes()))
+                .expect("write hello");
+            let _ = read_client_frame(&mut sock); // Identify
+            let identified =
+                json!({ "op": OP_IDENTIFIED, "d": { "negotiatedRpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, identified.as_bytes()))
+                .expect("write identified");
+
+            // GetRecordStatus inicial -> grabando
+            let (_, req_bytes) = read_client_frame(&mut sock);
+            let req: Value = serde_json::from_slice(&req_bytes).expect("req");
+            let status_rec = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "GetRecordStatus",
+                    "requestId": req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": {
+                        "outputActive": true,
+                        "outputPaused": false,
+                        "outputDuration": 8000
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, status_rec.as_bytes()))
+                .expect("write status_rec");
+
+            // Recibe ToggleRecordPause y lo rechaza (ej. salida sin soporte de pausa)
+            let (_, pause_bytes) = read_client_frame(&mut sock);
+            let pause_req: Value = serde_json::from_slice(&pause_bytes).expect("pause req");
+            assert_eq!(pause_req["d"]["requestType"], "ToggleRecordPause");
+            let pause_err = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "ToggleRecordPause",
+                    "requestId": pause_req["d"]["requestId"],
+                    "requestStatus": {
+                        "result": false,
+                        "code": 502,
+                        "comment": "Output cannot be paused"
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, pause_err.as_bytes()))
+                .expect("write pause_err");
+
+            // Debe revalidar con GetRecordStatus para mantener coherencia
+            let (_, resync_bytes) = read_client_frame(&mut sock);
+            let resync_req: Value = serde_json::from_slice(&resync_bytes).expect("resync req");
+            assert_eq!(resync_req["d"]["requestType"], "GetRecordStatus");
+            let resync_resp = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "GetRecordStatus",
+                    "requestId": resync_req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": {
+                        "outputActive": true,
+                        "outputPaused": false,
+                        "outputDuration": 9000
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, resync_resp.as_bytes()))
+                .expect("write resync_resp");
+
+            // Siguiente acción exitosa (StopRecord) debe limpiar lastError y revalidar estado
+            let (_, stop_bytes) = read_client_frame(&mut sock);
+            let stop_req: Value = serde_json::from_slice(&stop_bytes).expect("stop req");
+            assert_eq!(stop_req["d"]["requestType"], "StopRecord");
+            let stop_ok = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "StopRecord",
+                    "requestId": stop_req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": { "outputPath": "/tmp/out.mkv" }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, stop_ok.as_bytes()))
+                .expect("write stop_ok");
+
+            let (_, final_bytes) = read_client_frame(&mut sock);
+            let final_req: Value = serde_json::from_slice(&final_bytes).expect("final req");
+            assert_eq!(final_req["d"]["requestType"], "GetRecordStatus");
+            let final_resp = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "GetRecordStatus",
+                    "requestId": final_req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": {
+                        "outputActive": false,
+                        "outputPaused": false,
+                        "outputDuration": 0
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, final_resp.as_bytes()))
+                .expect("write final_resp");
+        });
+
+        let handle = ObsHandle::new().expect("obs handle");
+        handle.update_config(ObsConfig {
+            host: "127.0.0.1".to_string(),
+            port,
+            password: String::new(),
+            enabled: true,
+        });
+
+        let closing = Arc::new(AtomicBool::new(false));
+        let sent_pause = Arc::new(AtomicBool::new(false));
+        let sent_stop = Arc::new(AtomicBool::new(false));
+        let emitted: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let closing_check = Arc::clone(&closing);
+        let closing_emit = Arc::clone(&closing);
+        let sent_pause_c = Arc::clone(&sent_pause);
+        let sent_stop_c = Arc::clone(&sent_stop);
+        let emitted_c = Arc::clone(&emitted);
+        let handle_c = handle.clone();
+
+        future::block_on(obs_loop(
+            handle_c,
+            || closing_check.load(Ordering::Acquire),
+            move |val| {
+                emitted_c.lock().expect("lock").push(val.clone());
+                if val["recording"] == true
+                    && !sent_pause_c.swap(true, Ordering::SeqCst)
+                {
+                    handle.toggle_pause();
+                } else if val["lastError"] == "Pausa: Output cannot be paused"
+                    && val["recordTimeMs"] == 9000
+                    && !sent_stop_c.swap(true, Ordering::SeqCst)
+                {
+                    handle.stop_record();
+                } else if sent_stop_c.load(Ordering::SeqCst)
+                    && val["recording"] == false
+                    && val["lastError"] == ""
+                {
+                    closing_emit.store(true, Ordering::Release);
+                }
+            },
+        ));
+
+        server.join().expect("server thread");
+
+        let events = emitted.lock().expect("events").clone();
+        assert!(
+            events.iter().any(|e| {
+                e["lastError"] == "Pausa: Output cannot be paused"
+                    && e["recording"] == true
+                    && e["paused"] == false
+                    && e["recordTimeMs"] == 9000
+            }),
+            "lastError debe persistir tras el GetRecordStatus de revalidación: {events:?}"
+        );
+        let last = events.last().expect("last");
+        assert_eq!(last["recording"], false);
+        assert_eq!(last["lastError"], "");
     }
 }

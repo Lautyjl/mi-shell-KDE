@@ -726,12 +726,13 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-            // Píldora compacta de OBS Studio (solo visible cuando está grabando o en pausa)
+            // Píldora de OBS Studio (solo visible cuando está grabando o en pausa)
+            // Separada en área de estado/cronómetro (abre el Hub) + botones explícitos Pausar/Reanudar y Detener
             Rectangle {
                 id: obsPill
                 visible: Config.enableObsControl && ObsService.isActive
                 implicitHeight: Math.round(Theme.pillHeight * Config.uiScale)
-                implicitWidth: Math.round(obsPillRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                implicitWidth: Math.round(obsPillRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale))
                 radius: Theme.radiusPill
                 color: ObsService.paused
                     ? Theme.obsPausedSurface
@@ -751,81 +752,251 @@ PanelWindow {
                 RowLayout {
                     id: obsPillRow
                     anchors.centerIn: parent
-                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
+                    // Área izquierda: punto indicador + cronómetro (clic izquierdo abre el Hub Central)
                     Rectangle {
-                        id: obsDot
-                        implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
-                        implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
+                        id: obsStatusBtn
+                        implicitHeight: Math.round(Theme.barMediaButtonSize * Config.uiScale)
+                        implicitWidth: Math.round(obsStatusRow.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
                         radius: Theme.radiusPill
-                        color: ObsService.paused
-                            ? Theme.obsPausedColor
-                            : Theme.obsRecordingColor
+                        color: obsStatusMouse.pressed
+                            ? Theme.surfaceActive
+                            : (obsStatusMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
 
-                        SequentialAnimation on opacity {
-                            running: obsPill.visible && !ObsService.paused && Theme.animationsEnabled
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.35; duration: 750; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        RowLayout {
+                            id: obsStatusRow
+                            anchors.centerIn: parent
+                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                            Rectangle {
+                                id: obsDot
+                                implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
+                                implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
+                                radius: Theme.radiusPill
+                                color: ObsService.paused
+                                    ? Theme.obsPausedColor
+                                    : Theme.obsRecordingColor
+
+                                SequentialAnimation on opacity {
+                                    running: obsPill.visible && !ObsService.paused && Theme.animationsEnabled
+                                    loops: Animation.Infinite
+                                    NumberAnimation { to: 0.35; duration: 750; easing.type: Easing.InOutSine }
+                                    NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                                }
+                            }
+
+                            Text {
+                                text: ObsService.elapsedText
+                                renderType: Text.NativeRendering
+                                color: Theme.textPrimary
+                                font.family: Theme.monoFamily
+                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        MouseArea {
+                            id: obsStatusMouse
+                            anchors.fill: parent
+                            z: 1
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const shouldClose = barWindow.calendarOpen && barWindow.calendarFocusSection === "calendar";
+                                barWindow.closeLocalPopups();
+                                if (!shouldClose) {
+                                    barWindow.calendarFocusSection = "calendar";
+                                    barWindow.calendarOpen = true;
+                                }
+                            }
+                        }
+
+                        PopupWindow {
+                            visible: obsStatusMouse.containsMouse
+                            color: Theme.transparent
+                            implicitWidth: Math.round(obsStatusTipText.implicitWidth + Math.round(16 * Config.uiScale))
+                            implicitHeight: Math.round(obsStatusTipText.implicitHeight + Math.round(10 * Config.uiScale))
+
+                            anchor.window: barWindow
+                            anchor.item: obsStatusBtn
+                            anchor.edges: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.gravity: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.adjustment: PopupAdjustment.Slide
+                            anchor.margins.top: barWindow.isBottom ? 0 : Math.round(Theme.spacingSm * Config.uiScale)
+                            anchor.margins.bottom: barWindow.isBottom ? Math.round(Theme.spacingSm * Config.uiScale) : 0
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Theme.radiusSm
+                                color: Theme.popupBackground
+                                border.width: Theme.borderWidth
+                                border.color: Theme.borderStrong
+
+                                Text {
+                                    id: obsStatusTipText
+                                    anchors.centerIn: parent
+                                    text: ObsService.paused
+                                        ? "OBS en pausa · Abrir Hub"
+                                        : "OBS grabando · Abrir Hub"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+                            }
                         }
                     }
 
-                    Text {
-                        text: ObsService.elapsedText
-                        renderType: Text.NativeRendering
-                        color: Theme.textPrimary
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                        font.weight: Font.DemiBold
-                    }
-                }
-
-                MouseArea {
-                    id: obsPillMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: function(mouse) {
-                        if (mouse.button === Qt.RightButton)
-                            ObsService.stopRecord();
-                        else
-                            ObsService.togglePause();
-                    }
-                }
-
-                PopupWindow {
-                    visible: obsPillMouse.containsMouse
-                    color: Theme.transparent
-                    implicitWidth: Math.round(obsTipText.implicitWidth + Math.round(16 * Config.uiScale))
-                    implicitHeight: Math.round(obsTipText.implicitHeight + Math.round(10 * Config.uiScale))
-
-                    anchor.window: barWindow
-                    anchor.item: obsPill
-                    anchor.edges: barWindow.isBottom ? Edges.Top : Edges.Bottom
-                    anchor.gravity: barWindow.isBottom ? Edges.Top : Edges.Bottom
-                    anchor.adjustment: PopupAdjustment.Slide
-                    anchor.margins.top: barWindow.isBottom ? 0 : Math.round(Theme.spacingSm * Config.uiScale)
-                    anchor.margins.bottom: barWindow.isBottom ? Math.round(Theme.spacingSm * Config.uiScale) : 0
-
                     Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radiusSm
-                        color: Theme.popupBackground
-                        border.width: Theme.borderWidth
-                        border.color: Theme.borderStrong
+                        implicitWidth: Theme.borderWidth
+                        implicitHeight: Math.round(12 * Config.uiScale)
+                        color: Theme.divider
+                    }
 
-                        Text {
-                            id: obsTipText
+                    // Botón explícito Pausar / Reanudar
+                    Rectangle {
+                        id: obsPauseBtn
+                        implicitWidth: Math.round(Theme.barMediaButtonSize * Config.uiScale)
+                        implicitHeight: Math.round(Theme.barMediaButtonSize * Config.uiScale)
+                        radius: Theme.radiusPill
+                        opacity: ObsService.busy ? Theme.mutedOpacity : 1.0
+                        color: obsPauseMouse.pressed
+                            ? Theme.surfaceActive
+                            : (obsPauseMouse.containsMouse ? Theme.surfaceHover : Theme.glassOverlayBackground)
+                        border.width: Theme.borderWidth
+                        border.color: obsPauseMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        IconGlyph {
                             anchors.centerIn: parent
-                            text: ObsService.paused
-                                ? "OBS en pausa · Clic izq: reanudar · Clic der: detener"
-                                : "OBS grabando · Clic izq: pausar · Clic der: detener"
-                            renderType: Text.NativeRendering
-                            color: Theme.textPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.Medium
+                            name: ObsService.paused ? "obs_play" : "obs_pause"
+                            size: Math.round(10 * Config.uiScale)
+                            strokeColor: ObsService.paused ? Theme.obsConnectedColor : Theme.obsPausedColor
+                        }
+
+                        MouseArea {
+                            id: obsPauseMouse
+                            anchors.fill: parent
+                            z: 1
+                            enabled: !ObsService.busy
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
+                            onClicked: ObsService.togglePause()
+                        }
+
+                        PopupWindow {
+                            visible: obsPauseMouse.containsMouse
+                            color: Theme.transparent
+                            implicitWidth: Math.round(obsPauseTipText.implicitWidth + Math.round(16 * Config.uiScale))
+                            implicitHeight: Math.round(obsPauseTipText.implicitHeight + Math.round(10 * Config.uiScale))
+
+                            anchor.window: barWindow
+                            anchor.item: obsPauseBtn
+                            anchor.edges: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.gravity: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.adjustment: PopupAdjustment.Slide
+                            anchor.margins.top: barWindow.isBottom ? 0 : Math.round(Theme.spacingSm * Config.uiScale)
+                            anchor.margins.bottom: barWindow.isBottom ? Math.round(Theme.spacingSm * Config.uiScale) : 0
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Theme.radiusSm
+                                color: Theme.popupBackground
+                                border.width: Theme.borderWidth
+                                border.color: Theme.borderStrong
+
+                                Text {
+                                    id: obsPauseTipText
+                                    anchors.centerIn: parent
+                                    text: ObsService.paused ? "Reanudar grabación" : "Pausar grabación"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+                            }
+                        }
+                    }
+
+                    // Botón explícito Detener
+                    Rectangle {
+                        id: obsStopBtn
+                        implicitWidth: Math.round(Theme.barMediaButtonSize * Config.uiScale)
+                        implicitHeight: Math.round(Theme.barMediaButtonSize * Config.uiScale)
+                        radius: Theme.radiusPill
+                        opacity: ObsService.busy ? Theme.mutedOpacity : 1.0
+                        color: obsStopMouse.pressed
+                            ? Theme.dangerSurface
+                            : (obsStopMouse.containsMouse ? Theme.dangerSurface : Theme.glassOverlayBackground)
+                        border.width: Theme.borderWidth
+                        border.color: obsStopMouse.containsMouse ? Theme.dangerBorder : Theme.borderSubtle
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        IconGlyph {
+                            anchors.centerIn: parent
+                            name: "obs_stop"
+                            size: Math.round(9 * Config.uiScale)
+                            strokeColor: obsStopMouse.containsMouse ? Theme.danger : Theme.textPrimary
+                        }
+
+                        MouseArea {
+                            id: obsStopMouse
+                            anchors.fill: parent
+                            z: 1
+                            enabled: !ObsService.busy
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
+                            onClicked: ObsService.stopRecord()
+                        }
+
+                        PopupWindow {
+                            visible: obsStopMouse.containsMouse
+                            color: Theme.transparent
+                            implicitWidth: Math.round(obsStopTipText.implicitWidth + Math.round(16 * Config.uiScale))
+                            implicitHeight: Math.round(obsStopTipText.implicitHeight + Math.round(10 * Config.uiScale))
+
+                            anchor.window: barWindow
+                            anchor.item: obsStopBtn
+                            anchor.edges: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.gravity: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                            anchor.adjustment: PopupAdjustment.Slide
+                            anchor.margins.top: barWindow.isBottom ? 0 : Math.round(Theme.spacingSm * Config.uiScale)
+                            anchor.margins.bottom: barWindow.isBottom ? Math.round(Theme.spacingSm * Config.uiScale) : 0
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Theme.radiusSm
+                                color: Theme.popupBackground
+                                border.width: Theme.borderWidth
+                                border.color: Theme.borderStrong
+
+                                Text {
+                                    id: obsStopTipText
+                                    anchors.centerIn: parent
+                                    text: "Detener grabación"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+                            }
                         }
                     }
                 }
