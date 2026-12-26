@@ -24,6 +24,9 @@ PanelWindow {
     property string activeTab: "apps"
     property int selectedIndex: 0
     property bool confirmClearClipboard: false
+    property double _openedAtMs: 0
+    property bool _metaOnlyPressed: false
+    readonly property int _metaGraceMs: 180
 
     readonly property var results: {
         const q = searchInput ? searchInput.text : "";
@@ -55,12 +58,48 @@ PanelWindow {
         }
     }
 
+    function _isMetaKey(key) {
+        return key === Qt.Key_Super_L || key === Qt.Key_Super_R || key === Qt.Key_Meta;
+    }
+
+    function _handleMetaKeyPress(event) {
+        if (!root.open)
+            return false;
+        if (root._isMetaKey(event.key)) {
+            if (!event.isAutoRepeat)
+                root._metaOnlyPressed = true;
+            return true;
+        }
+        if (root._metaOnlyPressed)
+            root._metaOnlyPressed = false;
+        return false;
+    }
+
+    function _handleMetaKeyRelease(event) {
+        if (!root.open) {
+            root._metaOnlyPressed = false;
+            return false;
+        }
+        if (!root._isMetaKey(event.key) || event.isAutoRepeat)
+            return false;
+        const shouldClose = root._metaOnlyPressed && (Date.now() - root._openedAtMs >= root._metaGraceMs);
+        root._metaOnlyPressed = false;
+        if (shouldClose) {
+            root.close();
+            event.accepted = true;
+            return true;
+        }
+        return false;
+    }
+
     function openWithTab(tabName) {
         if (!root.targetScreen)
             return;
         root.activeTab = (tabName === "clipboard") ? "clipboard" : "apps";
         root.confirmClearClipboard = false;
         root.selectedIndex = 0;
+        root._openedAtMs = Date.now();
+        root._metaOnlyPressed = false;
         if (searchInput)
             searchInput.text = "";
         root.open = true;
@@ -83,6 +122,7 @@ PanelWindow {
     function close() {
         root.open = false;
         root.confirmClearClipboard = false;
+        root._metaOnlyPressed = false;
     }
 
     function toggle() {
@@ -203,6 +243,17 @@ PanelWindow {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        }
+
+        Keys.onEscapePressed: function(event) {
+            root.close();
+            event.accepted = true;
+        }
+        Keys.onPressed: function(event) {
+            root._handleMetaKeyPress(event);
+        }
+        Keys.onReleased: function(event) {
+            root._handleMetaKeyRelease(event);
         }
 
         // Brillo interior superior sutil para acabado cristalino
@@ -479,6 +530,8 @@ PanelWindow {
                                 event.accepted = true;
                             }
                             Keys.onPressed: function(event) {
+                                if (root._handleMetaKeyPress(event))
+                                    return;
                                 if (event.key === Qt.Key_PageDown) {
                                     root.moveSelection(6);
                                     event.accepted = true;
@@ -486,6 +539,9 @@ PanelWindow {
                                     root.moveSelection(-6);
                                     event.accepted = true;
                                 }
+                            }
+                            Keys.onReleased: function(event) {
+                                root._handleMetaKeyRelease(event);
                             }
                         }
 
@@ -824,7 +880,7 @@ PanelWindow {
                 Item { Layout.fillWidth: true }
 
                 Text {
-                    text: "Esc Cerrar"
+                    text: "Meta / Esc Cerrar"
                     renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily
