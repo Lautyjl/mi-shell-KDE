@@ -241,11 +241,159 @@ where
     future::or(work, timeout).await
 }
 
-struct WsConn {
-    stream: Async<TcpStream>,
-    read_buf: Vec<u8>,
+struct WsFrameDecoder {
+    buf: Vec<u8>,
+    frag_buf: Option<Vec<u8>>,
 }
 
+impl WsFrameDecoder {
+    fn new(capacity: usize) -> Self {
+        Self {
+            buf: Vec::with_capacity(capacity),
+            frag_buf: None,
+        }
+    }
+
+    fn push(&mut self, data: &[u8]) {
+        self.buf.extend_from_slice(data);
+    }
+
+    fn next_frame(&mut self) -> io::Result<Option<WsFrame>> {
+        loop {
+            if self.buf.len() < 2 {
+                return Ok(None);
+            }
+            let b0 = self.buf[0];
+            let b1 = self.buf[1];
+            let fin = (b0 & 0x80) != 0;
+            let opcode = b0 & 0x0F;
+            let masked = (b1 & 0x80) != 0;
+            let len_byte = (b1 & 0x7F) as usize;
+
+            let mut offset: usize = 2;
+            let payload_len = if len_byte == 126 {
+                if self.buf.len() < offset + 2 {
+                    return Ok(None);
+                }
+                let n = u16::from_be_bytes([self.buf[offset], self.buf[offset + 1]]) as usize;
+                offset += 2;
+                n
+            } else if len_byte == 127 {
+                if self.buf.len() < offset + 8 {
+                    return Ok(None);
+                }
+                let raw_len = u64::from_be_bytes([
+                    self.buf[offset],
+                    self.buf[offset + 1],
+                    self.buf[offset + 2],
+                    self.buf[offset + 3],
+                    self.buf[offset + 4],
+                    self.buf[offset + 5],
+                    self.buf[offset + 6],
+                    self.buf[offset + 7],
+                ]);
+                if raw_len > MAX_WS_PAYLOAD as u64 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "frame WS demasiado grande",
+                    ));
+                }
+                offset += 8;
+                raw_len as usize
+            } else {
+                len_byte
+            };
+
+            if payload_len > MAX_WS_PAYLOAD {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "payload WS excede el límite",
+                ));
+            }
+
+            let mask_key = if masked {
+                if self.buf.len() < offset + 4 {
+                    return Ok(None);
+                }
+                let m = [
+                    self.buf[offset],
+                    self.buf[offset + 1],
+                    self.buf[offset + 2],
+                    self.buf[offset + 3],
+                ];
+                offset += 4;
+                Some(m)
+            } else {
+                None
+            };
+
+            let total_len = offset.saturating_add(payload_len);
+            if self.buf.len() < total_len {
+                return Ok(None);
+            }
+
+            // Solo consumimos bytes del buffer cuando la trama completa ya está disponible
+            let mut payload = self.buf[offset..total_len].to_vec();
+            self.buf.drain(..total_len);
+
+            if let Some(mask) = mask_key {
+                for (i, b) in payload.iter_mut().enumerate() {
+                    *b ^= mask[i & 3];
+                }
+            }
+
+            match opcode {
+                0x8 => {
+                    let code = if payload.len() >= 2 {
+                        Some(u16::from_be_bytes([payload[0], payload[1]]))
+                    } else {
+                        None
+                    };
+                    return Ok(Some(WsFrame::Close(code)));
+                }
+                0x9 => return Ok(Some(WsFrame::Ping(payload))),
+                0xA => return Ok(Some(WsFrame::Pong)),
+                0x1 => {
+                    if fin {
+                        let text = String::from_utf8(payload).map_err(|_| {
+                            io::Error::new(io::ErrorKind::InvalidData, "texto WS no UTF-8")
+                        })?;
+                        return Ok(Some(WsFrame::Text(text)));
+                    }
+                    self.frag_buf = Some(payload);
+                }
+                0x0 => {
+                    if let Some(ref mut frag) = self.frag_buf {
+                        if frag.len().saturating_add(payload.len()) > MAX_WS_PAYLOAD {
+                            return Err(io::Error::new(
+                                io::ErrorKind::InvalidData,
+                                "mensaje fragmentado excede el límite",
+                            ));
+                        }
+                        frag.extend_from_slice(&payload);
+                        if fin {
+                            let full = self.frag_buf.take().unwrap_or_default();
+                            let text = String::from_utf8(full).map_err(|_| {
+                                io::Error::new(io::ErrorKind::InvalidData, "texto WS no UTF-8")
+                            })?;
+                            return Ok(Some(WsFrame::Text(text)));
+                        }
+                    }
+                }
+                _ => {
+                    // Ignora frames binarios o desconocidos
+                }
+            }
+        }
+    }
+}
+
+struct WsConn {
+    stream: Async<TcpStream>,
+    decoder: WsFrameDecoder,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 enum WsFrame {
     Text(String),
     Close(Option<u16>),
@@ -265,7 +413,7 @@ impl WsConn {
 
         let mut ws = Self {
             stream,
-            read_buf: Vec::with_capacity(2048),
+            decoder: WsFrameDecoder::new(4096),
         };
         ws.handshake(host, port).await?;
         Ok(ws)
@@ -278,22 +426,13 @@ impl WsConn {
             .read_with(|s| io::Read::read(&mut &*s, &mut tmp))
             .await?;
         if n > 0 {
-            self.read_buf.extend_from_slice(&tmp[..n]);
+            self.decoder.push(&tmp[..n]);
         }
         Ok(n)
     }
 
-    async fn read_exact_bytes(&mut self, count: usize) -> io::Result<Vec<u8>> {
-        while self.read_buf.len() < count {
-            let n = self.read_more().await?;
-            if n == 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "conexión cerrada por OBS",
-                ));
-            }
-        }
-        Ok(self.read_buf.drain(..count).collect())
+    fn try_next_frame(&mut self) -> io::Result<Option<WsFrame>> {
+        self.decoder.next_frame()
     }
 
     async fn write_all(&self, data: &[u8]) -> io::Result<()> {
@@ -332,10 +471,10 @@ impl WsConn {
 
         let header_end = with_timeout(IO_TIMEOUT, async {
             loop {
-                if let Some(pos) = find_subslice(&self.read_buf, b"\r\n\r\n") {
+                if let Some(pos) = find_subslice(&self.decoder.buf, b"\r\n\r\n") {
                     return Ok(pos + 4);
                 }
-                if self.read_buf.len() > MAX_HTTP_HEADER {
+                if self.decoder.buf.len() > MAX_HTTP_HEADER {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
                         "cabecera HTTP excesiva",
@@ -352,7 +491,8 @@ impl WsConn {
         })
         .await?;
 
-        let header_bytes: Vec<u8> = self.read_buf.drain(..header_end).collect();
+        // Conserva en decoder.buf cualquier byte WS que haya llegado pegado al HTTP 101
+        let header_bytes: Vec<u8> = self.decoder.buf.drain(..header_end).collect();
         let header_text = String::from_utf8_lossy(&header_bytes);
         let mut lines = header_text.split("\r\n");
         let status_line = lines.next().unwrap_or("");
@@ -389,112 +529,10 @@ impl WsConn {
         self.write_all(&frame).await
     }
 
-    async fn send_text(&self, text: &str) -> io::Result<()> {
-        self.send_frame(0x1, text.as_bytes()).await
-    }
-
     async fn send_json(&self, value: &Value) -> io::Result<()> {
         let text = serde_json::to_string(value)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "json inválido"))?;
-        self.send_text(&text).await
-    }
-
-    async fn read_frame(&mut self) -> io::Result<WsFrame> {
-        let mut frag_buf: Option<Vec<u8>> = None;
-
-        loop {
-            let hdr = self.read_exact_bytes(2).await?;
-            let fin = (hdr[0] & 0x80) != 0;
-            let opcode = hdr[0] & 0x0F;
-            let masked = (hdr[1] & 0x80) != 0;
-            let mut len = (hdr[1] & 0x7F) as usize;
-
-            if len == 126 {
-                let ext = self.read_exact_bytes(2).await?;
-                len = u16::from_be_bytes([ext[0], ext[1]]) as usize;
-            } else if len == 127 {
-                let ext = self.read_exact_bytes(8).await?;
-                let raw_len = u64::from_be_bytes([
-                    ext[0], ext[1], ext[2], ext[3], ext[4], ext[5], ext[6], ext[7],
-                ]);
-                if raw_len > MAX_WS_PAYLOAD as u64 {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        "frame WS demasiado grande",
-                    ));
-                }
-                len = raw_len as usize;
-            }
-
-            if len > MAX_WS_PAYLOAD {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "payload WS excede el límite",
-                ));
-            }
-
-            let mask_key = if masked {
-                let m = self.read_exact_bytes(4).await?;
-                Some([m[0], m[1], m[2], m[3]])
-            } else {
-                None
-            };
-
-            let mut payload = if len > 0 {
-                self.read_exact_bytes(len).await?
-            } else {
-                Vec::new()
-            };
-
-            if let Some(mask) = mask_key {
-                for (i, b) in payload.iter_mut().enumerate() {
-                    *b ^= mask[i & 3];
-                }
-            }
-
-            match opcode {
-                0x8 => {
-                    let code = if payload.len() >= 2 {
-                        Some(u16::from_be_bytes([payload[0], payload[1]]))
-                    } else {
-                        None
-                    };
-                    return Ok(WsFrame::Close(code));
-                }
-                0x9 => return Ok(WsFrame::Ping(payload)),
-                0xA => return Ok(WsFrame::Pong),
-                0x1 => {
-                    if fin {
-                        let text = String::from_utf8(payload).map_err(|_| {
-                            io::Error::new(io::ErrorKind::InvalidData, "texto WS no UTF-8")
-                        })?;
-                        return Ok(WsFrame::Text(text));
-                    }
-                    frag_buf = Some(payload);
-                }
-                0x0 => {
-                    if let Some(ref mut buf) = frag_buf {
-                        if buf.len().saturating_add(payload.len()) > MAX_WS_PAYLOAD {
-                            return Err(io::Error::new(
-                                io::ErrorKind::InvalidData,
-                                "mensaje fragmentado excede el límite",
-                            ));
-                        }
-                        buf.extend_from_slice(&payload);
-                        if fin {
-                            let full = frag_buf.take().unwrap_or_default();
-                            let text = String::from_utf8(full).map_err(|_| {
-                                io::Error::new(io::ErrorKind::InvalidData, "texto WS no UTF-8")
-                            })?;
-                            return Ok(WsFrame::Text(text));
-                        }
-                    }
-                }
-                _ => {
-                    // Ignora frames binarios o desconocidos
-                }
-            }
-        }
+        self.send_frame(0x1, text.as_bytes()).await
     }
 }
 
@@ -603,6 +641,191 @@ where
     }
 }
 
+struct MessageOutcome {
+    outgoing: Vec<Value>,
+    auth_failed: bool,
+    close_conn: bool,
+}
+
+fn json_u64_lossy(val: Option<&Value>) -> u64 {
+    match val {
+        Some(v) => v
+            .as_u64()
+            .or_else(|| v.as_f64().map(|f| if f.is_finite() && f > 0.0 { f as u64 } else { 0 }))
+            .unwrap_or(0),
+        None => 0,
+    }
+}
+
+fn apply_obs_message<F>(
+    msg: &Value,
+    cfg: &ObsConfig,
+    state: &mut ObsStateSnapshot,
+    last_emitted: &mut Option<ObsStateSnapshot>,
+    req_seq: &mut u64,
+    emit: &F,
+) -> MessageOutcome
+where
+    F: Fn(&Value),
+{
+    let mut outcome = MessageOutcome {
+        outgoing: Vec::new(),
+        auth_failed: false,
+        close_conn: false,
+    };
+
+    let op = msg.get("op").and_then(Value::as_u64).unwrap_or(999);
+    let d = msg.get("d").unwrap_or(&Value::Null);
+
+    match op {
+        OP_HELLO => {
+            let rpc_version = d.get("rpcVersion").and_then(Value::as_u64).unwrap_or(1);
+            let auth = if let Some(auth_obj) = d.get("authentication") {
+                let challenge = auth_obj
+                    .get("challenge")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let salt = auth_obj
+                    .get("salt")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if cfg.password.is_empty() {
+                    outcome.auth_failed = true;
+                    outcome.close_conn = true;
+                    return outcome;
+                }
+                Some(compute_obs_auth(&cfg.password, salt, challenge))
+            } else {
+                None
+            };
+            outcome.outgoing.push(build_identify(rpc_version, auth));
+        }
+        OP_IDENTIFIED => {
+            state.connected = true;
+            state.error.clear();
+            emit_if_changed(last_emitted, state, emit);
+            *req_seq += 1;
+            outcome
+                .outgoing
+                .push(build_request("GetRecordStatus", &format!("rs-{req_seq}")));
+        }
+        OP_REQUEST_RESPONSE => {
+            let req_type = d
+                .get("requestType")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let ok = d
+                .get("requestStatus")
+                .and_then(|s| s.get("result"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if ok {
+                if req_type == "GetRecordStatus" {
+                    if let Some(rd) = d.get("responseData") {
+                        let active = rd
+                            .get("outputActive")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        state.recording = active;
+                        if active {
+                            state.paused = rd
+                                .get("outputPaused")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false);
+                            state.record_time_ms = json_u64_lossy(rd.get("outputDuration"));
+                        } else {
+                            state.paused = false;
+                            state.record_time_ms = 0;
+                        }
+                        emit_if_changed(last_emitted, state, emit);
+                    }
+                } else if matches!(
+                    req_type,
+                    "StopRecord" | "ToggleRecord" | "ToggleRecordPause"
+                ) {
+                    // Doble seguro de sincronización: confirma estado real con OBS
+                    *req_seq += 1;
+                    outcome
+                        .outgoing
+                        .push(build_request("GetRecordStatus", &format!("rs-{req_seq}")));
+                }
+            }
+        }
+        OP_EVENT => {
+            let ev_type = d.get("eventType").and_then(Value::as_str).unwrap_or("");
+            if ev_type == "RecordStateChanged"
+                && let Some(ed) = d.get("eventData")
+            {
+                let output_state = ed
+                    .get("outputState")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let output_active = ed.get("outputActive").and_then(Value::as_bool);
+                let mut should_sync_status = true;
+
+                match output_state {
+                    "OBS_WEBSOCKET_OUTPUT_STARTING" => {
+                        if output_active == Some(true) {
+                            state.recording = true;
+                            state.paused = false;
+                        } else {
+                            state.recording = false;
+                            state.paused = false;
+                            state.record_time_ms = 0;
+                        }
+                        should_sync_status = false;
+                    }
+                    "OBS_WEBSOCKET_OUTPUT_STARTED" => {
+                        state.recording = true;
+                        state.paused = false;
+                        state.record_time_ms = 0;
+                    }
+                    "OBS_WEBSOCKET_OUTPUT_PAUSED" => {
+                        state.recording = true;
+                        state.paused = true;
+                    }
+                    "OBS_WEBSOCKET_OUTPUT_RESUMED" => {
+                        state.recording = true;
+                        state.paused = false;
+                    }
+                    "OBS_WEBSOCKET_OUTPUT_STOPPING" => {
+                        state.recording = false;
+                        state.paused = false;
+                        state.record_time_ms = 0;
+                        // Evita que GetRecordStatus devuelva outputActive=true mientras OBS cierra el archivo
+                        should_sync_status = false;
+                    }
+                    "OBS_WEBSOCKET_OUTPUT_STOPPED" => {
+                        state.recording = false;
+                        state.paused = false;
+                        state.record_time_ms = 0;
+                    }
+                    _ => {
+                        if let Some(active) = output_active {
+                            state.recording = active;
+                            if !active {
+                                state.paused = false;
+                                state.record_time_ms = 0;
+                            }
+                        }
+                    }
+                }
+
+                emit_if_changed(last_emitted, state, emit);
+                if should_sync_status {
+                    *req_seq += 1;
+                    outcome
+                        .outgoing
+                        .push(build_request("GetRecordStatus", &format!("rs-{req_seq}")));
+                }
+            }
+        }
+        _ => {}
+    }
+
+    outcome
+}
+
 pub async fn obs_loop<F, S>(handle: ObsHandle, is_closing: S, emit: F)
 where
     F: Fn(&Value),
@@ -649,23 +872,74 @@ where
         let mut reconfigured = false;
 
         enum SessionEvent {
-            Frame(io::Result<WsFrame>),
+            ReadMore(io::Result<usize>),
             Wake,
         }
 
-        loop {
+        'session: loop {
             if is_closing() {
                 let _ = ws.send_frame(0x8, &[]).await;
                 return;
             }
 
+            // Procesa TODAS las tramas completas ya disponibles en el buffer persistente
+            loop {
+                let next = match ws.try_next_frame() {
+                    Ok(frame) => frame,
+                    Err(_) => break 'session,
+                };
+                let Some(frame) = next else {
+                    break;
+                };
+                match frame {
+                    WsFrame::Ping(data) => {
+                        if ws.send_frame(0xA, &data).await.is_err() {
+                            break 'session;
+                        }
+                    }
+                    WsFrame::Pong => {}
+                    WsFrame::Close(code) => {
+                        if code == Some(CLOSE_AUTH_FAILED) {
+                            auth_failed = true;
+                        }
+                        break 'session;
+                    }
+                    WsFrame::Text(text) => {
+                        let Ok(msg) = serde_json::from_str::<Value>(&text) else {
+                            continue;
+                        };
+                        let outcome = apply_obs_message(
+                            &msg,
+                            &cfg,
+                            &mut state,
+                            &mut last_emitted,
+                            &mut req_seq,
+                            &emit,
+                        );
+                        if outcome.auth_failed {
+                            auth_failed = true;
+                        }
+                        if outcome.close_conn {
+                            let _ = ws.send_frame(0x8, &[]).await;
+                            break 'session;
+                        }
+                        for payload in outcome.outgoing {
+                            if ws.send_json(&payload).await.is_err() {
+                                break 'session;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // read_more() es cancel-safe: solo agrega bytes al buffer persistente cuando hay lectura
             let ev = {
-                let f = async { SessionEvent::Frame(ws.read_frame().await) };
+                let r = async { SessionEvent::ReadMore(ws.read_more().await) };
                 let w = async {
                     wait_event_fd(&event_async).await;
                     SessionEvent::Wake
                 };
-                future::or(f, w).await
+                future::or(r, w).await
             };
 
             match ev {
@@ -719,153 +993,11 @@ where
                         break;
                     }
                 }
-                SessionEvent::Frame(Err(_)) => break,
-                SessionEvent::Frame(Ok(WsFrame::Ping(data))) => {
-                    if ws.send_frame(0xA, &data).await.is_err() {
-                        break;
-                    }
-                }
-                SessionEvent::Frame(Ok(WsFrame::Pong)) => {}
-                SessionEvent::Frame(Ok(WsFrame::Close(code))) => {
-                    if code == Some(CLOSE_AUTH_FAILED) {
-                        auth_failed = true;
-                    }
+                SessionEvent::ReadMore(Ok(0)) | SessionEvent::ReadMore(Err(_)) => {
                     break;
                 }
-                SessionEvent::Frame(Ok(WsFrame::Text(text))) => {
-                    let Ok(msg) = serde_json::from_str::<Value>(&text) else {
-                        continue;
-                    };
-                    let op = msg.get("op").and_then(Value::as_u64).unwrap_or(999);
-                    let d = msg.get("d").unwrap_or(&Value::Null);
-
-                    match op {
-                        OP_HELLO => {
-                            let rpc_version =
-                                d.get("rpcVersion").and_then(Value::as_u64).unwrap_or(1);
-                            let auth = if let Some(auth_obj) = d.get("authentication") {
-                                let challenge = auth_obj
-                                    .get("challenge")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("");
-                                let salt = auth_obj
-                                    .get("salt")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("");
-                                if cfg.password.is_empty() {
-                                    auth_failed = true;
-                                    let _ = ws.send_frame(0x8, &[]).await;
-                                    break;
-                                }
-                                Some(compute_obs_auth(&cfg.password, salt, challenge))
-                            } else {
-                                None
-                            };
-                            if ws.send_json(&build_identify(rpc_version, auth)).await.is_err() {
-                                break;
-                            }
-                        }
-                        OP_IDENTIFIED => {
-                            state.connected = true;
-                            state.error.clear();
-                            emit_if_changed(&mut last_emitted, &state, &emit);
-                            req_seq += 1;
-                            if ws
-                                .send_json(&build_request(
-                                    "GetRecordStatus",
-                                    &format!("rs-{req_seq}"),
-                                ))
-                                .await
-                                .is_err()
-                            {
-                                break;
-                            }
-                        }
-                        OP_REQUEST_RESPONSE => {
-                            let req_type = d
-                                .get("requestType")
-                                .and_then(Value::as_str)
-                                .unwrap_or("");
-                            let ok = d
-                                .get("requestStatus")
-                                .and_then(|s| s.get("result"))
-                                .and_then(Value::as_bool)
-                                .unwrap_or(false);
-                            if req_type == "GetRecordStatus" && ok {
-                                if let Some(rd) = d.get("responseData") {
-                                    state.recording = rd
-                                        .get("outputActive")
-                                        .and_then(Value::as_bool)
-                                        .unwrap_or(false);
-                                    state.paused = rd
-                                        .get("outputPaused")
-                                        .and_then(Value::as_bool)
-                                        .unwrap_or(false);
-                                    state.record_time_ms = rd
-                                        .get("outputDuration")
-                                        .and_then(Value::as_u64)
-                                        .unwrap_or(0);
-                                    emit_if_changed(&mut last_emitted, &state, &emit);
-                                }
-                            }
-                        }
-                        OP_EVENT => {
-                            let ev_type = d
-                                .get("eventType")
-                                .and_then(Value::as_str)
-                                .unwrap_or("");
-                            if ev_type == "RecordStateChanged" {
-                                if let Some(ed) = d.get("eventData") {
-                                    let output_state = ed
-                                        .get("outputState")
-                                        .and_then(Value::as_str)
-                                        .unwrap_or("");
-                                    let active = ed
-                                        .get("outputActive")
-                                        .and_then(Value::as_bool)
-                                        .unwrap_or(state.recording);
-
-                                    match output_state {
-                                        "OBS_WEBSOCKET_OUTPUT_PAUSED" => {
-                                            state.recording = true;
-                                            state.paused = true;
-                                        }
-                                        "OBS_WEBSOCKET_OUTPUT_RESUMED" => {
-                                            state.recording = true;
-                                            state.paused = false;
-                                        }
-                                        "OBS_WEBSOCKET_OUTPUT_STARTED" => {
-                                            state.recording = true;
-                                            state.paused = false;
-                                            state.record_time_ms = 0;
-                                        }
-                                        "OBS_WEBSOCKET_OUTPUT_STOPPED" => {
-                                            state.recording = false;
-                                            state.paused = false;
-                                            state.record_time_ms = 0;
-                                        }
-                                        _ => {
-                                            state.recording = active;
-                                            if !active {
-                                                state.paused = false;
-                                                state.record_time_ms = 0;
-                                            }
-                                        }
-                                    }
-                                    emit_if_changed(&mut last_emitted, &state, &emit);
-                                    // Sincroniza outputDuration real desde OBS
-                                    req_seq += 1;
-                                    let _ = ws
-                                        .send_json(&build_request(
-                                            "GetRecordStatus",
-                                            &format!("rs-{req_seq}"),
-                                        ))
-                                        .await;
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
+                SessionEvent::ReadMore(Ok(_)) => {
+                    // El bucle externo drenará todas las tramas completas del buffer
                 }
             }
         }
@@ -887,9 +1019,10 @@ where
             continue;
         }
 
+        // Siempre resetea el estado al perder o reiniciar la conexión con OBS
+        let down = ObsStateSnapshot::default();
+        emit_if_changed(&mut last_emitted, &down, &emit);
         if !reconfigured {
-            let down = ObsStateSnapshot::default();
-            emit_if_changed(&mut last_emitted, &down, &emit);
             let _ = sleep_or_wake(RECONNECT_DELAY, &event_async).await;
         }
     }
@@ -1085,6 +1218,79 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+
+    fn encode_server_frame(fin: bool, opcode: u8, payload: &[u8]) -> Vec<u8> {
+        let mut frame = Vec::with_capacity(payload.len() + 10);
+        frame.push((if fin { 0x80 } else { 0x00 }) | (opcode & 0x0F));
+        let len = payload.len();
+        if len <= 125 {
+            frame.push(len as u8);
+        } else if len <= 65535 {
+            frame.push(126);
+            frame.extend_from_slice(&(len as u16).to_be_bytes());
+        } else {
+            frame.push(127);
+            frame.extend_from_slice(&(len as u64).to_be_bytes());
+        }
+        frame.extend_from_slice(payload);
+        frame
+    }
+
+    fn read_http_handshake(stream: &mut TcpStream) -> String {
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 512];
+        loop {
+            let n = stream.read(&mut tmp).expect("read handshake");
+            assert!(n > 0, "unexpected EOF in server handshake");
+            buf.extend_from_slice(&tmp[..n]);
+            if find_subslice(&buf, b"\r\n\r\n").is_some() {
+                break;
+            }
+        }
+        let text = String::from_utf8(buf).expect("utf8 handshake");
+        for line in text.split("\r\n") {
+            if let Some((name, val)) = line.split_once(':')
+                && name.trim().eq_ignore_ascii_case("sec-websocket-key")
+            {
+                return val.trim().to_string();
+            }
+        }
+        panic!("missing Sec-WebSocket-Key");
+    }
+
+    fn read_client_frame(stream: &mut TcpStream) -> (u8, Vec<u8>) {
+        let mut hdr = [0u8; 2];
+        stream.read_exact(&mut hdr).expect("read client hdr");
+        let opcode = hdr[0] & 0x0F;
+        let masked = (hdr[1] & 0x80) != 0;
+        assert!(masked, "client frames must be masked per RFC 6455");
+        let len_byte = hdr[1] & 0x7F;
+        let len = if len_byte == 126 {
+            let mut ext = [0u8; 2];
+            stream.read_exact(&mut ext).expect("read ext16");
+            u16::from_be_bytes(ext) as usize
+        } else if len_byte == 127 {
+            let mut ext = [0u8; 8];
+            stream.read_exact(&mut ext).expect("read ext64");
+            u64::from_be_bytes(ext) as usize
+        } else {
+            len_byte as usize
+        };
+        let mut mask = [0u8; 4];
+        stream.read_exact(&mut mask).expect("read mask");
+        let mut payload = vec![0u8; len];
+        if len > 0 {
+            stream.read_exact(&mut payload).expect("read payload");
+            for (i, b) in payload.iter_mut().enumerate() {
+                *b ^= mask[i & 3];
+            }
+        }
+        (opcode, payload)
+    }
 
     #[test]
     fn test_ws_accept_rfc6455_vector() {
@@ -1112,5 +1318,363 @@ mod tests {
         assert_eq!(frame[1], 0x85);
         assert_eq!(&frame[2..6], &mask);
         assert_eq!(&frame[6..], &[0x7f, 0x9f, 0x4d, 0x51, 0x58]);
+    }
+
+    #[test]
+    fn test_decoder_concatenated_ext16_ping_and_fragmented() {
+        let mut decoder = WsFrameDecoder::new(256);
+
+        let long_path = format!("/home/lixn/Vídeos/grabaciones/{}.mkv", "clip_obs_33_".repeat(12));
+        let stop_resp = json!({
+            "op": OP_REQUEST_RESPONSE,
+            "d": {
+                "requestType": "StopRecord",
+                "requestId": "sr-1",
+                "requestStatus": { "result": true, "code": 100 },
+                "responseData": { "outputPath": long_path }
+            }
+        })
+        .to_string();
+        let stopping_ev = json!({
+            "op": OP_EVENT,
+            "d": {
+                "eventType": "RecordStateChanged",
+                "eventIntent": EVENT_SUB_OUTPUTS,
+                "eventData": {
+                    "outputActive": true,
+                    "outputState": "OBS_WEBSOCKET_OUTPUT_STOPPING"
+                }
+            }
+        })
+        .to_string();
+        let stopped_ev = json!({
+            "op": OP_EVENT,
+            "d": {
+                "eventType": "RecordStateChanged",
+                "eventIntent": EVENT_SUB_OUTPUTS,
+                "eventData": {
+                    "outputActive": false,
+                    "outputState": "OBS_WEBSOCKET_OUTPUT_STOPPED",
+                    "outputPath": long_path
+                }
+            }
+        })
+        .to_string();
+        assert!(stopped_ev.len() > 125, "el evento STOPPED debe usar longitud extendida 126");
+
+        let (frag_a, frag_b) = stopped_ev.as_bytes().split_at(45);
+        let mut stream = Vec::new();
+        stream.extend_from_slice(&encode_server_frame(true, 0x1, stop_resp.as_bytes()));
+        stream.extend_from_slice(&encode_server_frame(true, 0x1, stopping_ev.as_bytes()));
+        stream.extend_from_slice(&encode_server_frame(false, 0x1, frag_a));
+        stream.extend_from_slice(&encode_server_frame(true, 0x9, b"obs-ping"));
+        stream.extend_from_slice(&encode_server_frame(true, 0x0, frag_b));
+
+        // Alimentación fragmentada (chunks pequeños) para probar buffer persistente sin pérdida
+        let mut decoded = Vec::new();
+        for chunk in stream.chunks(7) {
+            decoder.push(chunk);
+            while let Some(frame) = decoder.next_frame().expect("decode frame") {
+                decoded.push(frame);
+            }
+        }
+
+        assert_eq!(decoded.len(), 4);
+        assert_eq!(decoded[0], WsFrame::Text(stop_resp));
+        assert_eq!(decoded[1], WsFrame::Text(stopping_ev));
+        assert_eq!(decoded[2], WsFrame::Ping(b"obs-ping".to_vec()));
+        assert_eq!(decoded[3], WsFrame::Text(stopped_ev));
+    }
+
+    #[test]
+    fn test_decoder_ext64_frame() {
+        let mut decoder = WsFrameDecoder::new(256);
+        let body = "x".repeat(200);
+        let mut raw = vec![0x81, 127];
+        raw.extend_from_slice(&(body.len() as u64).to_be_bytes());
+        raw.extend_from_slice(body.as_bytes());
+        decoder.push(&raw);
+        let frame = decoder.next_frame().expect("decode ext64");
+        assert_eq!(frame, Some(WsFrame::Text(body)));
+        assert_eq!(decoder.next_frame().expect("empty"), None);
+    }
+
+    #[test]
+    fn test_e2e_obs_stop_concatenated_ping_and_sync() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock obs");
+        let port = listener.local_addr().expect("local addr").port();
+
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().expect("accept");
+            sock.set_read_timeout(Some(Duration::from_secs(5))).ok();
+            let ws_key = read_http_handshake(&mut sock);
+            let accept = compute_ws_accept(&ws_key);
+            let http_resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\n\
+                 Upgrade: websocket\r\n\
+                 Connection: Upgrade\r\n\
+                 Sec-WebSocket-Accept: {accept}\r\n\
+                 \r\n"
+            );
+            // Envía HTTP 101 + Hello pegados en el mismo paquete
+            let hello = json!({
+                "op": OP_HELLO,
+                "d": { "rpcVersion": 1, "obsWebSocketVersion": "5.5.0" }
+            })
+            .to_string();
+            let mut first = http_resp.into_bytes();
+            first.extend_from_slice(&encode_server_frame(true, 0x1, hello.as_bytes()));
+            sock.write_all(&first).expect("write 101+hello");
+
+            // 1. Verifica Identify y suscripción a Outputs (bit 6 = 64)
+            let (op, payload) = read_client_frame(&mut sock);
+            assert_eq!(op, 0x1);
+            let identify: Value = serde_json::from_slice(&payload).expect("identify json");
+            assert_eq!(identify["op"], OP_IDENTIFY);
+            let subs = identify["d"]["eventSubscriptions"].as_u64().unwrap_or(0);
+            assert_ne!(subs & (EVENT_SUB_OUTPUTS as u64), 0);
+
+            // 2. Envía Identified
+            let identified = json!({ "op": OP_IDENTIFIED, "d": { "negotiatedRpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, identified.as_bytes()))
+                .expect("write identified");
+
+            // 3. Responde GetRecordStatus inicial con grabación activa
+            let (op, payload) = read_client_frame(&mut sock);
+            assert_eq!(op, 0x1);
+            let req: Value = serde_json::from_slice(&payload).expect("req json");
+            assert_eq!(req["d"]["requestType"], "GetRecordStatus");
+            let status_rec = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "GetRecordStatus",
+                    "requestId": req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": {
+                        "outputActive": true,
+                        "outputPaused": false,
+                        "outputDuration": 42000
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, status_rec.as_bytes()))
+                .expect("write status_rec");
+
+            // 4. Recibe StopRecord desde el cliente
+            let (op, payload) = read_client_frame(&mut sock);
+            assert_eq!(op, 0x1);
+            let stop_req: Value = serde_json::from_slice(&payload).expect("stop req");
+            assert_eq!(stop_req["d"]["requestType"], "StopRecord");
+
+            // 5. Envía TODO concatenado en un solo write TCP:
+            //    StopRecord Response (>125B) + Ping + STOPPING + STOPPED (>125B)
+            let long_path = format!("/home/lixn/Vídeos/OBS/{}.mkv", "grabacion_en_vivo_".repeat(10));
+            let stop_resp = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "StopRecord",
+                    "requestId": stop_req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": { "outputPath": long_path }
+                }
+            })
+            .to_string();
+            let stopping = json!({
+                "op": OP_EVENT,
+                "d": {
+                    "eventType": "RecordStateChanged",
+                    "eventIntent": EVENT_SUB_OUTPUTS,
+                    "eventData": {
+                        "outputActive": true,
+                        "outputState": "OBS_WEBSOCKET_OUTPUT_STOPPING"
+                    }
+                }
+            })
+            .to_string();
+            let stopped = json!({
+                "op": OP_EVENT,
+                "d": {
+                    "eventType": "RecordStateChanged",
+                    "eventIntent": EVENT_SUB_OUTPUTS,
+                    "eventData": {
+                        "outputActive": false,
+                        "outputState": "OBS_WEBSOCKET_OUTPUT_STOPPED",
+                        "outputPath": long_path
+                    }
+                }
+            })
+            .to_string();
+            assert!(stop_resp.len() > 125 && stopped.len() > 125);
+
+            let mut burst = Vec::new();
+            burst.extend_from_slice(&encode_server_frame(true, 0x1, stop_resp.as_bytes()));
+            burst.extend_from_slice(&encode_server_frame(true, 0x9, b"keepalive"));
+            burst.extend_from_slice(&encode_server_frame(true, 0x1, stopping.as_bytes()));
+            burst.extend_from_slice(&encode_server_frame(true, 0x1, stopped.as_bytes()));
+            sock.write_all(&burst).expect("write burst");
+
+            // 6. El cliente debe responder Pong con el mismo payload y enviar GetRecordStatus
+            let mut got_pong = false;
+            let mut sync_count = 0usize;
+            for _ in 0..3 {
+                let (op, payload) = read_client_frame(&mut sock);
+                if op == 0xA {
+                    assert_eq!(payload, b"keepalive");
+                    got_pong = true;
+                } else if op == 0x1 {
+                    let msg: Value = serde_json::from_slice(&payload).expect("sync req");
+                    assert_eq!(msg["d"]["requestType"], "GetRecordStatus");
+                    sync_count += 1;
+                    let resp = json!({
+                        "op": OP_REQUEST_RESPONSE,
+                        "d": {
+                            "requestType": "GetRecordStatus",
+                            "requestId": msg["d"]["requestId"],
+                            "requestStatus": { "result": true, "code": 100 },
+                            "responseData": {
+                                "outputActive": false,
+                                "outputPaused": false,
+                                "outputDuration": 0
+                            }
+                        }
+                    })
+                    .to_string();
+                    sock.write_all(&encode_server_frame(true, 0x1, resp.as_bytes()))
+                        .expect("write sync resp");
+                }
+            }
+            assert!(got_pong, "cliente no respondió Pong");
+            assert_eq!(sync_count, 2, "debe confirmar con GetRecordStatus tras StopRecord y STOPPED");
+        });
+
+        let handle = ObsHandle::new().expect("obs handle");
+        handle.update_config(ObsConfig {
+            host: "127.0.0.1".to_string(),
+            port,
+            password: String::new(),
+            enabled: true,
+        });
+
+        let closing = Arc::new(AtomicBool::new(false));
+        let stop_sent = Arc::new(AtomicBool::new(false));
+        let emitted: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let closing_check = Arc::clone(&closing);
+        let closing_emit = Arc::clone(&closing);
+        let stop_sent_c = Arc::clone(&stop_sent);
+        let emitted_c = Arc::clone(&emitted);
+        let handle_c = handle.clone();
+
+        future::block_on(obs_loop(
+            handle_c,
+            || closing_check.load(Ordering::Acquire),
+            move |val| {
+                emitted_c.lock().expect("lock").push(val.clone());
+                if val["recording"] == true && !stop_sent_c.swap(true, Ordering::SeqCst) {
+                    handle.stop_record();
+                } else if stop_sent_c.load(Ordering::SeqCst) && val["recording"] == false {
+                    closing_emit.store(true, Ordering::Release);
+                }
+            },
+        ));
+
+        server.join().expect("server thread");
+
+        let events = emitted.lock().expect("events").clone();
+        assert!(events.len() >= 3, "eventos insuficientes: {events:?}");
+        let last = events.last().expect("last");
+        assert_eq!(last["type"], "obs");
+        assert_eq!(last["connected"], true);
+        assert_eq!(last["recording"], false);
+        assert_eq!(last["paused"], false);
+        assert_eq!(last["recordTimeMs"], 0);
+    }
+
+    #[test]
+    fn test_e2e_abrupt_disconnect_resets_recording_state() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock obs");
+        let port = listener.local_addr().expect("local addr").port();
+
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().expect("accept");
+            let ws_key = read_http_handshake(&mut sock);
+            let accept = compute_ws_accept(&ws_key);
+            let http_resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\n\
+                 Upgrade: websocket\r\n\
+                 Connection: Upgrade\r\n\
+                 Sec-WebSocket-Accept: {accept}\r\n\
+                 \r\n"
+            );
+            sock.write_all(http_resp.as_bytes()).expect("write 101");
+            let hello = json!({ "op": OP_HELLO, "d": { "rpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, hello.as_bytes()))
+                .expect("write hello");
+            let _ = read_client_frame(&mut sock); // Identify
+            let identified = json!({ "op": OP_IDENTIFIED, "d": { "negotiatedRpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, identified.as_bytes()))
+                .expect("write identified");
+            let (_, req_bytes) = read_client_frame(&mut sock);
+            let req: Value = serde_json::from_slice(&req_bytes).expect("req");
+            let status_rec = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "GetRecordStatus",
+                    "requestId": req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": {
+                        "outputActive": true,
+                        "outputPaused": false,
+                        "outputDuration": 15000
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, status_rec.as_bytes()))
+                .expect("write status");
+            // Cierra abruptamente el socket TCP sin trama Close mientras graba
+            drop(sock);
+        });
+
+        let handle = ObsHandle::new().expect("obs handle");
+        handle.update_config(ObsConfig {
+            host: "127.0.0.1".to_string(),
+            port,
+            password: String::new(),
+            enabled: true,
+        });
+
+        let closing = Arc::new(AtomicBool::new(false));
+        let saw_recording = Arc::new(AtomicBool::new(false));
+        let emitted: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let closing_check = Arc::clone(&closing);
+        let closing_emit = Arc::clone(&closing);
+        let saw_recording_c = Arc::clone(&saw_recording);
+        let emitted_c = Arc::clone(&emitted);
+
+        future::block_on(obs_loop(
+            handle,
+            || closing_check.load(Ordering::Acquire),
+            move |val| {
+                emitted_c.lock().expect("lock").push(val.clone());
+                if val["recording"] == true {
+                    saw_recording_c.store(true, Ordering::SeqCst);
+                } else if saw_recording_c.load(Ordering::SeqCst) && val["connected"] == false {
+                    closing_emit.store(true, Ordering::Release);
+                }
+            },
+        ));
+
+        server.join().expect("server thread");
+
+        let events = emitted.lock().expect("events").clone();
+        let last = events.last().expect("last");
+        assert_eq!(last["type"], "obs");
+        assert_eq!(last["connected"], false);
+        assert_eq!(last["recording"], false);
+        assert_eq!(last["paused"], false);
+        assert_eq!(last["recordTimeMs"], 0);
     }
 }

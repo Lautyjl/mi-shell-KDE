@@ -842,9 +842,9 @@ PanelWindow {
                         }
                     }
 
-                    // Franja compacta de control directo de OBS Studio (solo visible si está conectado)
+                    // Franja compacta de OBS Studio (control directo conectado o botón "Abrir OBS" si está cerrado)
                     Rectangle {
-                        visible: Config.enableObsControl && ObsService.connected
+                        visible: Config.enableObsControl
                         Layout.fillWidth: true
                         implicitHeight: Math.round(obsHubRow.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
                         radius: Theme.radiusMd
@@ -854,7 +854,7 @@ PanelWindow {
                         border.width: Theme.borderWidth
                         border.color: ObsService.isActive
                             ? (ObsService.paused ? Theme.obsPausedBorder : Theme.obsRecordingBorder)
-                            : Theme.glassBorderSubtle
+                            : (!ObsService.connected && ObsService.authError ? Theme.dangerBorder : Theme.glassBorderSubtle)
 
                         RowLayout {
                             id: obsHubRow
@@ -869,9 +869,13 @@ PanelWindow {
                                 implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
                                 implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
                                 radius: Theme.radiusPill
-                                color: ObsService.paused
-                                    ? Theme.obsPausedColor
-                                    : (ObsService.recording ? Theme.obsRecordingColor : Theme.obsConnectedColor)
+                                color: {
+                                    if (!ObsService.connected)
+                                        return ObsService.authError ? Theme.danger : Theme.textMuted;
+                                    if (ObsService.paused)
+                                        return Theme.obsPausedColor;
+                                    return ObsService.recording ? Theme.obsRecordingColor : Theme.obsConnectedColor;
+                                }
                             }
 
                             ColumnLayout {
@@ -880,9 +884,13 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: ObsService.paused
-                                        ? "OBS · En pausa"
-                                        : (ObsService.recording ? "OBS · Grabando" : "OBS Studio")
+                                    text: {
+                                        if (!ObsService.connected)
+                                            return "OBS Studio";
+                                        if (ObsService.paused)
+                                            return "OBS · En pausa";
+                                        return ObsService.recording ? "OBS · Grabando" : "OBS Studio";
+                                    }
                                     renderType: Text.NativeRendering
                                     color: Theme.textPrimary
                                     font.family: Theme.fontFamily
@@ -893,18 +901,61 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: ObsService.isActive ? ObsService.elapsedText : "Listo para grabar"
+                                    text: {
+                                        if (!ObsService.connected) {
+                                            if (ObsService.authError)
+                                                return "Error de contraseña";
+                                            return ObsService.launching ? "Iniciando OBS..." : "Cerrado";
+                                        }
+                                        return ObsService.isActive ? ObsService.elapsedText : "Listo para grabar";
+                                    }
                                     renderType: Text.NativeRendering
-                                    color: Theme.textSecondary
-                                    font.family: ObsService.isActive ? Theme.monoFamily : Theme.fontFamily
+                                    color: !ObsService.connected && ObsService.authError ? Theme.danger : Theme.textSecondary
+                                    font.family: (ObsService.connected && ObsService.isActive) ? Theme.monoFamily : Theme.fontFamily
                                     font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
                                     elide: Text.ElideRight
                                 }
                             }
 
-                            // Iniciar grabación (solo cuando no está grabando)
+                            // Abrir OBS (solo cuando no está conectado)
                             Rectangle {
-                                visible: !ObsService.isActive
+                                visible: !ObsService.connected
+                                implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
+                                implicitWidth: Math.round(obsOpenLabel.implicitWidth + Math.round(16 * Config.uiScale))
+                                radius: Theme.radiusSm
+                                opacity: ObsService.launching ? Theme.mutedOpacity : 1.0
+                                color: (obsOpenMouse.containsMouse && !ObsService.launching)
+                                    ? Theme.glassCardHoverBackground
+                                    : Theme.glassOverlayBackground
+                                border.width: Theme.borderWidth
+                                border.color: (obsOpenMouse.containsMouse && !ObsService.launching)
+                                    ? Theme.glassBorderStrong
+                                    : Theme.glassBorderSubtle
+
+                                Text {
+                                    id: obsOpenLabel
+                                    anchors.centerIn: parent
+                                    text: ObsService.launching ? "Abriendo..." : "Abrir OBS"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+
+                                MouseArea {
+                                    id: obsOpenMouse
+                                    anchors.fill: parent
+                                    enabled: !ObsService.launching
+                                    hoverEnabled: enabled
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: ObsService.launchObs()
+                                }
+                            }
+
+                            // Iniciar grabación (solo cuando está conectado y no está grabando)
+                            Rectangle {
+                                visible: ObsService.connected && !ObsService.isActive
                                 implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
                                 implicitWidth: Math.round(obsRecRow.implicitWidth + Math.round(14 * Config.uiScale))
                                 radius: Theme.radiusSm
@@ -942,9 +993,9 @@ PanelWindow {
                                 }
                             }
 
-                            // Pausar / Reanudar (solo cuando está grabando o en pausa)
+                            // Pausar / Reanudar (solo cuando está conectado y grabando o en pausa)
                             Rectangle {
-                                visible: ObsService.isActive
+                                visible: ObsService.connected && ObsService.isActive
                                 implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
                                 implicitWidth: Math.round(Theme.obsButtonHeight * Config.uiScale)
                                 radius: Theme.radiusSm
@@ -968,9 +1019,9 @@ PanelWindow {
                                 }
                             }
 
-                            // Detener (solo cuando está grabando o en pausa)
+                            // Detener (solo cuando está conectado y grabando o en pausa)
                             Rectangle {
-                                visible: ObsService.isActive
+                                visible: ObsService.connected && ObsService.isActive
                                 implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
                                 implicitWidth: Math.round(Theme.obsButtonHeight * Config.uiScale)
                                 radius: Theme.radiusSm
