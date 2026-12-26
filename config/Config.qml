@@ -51,7 +51,9 @@ Singleton {
     readonly property string defaultObsPassword: ""
     readonly property string defaultMusicPopupMode: "classic"
     readonly property string defaultSessionMenuStyle: "compact"
-    readonly property string defaultLauncherLayout: "compact"
+    readonly property string defaultLauncherLayout: "grid"
+    readonly property var defaultRecentApps: []
+    readonly property var defaultHiddenApps: []
     readonly property var defaultRecentEmojis: []
     readonly property bool defaultEnableWallpaperPicker: true
     readonly property var defaultWallpaperDirectories: [
@@ -123,11 +125,14 @@ Singleton {
     // Texto alternativo si KWin no expone título de ventana por Wayland
     property string fallbackWindowTitle: "Escritorio"
 
-    // Configuración del launcher (Fase 2 + selector de emojis v1.0.0 + modo dual v1.2.0)
-    // Valores soportados para launcherLayout: "compact" | "fullscreen"
+    // Configuración del launcher (v1.3.0: tarjeta flotante "grid" | "list")
+    // Valores soportados para launcherLayout: "grid" | "list" (migra "fullscreen" -> "grid", "compact" -> "list")
     property string launcherLayout: root.defaultLauncherLayout
     property int clipboardMaxItems: 50
     property int emojiRecentMaxItems: 18
+    property int recentAppsMaxItems: 10
+    property var recentApps: root.defaultRecentApps.slice()
+    property var hiddenApps: root.defaultHiddenApps.slice()
     property var recentEmojis: root.defaultRecentEmojis.slice()
 
     // Selector rápido de fondos (v1.0.0)
@@ -315,7 +320,48 @@ Singleton {
     }
 
     function _sanitizeLauncherLayout(value) {
-        return value === "fullscreen" ? "fullscreen" : "compact";
+        if (value === "list" || value === "compact")
+            return "list";
+        if (value === "grid" || value === "fullscreen")
+            return "grid";
+        return root.defaultLauncherLayout;
+    }
+
+    function _sanitizeRecentApps(rawList) {
+        if (!Array.isArray(rawList))
+            return [];
+        const limit = Math.max(1, Number(root.recentAppsMaxItems) || 10);
+        const seen = ({});
+        const out = [];
+        for (let i = 0; i < rawList.length && out.length < limit; i++) {
+            const norm = root.normalizeDesktopId(rawList[i]);
+            if (norm.length === 0)
+                continue;
+            const key = root._stripDesktopExt(norm);
+            if (seen[key])
+                continue;
+            seen[key] = true;
+            out.push(norm);
+        }
+        return out;
+    }
+
+    function _sanitizeHiddenApps(rawList) {
+        if (!Array.isArray(rawList))
+            return [];
+        const seen = ({});
+        const out = [];
+        for (let i = 0; i < rawList.length; i++) {
+            const norm = root.normalizeDesktopId(rawList[i]);
+            if (norm.length === 0)
+                continue;
+            const key = root._stripDesktopExt(norm);
+            if (seen[key])
+                continue;
+            seen[key] = true;
+            out.push(norm);
+        }
+        return out;
     }
 
     function _sanitizeRecentEmojis(rawList) {
@@ -567,7 +613,55 @@ Singleton {
     }
 
     function toggleLauncherLayout() {
-        root.setLauncherLayout(root.launcherLayout === "fullscreen" ? "compact" : "fullscreen");
+        root.setLauncherLayout(root.launcherLayout === "grid" ? "list" : "grid");
+    }
+
+    function addRecentApp(desktopId) {
+        const norm = root.normalizeDesktopId(desktopId);
+        if (norm.length === 0)
+            return;
+        const key = root._stripDesktopExt(norm);
+        const next = [norm];
+        const cur = root.recentApps || [];
+        for (let i = 0; i < cur.length; i++) {
+            if (root._stripDesktopExt(cur[i]) !== key)
+                next.push(cur[i]);
+        }
+        root.recentApps = root._sanitizeRecentApps(next);
+        root.saveUserConfigDebounced();
+    }
+
+    function isHiddenApp(desktopId) {
+        const key = root._stripDesktopExt(desktopId);
+        if (key.length === 0)
+            return false;
+        const list = root.hiddenApps || [];
+        for (let i = 0; i < list.length; i++) {
+            if (root._stripDesktopExt(list[i]) === key)
+                return true;
+        }
+        return false;
+    }
+
+    function toggleHiddenApp(desktopId) {
+        const norm = root.normalizeDesktopId(desktopId);
+        if (norm.length === 0)
+            return false;
+        const key = root._stripDesktopExt(norm);
+        const list = root.hiddenApps || [];
+        const next = [];
+        let removed = false;
+        for (let i = 0; i < list.length; i++) {
+            if (root._stripDesktopExt(list[i]) === key)
+                removed = true;
+            else
+                next.push(list[i]);
+        }
+        if (!removed)
+            next.push(norm);
+        root.hiddenApps = root._sanitizeHiddenApps(next);
+        root.saveUserConfig();
+        return !removed;
     }
 
     function addRecentEmoji(emoji) {
@@ -693,6 +787,8 @@ Singleton {
         root.musicPopupMode = root.defaultMusicPopupMode;
         root.sessionMenuStyle = root.defaultSessionMenuStyle;
         root.launcherLayout = root.defaultLauncherLayout;
+        root.recentApps = root.defaultRecentApps.slice();
+        root.hiddenApps = root.defaultHiddenApps.slice();
         root.recentEmojis = root.defaultRecentEmojis.slice();
         root.enableWallpaperPicker = root.defaultEnableWallpaperPicker;
         root.wallpaperDirectories = root.defaultWallpaperDirectories.slice();
@@ -702,7 +798,7 @@ Singleton {
 
     function buildUserConfigPayload() {
         return {
-            version: 10,
+            version: 11,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -737,6 +833,8 @@ Singleton {
             musicPopupMode: root._sanitizeMusicPopupMode(root.musicPopupMode),
             sessionMenuStyle: root._sanitizeSessionMenuStyle(root.sessionMenuStyle),
             launcherLayout: root._sanitizeLauncherLayout(root.launcherLayout),
+            recentApps: root._sanitizeRecentApps(root.recentApps),
+            hiddenApps: root._sanitizeHiddenApps(root.hiddenApps),
             recentEmojis: root._sanitizeRecentEmojis(root.recentEmojis),
             enableWallpaperPicker: Boolean(root.enableWallpaperPicker),
             wallpaperDirectories: root._sanitizeWallpaperDirectories(root.wallpaperDirectories),
@@ -819,6 +917,10 @@ Singleton {
                 root.sessionMenuStyle = root._sanitizeSessionMenuStyle(parsed.sessionMenuStyle);
             if (typeof parsed.launcherLayout === "string")
                 root.launcherLayout = root._sanitizeLauncherLayout(parsed.launcherLayout);
+            if (Array.isArray(parsed.recentApps))
+                root.recentApps = root._sanitizeRecentApps(parsed.recentApps);
+            if (Array.isArray(parsed.hiddenApps))
+                root.hiddenApps = root._sanitizeHiddenApps(parsed.hiddenApps);
             if (Array.isArray(parsed.recentEmojis))
                 root.recentEmojis = root._sanitizeRecentEmojis(parsed.recentEmojis);
             if (typeof parsed.enableWallpaperPicker === "boolean")

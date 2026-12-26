@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../config"
 
 Singleton {
     id: root
@@ -10,6 +11,36 @@ Singleton {
     // Lista procesada de aplicaciones reales (.desktop de sistema, usuario, Flatpak y AppImage)
     property var apps: []
     readonly property int count: apps.length
+
+    readonly property var _categoryDefinitions: [
+        { id: "all", label: "Todas", icon: "apps" },
+        { id: "internet", label: "Internet", icon: "cat_internet" },
+        { id: "games", label: "Juegos", icon: "cat_games" },
+        { id: "development", label: "Desarrollo", icon: "cat_dev" },
+        { id: "multimedia", label: "Multimedia", icon: "cat_media" },
+        { id: "office", label: "Oficina", icon: "cat_office" },
+        { id: "graphics", label: "Gráficos", icon: "cat_graphics" },
+        { id: "system", label: "Sistema", icon: "cat_system" },
+        { id: "utility", label: "Utilidades", icon: "cat_utility" }
+    ]
+
+    // Categorías reales que tienen al menos 1 app disponible (incluye siempre "Todas")
+    readonly property var availableCategories: {
+        const present = ({});
+        const list = root.apps || [];
+        for (let i = 0; i < list.length; i++) {
+            const cid = list[i].categoryId;
+            if (cid)
+                present[cid] = true;
+        }
+        const out = [];
+        for (let j = 0; j < root._categoryDefinitions.length; j++) {
+            const def = root._categoryDefinitions[j];
+            if (def.id === "all" || present[def.id])
+                out.push(def);
+        }
+        return out;
+    }
 
     // Caché del escaneo directo de ~/.local/share/applications/
     property var _userEntries: ({})
@@ -465,6 +496,58 @@ Singleton {
         root.refreshUserDesktops();
     }
 
+    function _resolveCategoryId(categoriesArr) {
+        if (!Array.isArray(categoriesArr) || categoriesArr.length === 0)
+            return "utility";
+        const map = {
+            "Network": "internet",
+            "WebBrowser": "internet",
+            "Email": "internet",
+            "InstantMessaging": "internet",
+            "Chat": "internet",
+            "FileTransfer": "internet",
+            "Game": "games",
+            "Development": "development",
+            "IDE": "development",
+            "Debugger": "development",
+            "RevisionControl": "development",
+            "AudioVideo": "multimedia",
+            "Audio": "multimedia",
+            "Video": "multimedia",
+            "Music": "multimedia",
+            "Player": "multimedia",
+            "Office": "office",
+            "WordProcessor": "office",
+            "Spreadsheet": "office",
+            "Presentation": "office",
+            "Calendar": "office",
+            "Graphics": "graphics",
+            "Photography": "graphics",
+            "2DGraphics": "graphics",
+            "3DGraphics": "graphics",
+            "VectorGraphics": "graphics",
+            "RasterGraphics": "graphics",
+            "System": "system",
+            "Settings": "system",
+            "DesktopSettings": "system",
+            "HardwareSettings": "system",
+            "Monitor": "system",
+            "PackageManager": "system",
+            "Utility": "utility",
+            "Accessibility": "utility",
+            "Education": "utility",
+            "Science": "utility",
+            "Archiving": "utility",
+            "Compression": "utility"
+        };
+        for (let i = 0; i < categoriesArr.length; i++) {
+            const cat = String(categoriesArr[i] || "").trim();
+            if (map[cat])
+                return map[cat];
+        }
+        return "utility";
+    }
+
     function _resolvePrimaryCategory(categoriesArr) {
         if (!Array.isArray(categoriesArr) || categoriesArr.length === 0)
             return "";
@@ -514,6 +597,7 @@ Singleton {
         const isAppImage = root._isAppImageExec(execString);
         const execBasename = root._extractExecBasename(execString);
         const primaryCategory = root._resolvePrimaryCategory(categoriesArr);
+        const categoryId = root._resolveCategoryId(categoriesArr);
 
         const searchBlob = root._normalize(
             genericName + " " +
@@ -537,6 +621,7 @@ Singleton {
             isFlatpak: Boolean(data.isFlatpak),
             isAppImage: isAppImage,
             primaryCategory: primaryCategory,
+            categoryId: categoryId,
             startupClass: startupClass,
             execBasename: execBasename,
             execString: execString,
@@ -649,13 +734,30 @@ Singleton {
     }
 
     function search(query) {
-        const q = root._normalize(query);
-        if (q.length === 0)
-            return root.apps;
+        return root.filter(query, "all", false);
+    }
 
-        const results = [];
+    function filter(query, categoryId, includeHidden) {
+        const q = root._normalize(query);
+        const cat = String(categoryId || "all");
+        const showHidden = Boolean(includeHidden);
+
+        const base = [];
         for (let i = 0; i < root.apps.length; i++) {
             const app = root.apps[i];
+            if (!showHidden && Config.isHiddenApp(app.id))
+                continue;
+            if (cat !== "all" && app.categoryId !== cat)
+                continue;
+            base.push(app);
+        }
+
+        if (q.length === 0)
+            return base;
+
+        const results = [];
+        for (let i = 0; i < base.length; i++) {
+            const app = base[i];
             const n = app.nameNorm;
             let score = 0;
 
