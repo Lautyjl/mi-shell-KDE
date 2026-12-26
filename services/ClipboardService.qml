@@ -381,6 +381,16 @@ Singleton {
         Quickshell.execDetached(["wl-copy", "--", value]);
     }
 
+    // Copia directa con wl-copy sin contaminar el historial (usado por selector de emojis)
+    function copyEphemeral(text) {
+        if (!text || text.length === 0)
+            return;
+        const value = String(text);
+        root._internalCopyText = value;
+        root._internalCopyTimestamp = Date.now();
+        Quickshell.execDetached(["wl-copy", "--", value]);
+    }
+
     function removeItem(index) {
         const idx = Number(index);
         if (!isFinite(idx) || idx < 0 || idx >= root.items.length)

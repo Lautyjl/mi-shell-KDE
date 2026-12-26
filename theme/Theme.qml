@@ -231,6 +231,18 @@ Singleton {
     readonly property int taskContextMenuWidth: 224
     readonly property int taskContextMenuRowHeight: 32
     readonly property int launcherPinButtonSize: 28
+    readonly property int launcherEmojiCellSize: 48
+    readonly property int launcherEmojiFontSize: 24
+    readonly property int launcherEmojiCategoryHeight: 24
+    readonly property int launcherEmojiPreviewHeight: 30
+    readonly property int wallpaperPickerWidth: 780
+    readonly property int wallpaperPickerHeight: 540
+    readonly property int wallpaperGridColumns: 3
+    readonly property int wallpaperCardSpacing: 10
+    readonly property int wallpaperThumbWidth: 232
+    readonly property int wallpaperThumbHeight: 130
+    readonly property int wallpaperCardFooterHeight: 28
+    readonly property color wallpaperBadgeBg: Qt.rgba(background.r, background.g, background.b, 0.78)
     readonly property int barMediaArtSize: 20
     readonly property int barMediaButtonSize: 22
     readonly property int barMediaTitleMaxWidth: 132

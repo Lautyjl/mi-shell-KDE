@@ -123,6 +123,19 @@ Canvas {
             ctx.lineTo(8.0, 13.6);
             ctx.stroke();
             break;
+
+        case "emoji":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 5.8, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(6.0, 6.6, 0.75, 0, Math.PI * 2);
+            ctx.arc(10.0, 6.6, 0.75, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(8.0, 8.3, 3.0, Math.PI * 0.16, Math.PI * 0.84);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();

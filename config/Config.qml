@@ -51,6 +51,12 @@ Singleton {
     readonly property string defaultObsPassword: ""
     readonly property string defaultMusicPopupMode: "classic"
     readonly property string defaultSessionMenuStyle: "compact"
+    readonly property var defaultRecentEmojis: []
+    readonly property bool defaultEnableWallpaperPicker: true
+    readonly property var defaultWallpaperDirectories: [
+        "~/Vídeos/fondos animados",
+        "~/Imágenes"
+    ]
     readonly property var defaultPinnedApps: [
         "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
         "kitty.desktop",                 // Terminal (alternativa: "org.kde.konsole.desktop")
@@ -73,6 +79,7 @@ Singleton {
     property bool enableWeather: root.defaultEnableWeather
     property bool enableCalendarEvents: root.defaultEnableCalendarEvents
     property bool enableObsControl: root.defaultEnableObsControl
+    property bool enableWallpaperPicker: root.defaultEnableWallpaperPicker
 
     // Posición, escala y estilo general
     // Valores soportados para barPosition: "top" | "bottom"
@@ -115,8 +122,13 @@ Singleton {
     // Texto alternativo si KWin no expone título de ventana por Wayland
     property string fallbackWindowTitle: "Escritorio"
 
-    // Configuración del launcher (Fase 2)
+    // Configuración del launcher (Fase 2 + selector de emojis v1.0.0)
     property int clipboardMaxItems: 50
+    property int emojiRecentMaxItems: 18
+    property var recentEmojis: root.defaultRecentEmojis.slice()
+
+    // Selector rápido de fondos (v1.0.0)
+    property var wallpaperDirectories: root.defaultWallpaperDirectories.slice()
 
     // Configuración de OSD, notificaciones e Isla Dinámica (Fase 8)
     property int osdTimeoutMs: 1800
@@ -297,6 +309,37 @@ Singleton {
 
     function _sanitizeSessionMenuStyle(value) {
         return value === "fullscreen" ? "fullscreen" : "compact";
+    }
+
+    function _sanitizeRecentEmojis(rawList) {
+        if (!Array.isArray(rawList))
+            return [];
+        const limit = Math.max(1, Number(root.emojiRecentMaxItems) || 18);
+        const seen = ({});
+        const out = [];
+        for (let i = 0; i < rawList.length && out.length < limit; i++) {
+            const val = String(rawList[i] || "").trim();
+            if (val.length === 0 || val.length > 32 || seen[val])
+                continue;
+            seen[val] = true;
+            out.push(val);
+        }
+        return out;
+    }
+
+    function _sanitizeWallpaperDirectories(rawList) {
+        if (!Array.isArray(rawList))
+            return root.defaultWallpaperDirectories.slice();
+        const seen = ({});
+        const out = [];
+        for (let i = 0; i < rawList.length; i++) {
+            const val = String(rawList[i] || "").trim();
+            if (val.length === 0 || val.length > 512 || seen[val])
+                continue;
+            seen[val] = true;
+            out.push(val);
+        }
+        return out;
     }
 
     function _sanitizeDockBottomOffset(value) {
@@ -511,6 +554,30 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function addRecentEmoji(emoji) {
+        const val = String(emoji || "").trim();
+        if (val.length === 0 || val.length > 32)
+            return;
+        const next = [val];
+        const cur = root.recentEmojis || [];
+        for (let i = 0; i < cur.length; i++) {
+            if (cur[i] !== val)
+                next.push(cur[i]);
+        }
+        root.recentEmojis = root._sanitizeRecentEmojis(next);
+        root.saveUserConfigDebounced();
+    }
+
+    function setEnableWallpaperPicker(enabled) {
+        root.enableWallpaperPicker = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setWallpaperDirectories(dirs) {
+        root.wallpaperDirectories = root._sanitizeWallpaperDirectories(dirs);
+        root.saveUserConfig();
+    }
+
     function setBarShowPinnedApps(enabled) {
         root.barShowPinnedApps = Boolean(enabled);
         root.saveUserConfig();
@@ -609,13 +676,16 @@ Singleton {
         root.obsPassword = root.defaultObsPassword;
         root.musicPopupMode = root.defaultMusicPopupMode;
         root.sessionMenuStyle = root.defaultSessionMenuStyle;
+        root.recentEmojis = root.defaultRecentEmojis.slice();
+        root.enableWallpaperPicker = root.defaultEnableWallpaperPicker;
+        root.wallpaperDirectories = root.defaultWallpaperDirectories.slice();
         root.pinnedApps = root.defaultPinnedApps.slice();
         root.saveUserConfig();
     }
 
     function buildUserConfigPayload() {
         return {
-            version: 8,
+            version: 9,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -649,6 +719,9 @@ Singleton {
             obsPassword: root._sanitizeObsPassword(root.obsPassword),
             musicPopupMode: root._sanitizeMusicPopupMode(root.musicPopupMode),
             sessionMenuStyle: root._sanitizeSessionMenuStyle(root.sessionMenuStyle),
+            recentEmojis: root._sanitizeRecentEmojis(root.recentEmojis),
+            enableWallpaperPicker: Boolean(root.enableWallpaperPicker),
+            wallpaperDirectories: root._sanitizeWallpaperDirectories(root.wallpaperDirectories),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
     }
@@ -726,6 +799,12 @@ Singleton {
                 root.musicPopupMode = root._sanitizeMusicPopupMode(parsed.musicPopupMode);
             if (typeof parsed.sessionMenuStyle === "string")
                 root.sessionMenuStyle = root._sanitizeSessionMenuStyle(parsed.sessionMenuStyle);
+            if (Array.isArray(parsed.recentEmojis))
+                root.recentEmojis = root._sanitizeRecentEmojis(parsed.recentEmojis);
+            if (typeof parsed.enableWallpaperPicker === "boolean")
+                root.enableWallpaperPicker = parsed.enableWallpaperPicker;
+            if (Array.isArray(parsed.wallpaperDirectories))
+                root.wallpaperDirectories = root._sanitizeWallpaperDirectories(parsed.wallpaperDirectories);
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {

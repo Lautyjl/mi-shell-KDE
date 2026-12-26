@@ -6,6 +6,7 @@ import Quickshell.Widgets
 import "../../config"
 import "../../services"
 import "../../theme"
+import "emojiData.js" as EmojiData
 
 PanelWindow {
     id: root
@@ -20,8 +21,10 @@ PanelWindow {
             easing.type: Easing.OutCubic
         }
     }
-    // "apps" | "clipboard"
+    // "apps" | "clipboard" | "emojis"
     property string activeTab: "apps"
+    property string emojiCategory: "all"
+    property string copiedEmojiNotice: ""
     property int selectedIndex: 0
     property bool confirmClearClipboard: false
     property double _openedAtMs: 0
@@ -29,12 +32,28 @@ PanelWindow {
     property bool _metaOnlyPressed: false
     readonly property int _metaGraceMs: 180
     readonly property int _metaCloseCooldownMs: 350
+    readonly property var _tabOrder: ["apps", "clipboard", "emojis"]
+    readonly property var emojiCategories: EmojiData.categories((Config.recentEmojis || []).length > 0)
+    readonly property int emojiColumns: {
+        const avail = Math.max(1, emojiGrid.width);
+        const minCell = Math.round(Theme.launcherEmojiCellSize * Config.uiScale);
+        return Math.max(6, Math.floor(avail / minCell));
+    }
 
     readonly property var results: {
         const q = searchInput ? searchInput.text : "";
         if (root.activeTab === "clipboard")
             return ClipboardService.filter(q);
+        if (root.activeTab === "emojis")
+            return EmojiData.filter(q, root.emojiCategory, Config.recentEmojis);
         return AppsService.search(q);
+    }
+
+    readonly property var selectedEmojiItem: {
+        if (root.activeTab !== "emojis" || !root.results || root.results.length === 0)
+            return null;
+        const idx = Math.max(0, Math.min(root.results.length - 1, root.selectedIndex));
+        return root.results[idx];
     }
 
     readonly property int cardWidth: Math.min(
@@ -55,8 +74,18 @@ PanelWindow {
                 return;
             if (root.activeTab === "clipboard")
                 ClipboardService.refresh();
-            else
+            else if (root.activeTab === "apps")
                 AppsService.refreshUserDesktops();
+        }
+    }
+
+    Timer {
+        id: emojiCloseTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            root.copiedEmojiNotice = "";
+            root.close();
         }
     }
 
@@ -104,7 +133,14 @@ PanelWindow {
             return;
         if (!root.open && root._isInMetaCloseCooldown())
             return;
-        root.activeTab = (tabName === "clipboard") ? "clipboard" : "apps";
+        emojiCloseTimer.stop();
+        root.copiedEmojiNotice = "";
+        if (tabName === "clipboard" || tabName === "emojis")
+            root.activeTab = tabName;
+        else
+            root.activeTab = "apps";
+        if (root.activeTab === "emojis" && root.emojiCategory === "recent" && (Config.recentEmojis || []).length === 0)
+            root.emojiCategory = "all";
         root.confirmClearClipboard = false;
         root.selectedIndex = 0;
         root._openedAtMs = Date.now();
@@ -117,6 +153,7 @@ PanelWindow {
         Qt.callLater(function() {
             searchInput.forceActiveFocus();
             resultsView.positionViewAtBeginning();
+            emojiGrid.positionViewAtBeginning();
         });
     }
 
@@ -128,7 +165,13 @@ PanelWindow {
         root.openWithTab("clipboard");
     }
 
+    function openEmojis() {
+        root.openWithTab("emojis");
+    }
+
     function close() {
+        emojiCloseTimer.stop();
+        root.copiedEmojiNotice = "";
         root.open = false;
         root.confirmClearClipboard = false;
         root._metaOnlyPressed = false;
@@ -144,18 +187,38 @@ PanelWindow {
         root.openLauncher();
     }
 
+    function cycleTab(step) {
+        const order = root._tabOrder;
+        const cur = order.indexOf(root.activeTab);
+        const idx = cur >= 0 ? cur : 0;
+        const next = (idx + step + order.length) % order.length;
+        root.switchTab(order[next]);
+    }
+
     function switchTab(tabName) {
         if (root.activeTab === tabName)
             return;
+        emojiCloseTimer.stop();
+        root.copiedEmojiNotice = "";
         root.activeTab = tabName;
+        if (tabName === "emojis" && root.emojiCategory === "recent" && (Config.recentEmojis || []).length === 0)
+            root.emojiCategory = "all";
         root.confirmClearClipboard = false;
         root.selectedIndex = 0;
         if (tabName === "clipboard")
             ClipboardService.refresh();
         resultsView.positionViewAtBeginning();
+        emojiGrid.positionViewAtBeginning();
         Qt.callLater(function() {
             searchInput.forceActiveFocus();
         });
+    }
+
+    function setEmojiCategory(catId) {
+        root.emojiCategory = String(catId || "all");
+        root.selectedIndex = 0;
+        emojiGrid.positionViewAtBeginning();
+        searchInput.forceActiveFocus();
     }
 
     function moveSelection(delta) {
@@ -164,7 +227,10 @@ PanelWindow {
             return;
         const next = Math.max(0, Math.min(len - 1, root.selectedIndex + delta));
         root.selectedIndex = next;
-        resultsView.positionViewAtIndex(next, ListView.Contain);
+        if (root.activeTab === "emojis")
+            emojiGrid.positionViewAtIndex(next, GridView.Contain);
+        else
+            resultsView.positionViewAtIndex(next, ListView.Contain);
     }
 
     function activateSelected() {
@@ -178,6 +244,16 @@ PanelWindow {
     function activateItem(item) {
         if (!item)
             return;
+        if (root.activeTab === "emojis") {
+            const emoji = String(item.e || "");
+            if (emoji.length === 0)
+                return;
+            ClipboardService.copyEphemeral(emoji);
+            Config.addRecentEmoji(emoji);
+            root.copiedEmojiNotice = `Copiado ${emoji}`;
+            emojiCloseTimer.restart();
+            return;
+        }
         if (root.activeTab === "clipboard") {
             ClipboardService.copyItem(item.text);
         } else {
@@ -382,10 +458,72 @@ PanelWindow {
                                 onClicked: root.switchTab("clipboard")
                             }
                         }
+
+                        // Pestaña Emojis
+                        Rectangle {
+                            readonly property bool isActive: root.activeTab === "emojis"
+                            implicitHeight: Math.round((Theme.pillHeight - 6) * Config.uiScale)
+                            implicitWidth: Math.round(emojiTabRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                            radius: Theme.radiusPill
+                            color: isActive
+                                ? Theme.pillActiveBackground
+                                : (emojiTabMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
+
+                            RowLayout {
+                                id: emojiTabRow
+                                anchors.centerIn: parent
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                LauncherGlyph {
+                                    name: "emoji"
+                                    size: Math.round((Theme.iconSize - 2) * Config.uiScale)
+                                    strokeColor: root.activeTab === "emojis" ? Theme.textPrimary : Theme.textSecondary
+                                }
+
+                                Text {
+                                    text: "Emojis"
+                                    renderType: Text.NativeRendering
+                                    color: root.activeTab === "emojis" ? Theme.textPrimary : Theme.textSecondary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                    font.weight: root.activeTab === "emojis" ? Font.DemiBold : Font.Normal
+                                }
+                            }
+
+                            MouseArea {
+                                id: emojiTabMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.switchTab("emojis")
+                            }
+                        }
                     }
                 }
 
                 Item { Layout.fillWidth: true }
+
+                // Feedback discreto al copiar un emoji
+                Rectangle {
+                    visible: root.copiedEmojiNotice.length > 0
+                    implicitHeight: Math.round(24 * Config.uiScale)
+                    implicitWidth: Math.round(copiedEmojiLabel.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                    radius: Theme.radiusPill
+                    color: Theme.accentSubtle
+                    border.width: Theme.borderWidth
+                    border.color: Theme.accentBorder
+
+                    Text {
+                        id: copiedEmojiLabel
+                        anchors.centerIn: parent
+                        text: root.copiedEmojiNotice
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                        font.weight: Font.DemiBold
+                    }
+                }
 
                 // Botón limpiar historial (solo visible en pestaña Portapapeles con elementos)
                 Rectangle {
@@ -511,6 +649,7 @@ PanelWindow {
                             onTextChanged: {
                                 root.selectedIndex = 0;
                                 resultsView.positionViewAtBeginning();
+                                emojiGrid.positionViewAtBeginning();
                             }
 
                             Keys.onEscapePressed: function(event) {
@@ -518,12 +657,24 @@ PanelWindow {
                                 event.accepted = true;
                             }
                             Keys.onUpPressed: function(event) {
-                                root.moveSelection(-1);
+                                root.moveSelection(root.activeTab === "emojis" ? -root.emojiColumns : -1);
                                 event.accepted = true;
                             }
                             Keys.onDownPressed: function(event) {
-                                root.moveSelection(1);
+                                root.moveSelection(root.activeTab === "emojis" ? root.emojiColumns : 1);
                                 event.accepted = true;
+                            }
+                            Keys.onLeftPressed: function(event) {
+                                if (root.activeTab === "emojis" && searchInput.text.length === 0) {
+                                    root.moveSelection(-1);
+                                    event.accepted = true;
+                                }
+                            }
+                            Keys.onRightPressed: function(event) {
+                                if (root.activeTab === "emojis" && searchInput.text.length === 0) {
+                                    root.moveSelection(1);
+                                    event.accepted = true;
+                                }
                             }
                             Keys.onReturnPressed: function(event) {
                                 root.activateSelected();
@@ -534,21 +685,21 @@ PanelWindow {
                                 event.accepted = true;
                             }
                             Keys.onTabPressed: function(event) {
-                                root.switchTab(root.activeTab === "apps" ? "clipboard" : "apps");
+                                root.cycleTab(1);
                                 event.accepted = true;
                             }
                             Keys.onBacktabPressed: function(event) {
-                                root.switchTab(root.activeTab === "apps" ? "clipboard" : "apps");
+                                root.cycleTab(-1);
                                 event.accepted = true;
                             }
                             Keys.onPressed: function(event) {
                                 if (root._handleMetaKeyPress(event))
                                     return;
                                 if (event.key === Qt.Key_PageDown) {
-                                    root.moveSelection(6);
+                                    root.moveSelection(root.activeTab === "emojis" ? root.emojiColumns * 3 : 6);
                                     event.accepted = true;
                                 } else if (event.key === Qt.Key_PageUp) {
-                                    root.moveSelection(-6);
+                                    root.moveSelection(root.activeTab === "emojis" ? -root.emojiColumns * 3 : -6);
                                     event.accepted = true;
                                 }
                             }
@@ -561,9 +712,13 @@ PanelWindow {
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
                             visible: searchInput.text.length === 0
-                            text: root.activeTab === "apps"
-                                ? "Buscar aplicaciones..."
-                                : "Filtrar historial del portapapeles..."
+                            text: {
+                                if (root.activeTab === "clipboard")
+                                    return "Filtrar historial del portapapeles...";
+                                if (root.activeTab === "emojis")
+                                    return "Buscar emoji (ej: fuego, risa, ok, rocket)...";
+                                return "Buscar aplicaciones...";
+                            }
                             renderType: Text.NativeRendering
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
@@ -600,7 +755,61 @@ PanelWindow {
                 }
             }
 
-            // Lista de resultados
+            // Categorías de emojis (solo en pestaña Emojis y sin búsqueda activa)
+            Flickable {
+                visible: root.activeTab === "emojis" && searchInput.text.length === 0
+                Layout.fillWidth: true
+                implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                contentWidth: emojiCatRow.implicitWidth
+                contentHeight: height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                RowLayout {
+                    id: emojiCatRow
+                    height: parent.height
+                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                    Repeater {
+                        model: root.emojiCategories
+
+                        Rectangle {
+                            id: catPill
+                            required property var modelData
+                            readonly property bool isActive: root.emojiCategory === modelData.id
+                            implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                            implicitWidth: Math.round(catText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                            radius: Theme.radiusPill
+                            color: catPill.isActive
+                                ? Theme.surfaceAccent
+                                : (catMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
+                            border.width: Theme.borderWidth
+                            border.color: catPill.isActive ? Theme.surfaceAccent : Theme.glassBorderSubtle
+
+                            Text {
+                                id: catText
+                                anchors.centerIn: parent
+                                text: catPill.modelData.label
+                                renderType: Text.NativeRendering
+                                color: catPill.isActive ? Theme.textInverse : Theme.textSecondary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                font.weight: catPill.isActive ? Font.DemiBold : Font.Normal
+                            }
+
+                            MouseArea {
+                                id: catMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.setEmojiCategory(catPill.modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Lista de resultados (Apps / Portapapeles) y grilla de Emojis
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -608,9 +817,10 @@ PanelWindow {
                 ListView {
                     id: resultsView
                     anchors.fill: parent
+                    visible: root.activeTab !== "emojis"
                     clip: true
                     spacing: Math.round(Theme.spacingXs * Config.uiScale)
-                    model: root.results
+                    model: root.activeTab !== "emojis" ? root.results : []
                     boundsBehavior: Flickable.StopAtBounds
                     cacheBuffer: Math.round(Theme.launcherItemHeight * Config.uiScale * 6)
 
@@ -823,6 +1033,107 @@ PanelWindow {
                     }
                 }
 
+                // Grilla de emojis (solo en pestaña Emojis)
+                GridView {
+                    id: emojiGrid
+                    anchors.fill: parent
+                    anchors.bottomMargin: root.selectedEmojiItem
+                        ? Math.round((Theme.launcherEmojiPreviewHeight + Theme.spacingXs) * Config.uiScale)
+                        : 0
+                    visible: root.activeTab === "emojis"
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.emojiColumns))
+                    cellHeight: Math.round(Theme.launcherEmojiCellSize * Config.uiScale)
+                    cacheBuffer: cellHeight * 4
+                    model: root.activeTab === "emojis" ? root.results : []
+
+                    delegate: Item {
+                        id: emojiCell
+                        required property var modelData
+                        required property int index
+                        readonly property bool isSelected: index === root.selectedIndex
+
+                        width: emojiGrid.cellWidth
+                        height: emojiGrid.cellHeight
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: Math.round(2 * Config.uiScale)
+                            radius: Theme.radiusMd
+                            color: emojiCell.isSelected
+                                ? Theme.surfaceActive
+                                : (emojiCellMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
+                            border.width: emojiCell.isSelected ? Theme.borderWidth : 0
+                            border.color: Theme.accentBorder
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: emojiCell.modelData.e
+                                font.pixelSize: Math.round(Theme.launcherEmojiFontSize * Config.uiScale)
+                                renderType: Text.NativeRendering
+                            }
+
+                            MouseArea {
+                                id: emojiCellMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onPositionChanged: {
+                                    if (root.selectedIndex !== emojiCell.index)
+                                        root.selectedIndex = emojiCell.index;
+                                }
+                                onClicked: root.activateItem(emojiCell.modelData)
+                            }
+                        }
+                    }
+                }
+
+                // Vista previa discreta del emoji seleccionado
+                Rectangle {
+                    visible: root.activeTab === "emojis" && root.selectedEmojiItem !== null
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: Math.round(Theme.launcherEmojiPreviewHeight * Config.uiScale)
+                    radius: Theme.radiusSm
+                    color: Theme.glassCardBackground
+                    border.width: Theme.borderWidth
+                    border.color: Theme.glassBorderSubtle
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                        Text {
+                            text: root.selectedEmojiItem ? root.selectedEmojiItem.e : ""
+                            font.pixelSize: Math.round((Theme.fontSizeTitle + 2) * Config.uiScale)
+                            renderType: Text.NativeRendering
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.selectedEmojiItem ? root.selectedEmojiItem.n : ""
+                            renderType: Text.NativeRendering
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            text: "wl-copy"
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.monoFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                        }
+                    }
+                }
+
                 // Estado vacío
                 Text {
                     anchors.centerIn: parent
@@ -840,6 +1151,8 @@ PanelWindow {
                                 ? "Sin coincidencias en el portapapeles."
                                 : "El historial del portapapeles está vacío.";
                         }
+                        if (root.activeTab === "emojis")
+                            return "No se encontraron emojis.";
                         return "No se encontraron aplicaciones.";
                     }
                 }
@@ -857,7 +1170,7 @@ PanelWindow {
                 spacing: Math.round(Theme.spacingLg * Config.uiScale)
 
                 Text {
-                    text: "↑↓ Navegar"
+                    text: root.activeTab === "emojis" ? "↑↓←→ Navegar" : "↑↓ Navegar"
                     renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.monoFamily
