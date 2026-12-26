@@ -79,7 +79,7 @@ Rectangle {
     }
 
     PopupWindow {
-        visible: root.hostWindow !== null && root.tooltipText.length > 0 && root.hovered
+        visible: root.hostWindow !== null && root.hostWindow.screen !== null && root.tooltipText.length > 0 && root.hovered
         color: Theme.transparent
         implicitWidth: Math.round(tipText.implicitWidth + Math.round(16 * Config.uiScale))
         implicitHeight: Math.round(tipText.implicitHeight + Math.round(10 * Config.uiScale))

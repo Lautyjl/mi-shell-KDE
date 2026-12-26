@@ -10,6 +10,7 @@ import "../controlcenter"
 PanelWindow {
     id: root
 
+    property var targetScreen: null
     property var barWindow: null
 
     readonly property bool isVisibleState: Config.enableOsd && !Config.enableDynamicIsland && OsdService.active
@@ -31,8 +32,10 @@ PanelWindow {
         return base;
     }
 
-    screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.isVisibleState || root.openProgress > 0.001
+    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && (root.isVisibleState || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 

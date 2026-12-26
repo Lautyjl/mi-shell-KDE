@@ -8,6 +8,7 @@ import "../../theme"
 PanelWindow {
     id: root
 
+    property var targetScreen: null
     property var barWindow: null
 
     readonly property bool isBarTop: Config.barPosition !== "bottom"
@@ -18,8 +19,10 @@ PanelWindow {
         return root.edgeGap;
     }
 
-    screen: root.barWindow ? root.barWindow.screen : null
-    visible: Config.enableNotifications && NotificationService.popups.length > 0 && !NotificationService.historyOpen
+    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && Config.enableNotifications && NotificationService.popups.length > 0 && !NotificationService.historyOpen
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 

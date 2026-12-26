@@ -9,6 +9,7 @@ import "../../theme"
 PanelWindow {
     id: root
 
+    property var targetScreen: null
     property var barWindow: null
     property Item anchorItem: null
     property bool open: false
@@ -73,8 +74,10 @@ PanelWindow {
             NetworkService.refreshNetworks(true);
     }
 
-    screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.open || root.openProgress > 0.001
+    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -107,6 +110,11 @@ PanelWindow {
         }
     }
 
+    onEffectiveScreenChanged: {
+        if (!root.effectiveScreen && root.open)
+            root.closeRequested();
+    }
+
     onOpenChanged: {
         if (root.open) {
             root.activeSubView = "";
@@ -132,7 +140,7 @@ PanelWindow {
         if (root.width <= 0)
             return;
         let rawX = root.width - root.cardWidth - root.edgePad;
-        if (root.barWindow && root.anchorItem) {
+        if (root.barWindow && root.barWindow.contentItem && root.anchorItem) {
             const pos = root.anchorItem.mapToItem(root.barWindow.contentItem, 0, 0);
             rawX = pos.x + root.anchorItem.width - root.cardWidth;
         }

@@ -10,6 +10,7 @@ import "../../theme"
 PanelWindow {
     id: root
 
+    property var targetScreen: null
     property bool open: false
     property real openProgress: root.open ? 1.0 : 0.0
 
@@ -55,6 +56,8 @@ PanelWindow {
     }
 
     function openWithTab(tabName) {
+        if (!root.targetScreen)
+            return;
         root.activeTab = (tabName === "clipboard") ? "clipboard" : "apps";
         root.confirmClearClipboard = false;
         root.selectedIndex = 0;
@@ -138,7 +141,13 @@ PanelWindow {
             root.selectedIndex = root.results.length - 1;
     }
 
-    visible: root.open || root.openProgress > 0.001
+    onTargetScreenChanged: {
+        if (!root.targetScreen && root.open)
+            root.close();
+    }
+
+    screen: root.targetScreen
+    visible: root.targetScreen !== null && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 

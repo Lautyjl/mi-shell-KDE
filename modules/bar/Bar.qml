@@ -106,6 +106,11 @@ PanelWindow {
         }
     }
 
+    onScreenChanged: {
+        if (!barWindow.screen)
+            barWindow.closeLocalPopups();
+    }
+
     anchors {
         left: true
         right: true
@@ -498,7 +503,7 @@ PanelWindow {
                         }
 
                         PopupWindow {
-                            visible: appMouse.containsMouse && !barWindow.taskMenuOpen && !appMouse.dragActive
+                            visible: barWindow.screen !== null && appMouse.containsMouse && !barWindow.taskMenuOpen && !appMouse.dragActive
                             color: Theme.transparent
                             implicitWidth: Math.round(appTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(appTipText.implicitHeight + Math.round(10 * Config.uiScale))
@@ -818,7 +823,7 @@ PanelWindow {
                         }
 
                         PopupWindow {
-                            visible: obsStatusMouse.containsMouse
+                            visible: barWindow.screen !== null && obsStatusMouse.containsMouse
                             color: Theme.transparent
                             implicitWidth: Math.round(obsStatusTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(obsStatusTipText.implicitHeight + Math.round(10 * Config.uiScale))
@@ -896,7 +901,7 @@ PanelWindow {
                         }
 
                         PopupWindow {
-                            visible: obsPauseMouse.containsMouse
+                            visible: barWindow.screen !== null && obsPauseMouse.containsMouse
                             color: Theme.transparent
                             implicitWidth: Math.round(obsPauseTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(obsPauseTipText.implicitHeight + Math.round(10 * Config.uiScale))
@@ -966,7 +971,7 @@ PanelWindow {
                         }
 
                         PopupWindow {
-                            visible: obsStopMouse.containsMouse
+                            visible: barWindow.screen !== null && obsStopMouse.containsMouse
                             color: Theme.transparent
                             implicitWidth: Math.round(obsStopTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(obsStopTipText.implicitHeight + Math.round(10 * Config.uiScale))

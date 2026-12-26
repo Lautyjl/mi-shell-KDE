@@ -78,7 +78,7 @@ PanelWindow {
     }
 
     function updateCardPosition() {
-        if (!root.barWindow || !root.anchorItem || root.width <= 0)
+        if (!root.barWindow || !root.barWindow.contentItem || !root.anchorItem || root.width <= 0)
             return;
         const pos = root.anchorItem.mapToItem(root.barWindow.contentItem, 0, 0);
         const rawX = pos.x + Math.round((root.anchorItem.width - root.cardWidth) / 2);
@@ -91,8 +91,10 @@ PanelWindow {
         menu: root.activeMenuHandle
     }
 
-    screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.open && root.trayItem !== null
+    readonly property var effectiveScreen: root.barWindow ? root.barWindow.screen : null
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && root.open && root.trayItem !== null
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -111,6 +113,11 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-tray-menu"
     WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    onEffectiveScreenChanged: {
+        if (!root.effectiveScreen && root.open)
+            root.closeRequested();
+    }
 
     onOpenChanged: {
         if (root.open) {

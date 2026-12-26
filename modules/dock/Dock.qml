@@ -80,6 +80,11 @@ PanelWindow {
         dockWindow.musicOpen = !dockWindow.musicOpen;
     }
 
+    onScreenChanged: {
+        if (!dockWindow.screen)
+            dockWindow.musicOpen = false;
+    }
+
     anchors {
         left: dockWindow.isLeft
         right: dockWindow.isRight
@@ -327,7 +332,7 @@ PanelWindow {
 
                         // Tooltip limpio con el nombre de la app
                         PopupWindow {
-                            visible: appMouse.containsMouse && !dockWindow.isHidden
+                            visible: dockWindow.screen !== null && appMouse.containsMouse && !dockWindow.isHidden
                             color: Theme.transparent
                             implicitWidth: Math.round(appTipText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
                             implicitHeight: Math.round(appTipText.implicitHeight + Math.round(Theme.spacingXs * 2 * Config.uiScale))
@@ -538,7 +543,7 @@ PanelWindow {
 
             // Tooltip en modo vertical cuando el cursor está sobre la cápsula
             PopupWindow {
-                visible: dockWindow.isVertical && musicHover.hovered && !dockWindow.musicOpen && !dockWindow.isHidden
+                visible: dockWindow.screen !== null && dockWindow.isVertical && musicHover.hovered && !dockWindow.musicOpen && !dockWindow.isHidden
                 color: Theme.transparent
                 implicitWidth: Math.round(
                     Math.min(musicTipText.implicitWidth, Math.round(240 * Config.uiScale))

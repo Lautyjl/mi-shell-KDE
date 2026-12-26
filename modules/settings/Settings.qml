@@ -10,6 +10,7 @@ import "../controlcenter"
 PanelWindow {
     id: root
 
+    property var targetScreen: null
     property var barWindow: null
     property bool open: false
     property bool confirmingReset: false
@@ -66,8 +67,10 @@ PanelWindow {
         return value.toFixed(value % 0.1 === 0 ? 1 : 2);
     }
 
-    screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.open || root.openProgress > 0.001
+    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -81,6 +84,11 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-settings"
     WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    onEffectiveScreenChanged: {
+        if (!root.effectiveScreen && root.open)
+            root.closeRequested();
+    }
 
     onOpenChanged: {
         if (root.open) {

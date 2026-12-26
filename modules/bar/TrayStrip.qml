@@ -177,6 +177,7 @@ Rectangle {
 
                 PopupWindow {
                     visible: root.hostWindow !== null
+                        && root.hostWindow.screen !== null
                         && trayMouse.containsMouse
                         && !root.menuOpen
                         && traySlot.tipText.length > 0

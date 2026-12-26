@@ -46,8 +46,10 @@ PanelWindow {
 
     signal closeRequested()
 
-    screen: root.effectiveWindow ? root.effectiveWindow.screen : null
-    visible: root.isActiveVisible || root.openProgress > 0.001
+    readonly property var effectiveScreen: root.effectiveWindow ? root.effectiveWindow.screen : null
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && (root.isActiveVisible || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -71,6 +73,11 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-music"
     WlrLayershell.keyboardFocus: root.isActiveVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    onEffectiveScreenChanged: {
+        if (!root.effectiveScreen && root.open)
+            root.closeRequested();
+    }
 
     onIsActiveVisibleChanged: {
         root.seeking = false;
@@ -117,7 +124,7 @@ PanelWindow {
 
     function updateCardPosition() {
         const win = root.effectiveWindow;
-        if (!win || !root.anchorItem || root.width <= 0 || root.height <= 0)
+        if (!win || !win.contentItem || !root.anchorItem || root.width <= 0 || root.height <= 0)
             return;
 
         const pos = root.anchorItem.mapToItem(win.contentItem, 0, 0);

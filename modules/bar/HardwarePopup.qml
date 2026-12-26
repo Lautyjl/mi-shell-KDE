@@ -115,8 +115,10 @@ PanelWindow {
 
     signal closeRequested()
 
-    screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.open || root.openProgress > 0.001
+    readonly property var effectiveScreen: root.barWindow ? root.barWindow.screen : null
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -136,6 +138,11 @@ PanelWindow {
     WlrLayershell.namespace: "mi-shell-hardware"
     WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
+    onEffectiveScreenChanged: {
+        if (!root.effectiveScreen && root.open)
+            root.closeRequested();
+    }
+
     onOpenChanged: {
         if (root.open) {
             Qt.callLater(function() {
@@ -151,7 +158,7 @@ PanelWindow {
     }
 
     function updateCardPosition() {
-        if (!root.barWindow || !root.anchorItem || root.width <= 0)
+        if (!root.barWindow || !root.barWindow.contentItem || !root.anchorItem || root.width <= 0)
             return;
         const pos = root.anchorItem.mapToItem(root.barWindow.contentItem, 0, 0);
         const rawX = pos.x + (root.anchorItem.width - root.cardWidth) / 2;

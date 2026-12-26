@@ -9,6 +9,7 @@ import "../../theme"
 PanelWindow {
     id: root
 
+    property var targetScreen: null
     property var barWindow: null
     property Item anchorItem: null
     property bool open: false
@@ -40,8 +41,10 @@ PanelWindow {
 
     signal closeRequested()
 
-    screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.open || root.openProgress > 0.001
+    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+
+    screen: root.effectiveScreen
+    visible: root.effectiveScreen !== null && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -60,6 +63,11 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-session"
     WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    onEffectiveScreenChanged: {
+        if (!root.effectiveScreen && root.open)
+            root.closeRequested();
+    }
 
     onOpenChanged: {
         root.pendingAction = "";
@@ -96,10 +104,13 @@ PanelWindow {
     }
 
     function updateCardPosition() {
-        if (!root.barWindow || !root.anchorItem || root.width <= 0)
+        if (root.width <= 0)
             return;
-        const pos = root.anchorItem.mapToItem(root.barWindow.contentItem, 0, 0);
-        const rawX = pos.x + root.anchorItem.width - root.cardWidth;
+        let rawX = root.width - root.cardWidth - root.edgePad;
+        if (root.barWindow && root.barWindow.contentItem && root.anchorItem) {
+            const pos = root.anchorItem.mapToItem(root.barWindow.contentItem, 0, 0);
+            rawX = pos.x + root.anchorItem.width - root.cardWidth;
+        }
         const maxX = Math.max(root.edgePad, root.width - root.cardWidth - root.edgePad);
         root.cardX = Math.max(root.edgePad, Math.min(maxX, Math.round(rawX)));
     }

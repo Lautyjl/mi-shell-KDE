@@ -11,6 +11,7 @@ import "../media"
 Item {
     id: root
 
+    property var targetScreen: null
     property var barWindow: null
     property bool manuallyExpanded: false
 
@@ -79,7 +80,11 @@ Item {
             root.expand();
     }
 
+    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+
     function expand() {
+        if (!root.effectiveScreen)
+            return;
         root.manuallyExpanded = true;
         autoCollapseTimer.restart();
         Qt.callLater(function() {
@@ -103,6 +108,11 @@ Item {
         }
     }
 
+    onEffectiveScreenChanged: {
+        if (!root.effectiveScreen && root.manuallyExpanded)
+            root.collapse();
+    }
+
     // Máscaras estáticas (evitan recalcular la región de entrada en cada frame de la animación)
     Region {
         id: emptyMask
@@ -121,8 +131,8 @@ Item {
     // Única superficie layer-shell de tamaño fijo (nunca redimensiona en Wayland durante animaciones)
     PanelWindow {
         id: islandWindow
-        screen: root.barWindow ? root.barWindow.screen : null
-        visible: Config.enableDynamicIsland
+        screen: root.effectiveScreen
+        visible: Config.enableDynamicIsland && root.effectiveScreen !== null
         color: Theme.transparent
         exclusionMode: ExclusionMode.Ignore
 
