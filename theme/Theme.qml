@@ -199,11 +199,40 @@ Singleton {
     readonly property int popupPadding: 14
     readonly property int iconSize: 14
     readonly property int borderWidth: 1
-    readonly property int launcherWidth: 620
-    readonly property int launcherHeight: 500
-    readonly property int launcherItemHeight: 48
-    readonly property int launcherIconSize: 28
-    readonly property int launcherTopOffset: 96
+    readonly property int launcherWidth: 680
+    readonly property int launcherHeight: 540
+    readonly property int launcherWallpaperWidth: 820
+    readonly property int launcherWallpaperHeight: 590
+    readonly property int launcherItemHeight: 54
+    readonly property int launcherClipboardItemHeight: 58
+    readonly property int launcherIconSize: 32
+    readonly property int launcherTopOffset: 84
+    readonly property int launcherPadding: 16
+    readonly property int launcherSearchHeight: 46
+    readonly property int launcherTabTrackHeight: 34
+    readonly property int launcherTabItemHeight: 28
+    readonly property int launcherIconButtonSize: 28
+    readonly property int launcherClearSearchSize: 22
+    readonly property int launcherIndicatorWidth: 3
+    readonly property int launcherIndicatorHeight: 22
+    readonly property int launcherFooterHeight: 34
+    readonly property int launcherWallpaperPreviewHeight: 36
+    readonly property int launcherWallpaperBadgeHeight: 18
+    readonly property int launcherWallpaperGridColumns: 3
+    readonly property int launcherWallpaperCardSpacing: 10
+    readonly property int launcherWallpaperCardFooterHeight: 28
+    readonly property color launcherBackdrop: Qt.rgba(background.r, background.g, background.b, 0.56)
+    readonly property color launcherTabTrackBg: Qt.rgba(background.r, background.g, background.b, 0.44)
+    readonly property color launcherShadowRing: Qt.rgba(background.r, background.g, background.b, 0.36)
+    readonly property color launcherRowHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.055)
+    readonly property color launcherSearchBg: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        Math.min(0.96, Math.max(0.58, panelOpacity * 0.90))
+    )
+    readonly property color launcherKeycapBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.08)
+    readonly property color launcherFooterBg: Qt.rgba(background.r, background.g, background.b, 0.28)
     readonly property int dockButtonSize: 46
     readonly property int dockIconSize: 34
     readonly property int dockPadding: 6
@@ -231,10 +260,10 @@ Singleton {
     readonly property int taskContextMenuWidth: 224
     readonly property int taskContextMenuRowHeight: 32
     readonly property int launcherPinButtonSize: 28
-    readonly property int launcherEmojiCellSize: 48
+    readonly property int launcherEmojiCellSize: 50
     readonly property int launcherEmojiFontSize: 24
-    readonly property int launcherEmojiCategoryHeight: 24
-    readonly property int launcherEmojiPreviewHeight: 30
+    readonly property int launcherEmojiCategoryHeight: 26
+    readonly property int launcherEmojiPreviewHeight: 36
     readonly property int wallpaperPickerWidth: 780
     readonly property int wallpaperPickerHeight: 540
     readonly property int wallpaperGridColumns: 3
