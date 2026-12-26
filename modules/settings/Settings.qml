@@ -247,9 +247,9 @@ PanelWindow {
         x: Math.round((root.screenW - width) / 2)
         y: Math.round((root.screenH - height) / 2)
         radius: Theme.radiusLg
-        color: Theme.glassSurface
+        color: Theme.settingsCardBg
         border.width: Theme.borderWidth
-        border.color: Theme.glassBorderStrong
+        border.color: Theme.settingsCardBorder
         focus: true
         clip: true
         opacity: root.openProgress
@@ -258,6 +258,19 @@ PanelWindow {
             y: Theme.animationsEnabled
                 ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
                 : 0
+        }
+
+        // Brillo hairline interior superior consistente con Launcher y Hub
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
+            anchors.left: parent.left
+            anchors.leftMargin: parent.radius
+            anchors.right: parent.right
+            anchors.rightMargin: parent.radius
+            height: Theme.borderWidth
+            color: Theme.settingsCardInnerTop
+            z: 5
         }
 
         Keys.onEscapePressed: {
@@ -1269,10 +1282,14 @@ PanelWindow {
 
                                         RowLayout {
                                             Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.minimumHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                                             Rectangle {
                                                 Layout.fillWidth: true
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 radius: Theme.radiusSm
                                                 color: Theme.glassOverlayBackground
@@ -1327,6 +1344,8 @@ PanelWindow {
                                             }
 
                                             SettingsButton {
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 text: WeatherService.searching ? "Buscando..." : "Buscar"
                                                 busy: WeatherService.searching
                                                 onClicked: {
@@ -1460,10 +1479,14 @@ PanelWindow {
 
                                         RowLayout {
                                             Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.minimumHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                                             Rectangle {
                                                 Layout.fillWidth: true
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 radius: Theme.radiusSm
                                                 color: Theme.glassOverlayBackground
@@ -1521,6 +1544,8 @@ PanelWindow {
                                             }
 
                                             SettingsButton {
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 text: CalendarEventsService.loading ? "Probando..." : "Probar"
                                                 busy: CalendarEventsService.loading
                                                 onClicked: {
@@ -1648,10 +1673,12 @@ PanelWindow {
 
                                         RowLayout {
                                             Layout.fillWidth: true
+                                            Layout.fillHeight: false
                                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                                             ColumnLayout {
                                                 Layout.preferredWidth: Math.round(Theme.obsPortInputWidth * Config.uiScale + 14 * Config.uiScale)
+                                                Layout.fillHeight: false
                                                 spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
                                                 Text {
@@ -1665,6 +1692,8 @@ PanelWindow {
 
                                                 Rectangle {
                                                     Layout.fillWidth: true
+                                                    Layout.fillHeight: false
+                                                    Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                     implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                     radius: Theme.radiusSm
                                                     color: Theme.glassOverlayBackground
@@ -1712,6 +1741,7 @@ PanelWindow {
 
                                             ColumnLayout {
                                                 Layout.fillWidth: true
+                                                Layout.fillHeight: false
                                                 spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
                                                 Text {
@@ -1725,6 +1755,8 @@ PanelWindow {
 
                                                 Rectangle {
                                                     Layout.fillWidth: true
+                                                    Layout.fillHeight: false
+                                                    Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                     implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                     radius: Theme.radiusSm
                                                     color: Theme.glassOverlayBackground
@@ -1786,6 +1818,8 @@ PanelWindow {
 
                                             SettingsButton {
                                                 Layout.alignment: Qt.AlignBottom
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 text: "Aplicar"
                                                 primary: true
                                                 onClicked: {
@@ -1893,10 +1927,14 @@ PanelWindow {
 
                                         RowLayout {
                                             Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.minimumHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                                             Rectangle {
                                                 Layout.fillWidth: true
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 radius: Theme.radiusSm
                                                 color: Theme.glassOverlayBackground
@@ -1947,11 +1985,15 @@ PanelWindow {
                                             }
 
                                             SettingsButton {
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 text: "Agregar"
                                                 onClicked: root.addWallpaperDirectory(wallpaperDirInput.text)
                                             }
 
                                             SettingsButton {
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
                                                 iconName: "refresh"
                                                 text: WallpaperPickerService.scanning ? "Escaneando..." : "Reescanear"
                                                 busy: WallpaperPickerService.scanning

@@ -45,11 +45,12 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: Math.round(innerCol.implicitHeight)
+        Layout.fillHeight: false
+        implicitHeight: Math.round(innerCol.implicitHeight + Theme.borderWidth * 2)
         radius: Theme.radiusMd
-        color: Theme.glassCardBackground
+        color: Theme.settingsSectionBg
         border.width: Theme.borderWidth
-        border.color: Theme.glassBorderSubtle
+        border.color: Theme.settingsCardBorder
         clip: true
 
         // Brillo interior superior muy fino para dar relieve a cada tarjeta
@@ -61,7 +62,7 @@ ColumnLayout {
             anchors.right: parent.right
             anchors.rightMargin: parent.radius
             height: Theme.borderWidth
-            color: Theme.glassInnerHighlight
+            color: Theme.settingsCardInnerTop
         }
 
         ColumnLayout {
@@ -69,6 +70,7 @@ ColumnLayout {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
+            anchors.topMargin: Theme.borderWidth
             spacing: 0
         }
     }

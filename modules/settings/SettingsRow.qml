@@ -16,13 +16,19 @@ Item {
     property bool stackContent: false
     property int extraBottomSpacing: 0
 
+    readonly property int padH: Math.round(Theme.settingsRowPaddingH * Config.uiScale)
+    readonly property int padV: Math.round(Theme.settingsRowPaddingV * Config.uiScale)
+    readonly property int padBottom: Math.round((Theme.settingsRowPaddingV + root.extraBottomSpacing) * Config.uiScale)
+
     default property alias control: controlContainer.data
 
     Layout.fillWidth: true
+    Layout.fillHeight: false
+    Layout.preferredHeight: root.implicitHeight
     implicitHeight: Math.round(
         Math.max(
             root.stackContent ? 0 : Math.round(Theme.settingsRowHeight * Config.uiScale),
-            outerCol.implicitHeight
+            outerCol.implicitHeight + root.padV + root.padBottom
         )
     )
     opacity: root.dimmed ? Theme.mutedOpacity : 1.0
@@ -51,10 +57,9 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: Math.round(Theme.settingsRowPaddingH * Config.uiScale)
-        anchors.rightMargin: Math.round(Theme.settingsRowPaddingH * Config.uiScale)
-        anchors.topMargin: Math.round(Theme.settingsRowPaddingV * Config.uiScale)
-        anchors.bottomMargin: Math.round((Theme.settingsRowPaddingV + root.extraBottomSpacing) * Config.uiScale)
+        anchors.leftMargin: root.padH
+        anchors.rightMargin: root.padH
+        anchors.topMargin: root.padV
         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
         // Modo horizontal: título/descripción a la izquierda y control a la derecha
@@ -141,6 +146,7 @@ Item {
             ColumnLayout {
                 id: stackedControlSlot
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 spacing: Math.round(Theme.spacingSm * Config.uiScale)
             }
         }
