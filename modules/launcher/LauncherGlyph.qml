@@ -171,6 +171,36 @@ Canvas {
             ctx.lineTo(12.8, 4.6);
             ctx.stroke();
             break;
+
+        case "expand":
+            ctx.beginPath();
+            ctx.moveTo(9.4, 2.8);
+            ctx.lineTo(13.2, 2.8);
+            ctx.lineTo(13.2, 6.6);
+            ctx.moveTo(13.0, 3.0);
+            ctx.lineTo(9.0, 7.0);
+            ctx.moveTo(6.6, 13.2);
+            ctx.lineTo(2.8, 13.2);
+            ctx.lineTo(2.8, 9.4);
+            ctx.moveTo(3.0, 13.0);
+            ctx.lineTo(7.0, 9.0);
+            ctx.stroke();
+            break;
+
+        case "collapse":
+            ctx.beginPath();
+            ctx.moveTo(13.2, 2.8);
+            ctx.lineTo(9.2, 6.8);
+            ctx.moveTo(9.2, 3.2);
+            ctx.lineTo(9.2, 6.8);
+            ctx.lineTo(12.8, 6.8);
+            ctx.moveTo(2.8, 13.2);
+            ctx.lineTo(6.8, 9.2);
+            ctx.moveTo(6.8, 12.8);
+            ctx.lineTo(6.8, 9.2);
+            ctx.lineTo(3.2, 9.2);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();
