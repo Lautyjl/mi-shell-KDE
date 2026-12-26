@@ -101,6 +101,7 @@ PanelWindow {
             root.obsDraftPassword = Config.obsPassword;
             obsPasswordInput.text = Config.obsPassword;
             KdeThemeService.refresh();
+            WallpaperThemeService.refresh(false);
             if (Config.enableNotifications)
                 NotificationService.refreshDaemonStatus();
             settingsFlick.contentY = 0;
@@ -1127,7 +1128,135 @@ PanelWindow {
                                                     anchors.fill: parent
                                                     hoverEnabled: true
                                                     cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Config.setColorPreset(presetBtn.modelData.id)
+                                                    onClicked: {
+                                                        if (presetBtn.modelData.id === "dynamic")
+                                                            WallpaperThemeService.refresh(false);
+                                                        Config.setColorPreset(presetBtn.modelData.id);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Vista previa de la paleta extraída del fondo y botón Reanalizar
+                                    Rectangle {
+                                        visible: Config.colorPreset === "dynamic"
+                                        Layout.fillWidth: true
+                                        implicitHeight: Math.round(dynamicBoxCol.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                                        radius: Theme.radiusSm
+                                        color: Theme.glassOverlayBackground
+                                        border.width: Theme.borderWidth
+                                        border.color: Theme.glassBorderSubtle
+
+                                        ColumnLayout {
+                                            id: dynamicBoxCol
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
+                                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: Math.round(2 * Config.uiScale)
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        text: {
+                                                            if (WallpaperThemeService.analyzing)
+                                                                return "Analizando fondo de pantalla...";
+                                                            if (WallpaperThemeService.errorMessage.length > 0)
+                                                                return WallpaperThemeService.errorMessage;
+                                                            if (WallpaperThemeService.hasPalette)
+                                                                return WallpaperThemeService.sourceTypeLabel + ": " + WallpaperThemeService.sourceName;
+                                                            return "Sin fondo analizado todavía";
+                                                        }
+                                                        renderType: Text.NativeRendering
+                                                        color: WallpaperThemeService.errorMessage.length > 0
+                                                            ? Theme.danger
+                                                            : Theme.textSecondary
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    // Muestras de los colores extraídos (fondo, superficie, tarjeta, acento, acento suave, texto)
+                                                    RowLayout {
+                                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                                        Repeater {
+                                                            model: [
+                                                                { label: "Fondo", col: WallpaperThemeService.backgroundHex },
+                                                                { label: "Base", col: WallpaperThemeService.surfaceHex },
+                                                                { label: "Tarjeta", col: WallpaperThemeService.surfaceElevatedHex },
+                                                                { label: "Acento", col: WallpaperThemeService.accentHex },
+                                                                { label: "Suave", col: WallpaperThemeService.accentSoftHex },
+                                                                { label: "Texto", col: WallpaperThemeService.textPrimaryHex }
+                                                            ]
+
+                                                            Rectangle {
+                                                                required property var modelData
+                                                                implicitWidth: Math.round(Theme.settingsSwatchSize * Config.uiScale)
+                                                                implicitHeight: Math.round(Theme.settingsSwatchSize * Config.uiScale)
+                                                                radius: Theme.radiusPill
+                                                                color: modelData.col
+                                                                border.width: Theme.borderWidth
+                                                                border.color: Theme.glassBorderStrong
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            text: WallpaperThemeService.accentHex
+                                                            renderType: Text.NativeRendering
+                                                            color: Theme.textMuted
+                                                            font.family: Theme.monoFamily
+                                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                        }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
+                                                    implicitWidth: Math.round(reanalyzeRow.implicitWidth + Math.round(16 * Config.uiScale))
+                                                    radius: Theme.radiusSm
+                                                    color: reanalyzeMouse.containsMouse ? Theme.surfaceHover : Theme.surface
+                                                    border.width: Theme.borderWidth
+                                                    border.color: reanalyzeMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+                                                    opacity: WallpaperThemeService.analyzing ? Theme.mutedOpacity : 1.0
+
+                                                    RowLayout {
+                                                        id: reanalyzeRow
+                                                        anchors.centerIn: parent
+                                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                                        ControlGlyph {
+                                                            name: "refresh"
+                                                            size: Math.round(11 * Config.uiScale)
+                                                            strokeColor: Theme.textPrimary
+                                                        }
+
+                                                        Text {
+                                                            text: WallpaperThemeService.analyzing ? "..." : "Reanalizar fondo"
+                                                            renderType: Text.NativeRendering
+                                                            color: Theme.textPrimary
+                                                            font.family: Theme.fontFamily
+                                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                            font.weight: Font.Medium
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: reanalyzeMouse
+                                                        anchors.fill: parent
+                                                        enabled: !WallpaperThemeService.analyzing
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: WallpaperThemeService.refresh(true)
+                                                    }
                                                 }
                                             }
                                         }

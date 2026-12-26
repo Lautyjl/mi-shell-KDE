@@ -83,7 +83,7 @@ Singleton {
     property real uiScale: root.defaultUiScale
     property real barOpacity: root.defaultBarOpacity
     property real panelOpacity: root.defaultPanelOpacity
-    // Valores soportados para colorPreset: "monochrome" | "tokyo-night" | "catppuccin-mocha" | "nord" | "gruvbox-dark"
+    // Valores soportados para colorPreset: "monochrome" | "tokyo-night" | "catppuccin-mocha" | "nord" | "gruvbox-dark" | "dynamic"
     property string colorPreset: root.defaultColorPreset
     // Valores soportados para animationPreset: "smooth" | "snappy" | "none"
     property string animationPreset: root.defaultAnimationPreset
@@ -219,7 +219,7 @@ Singleton {
     }
 
     function _sanitizeColorPreset(value) {
-        const allowed = ["monochrome", "tokyo-night", "catppuccin-mocha", "nord", "gruvbox-dark"];
+        const allowed = ["monochrome", "tokyo-night", "catppuccin-mocha", "nord", "gruvbox-dark", "dynamic"];
         return allowed.indexOf(value) !== -1 ? value : root.defaultColorPreset;
     }
 

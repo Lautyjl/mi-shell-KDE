@@ -79,7 +79,8 @@ Singleton {
             textSecondary: "#bdae93",
             textMuted: "#8d8174",
             danger: "#fb4934"
-        }
+        },
+        WallpaperThemeService.palette
     ]
 
     readonly property var activePalette: {
@@ -109,6 +110,14 @@ Singleton {
         + 0.7152 * root.surfaceAccent.g
         + 0.0722 * root.surfaceAccent.b
     )
+    readonly property color accentSoft: root.activePalette.accentSoft
+        ? root.activePalette.accentSoft
+        : Qt.rgba(
+            root.surfaceAccent.r * 0.72 + root.textPrimary.r * 0.28,
+            root.surfaceAccent.g * 0.72 + root.textPrimary.g * 0.28,
+            root.surfaceAccent.b * 0.72 + root.textPrimary.b * 0.28,
+            1.0
+        )
     readonly property color accentSubtle: Qt.rgba(
         root.surfaceAccent.r,
         root.surfaceAccent.g,
@@ -129,14 +138,14 @@ Singleton {
     readonly property color textInverse: root._accentLuminance > 0.52 ? root.background : root.textPrimary
 
     // Bordes y divisores translúcidos (capa "glass" con contraste fino sobre fondos claros y oscuros)
-    readonly property color borderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
-    readonly property color borderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.21)
-    readonly property color glassBorderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.12)
-    readonly property color glassBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.19)
-    readonly property color glassBorderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.28)
-    readonly property color glassInnerHighlight: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
-    readonly property color glassInnerBottom: Qt.rgba(background.r, background.g, background.b, 0.24)
-    readonly property color divider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.13)
+    readonly property color borderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.13)
+    readonly property color borderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.24)
+    readonly property color glassBorderSubtle: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.15)
+    readonly property color glassBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.22)
+    readonly property color glassBorderStrong: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.30)
+    readonly property color glassInnerHighlight: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.12)
+    readonly property color glassInnerBottom: Qt.rgba(background.r, background.g, background.b, 0.28)
+    readonly property color divider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.15)
 
     // Acentos semánticos discretos (solo para confirmaciones / estados críticos / OBS)
     readonly property color danger: root.activePalette.danger
@@ -158,7 +167,7 @@ Singleton {
     readonly property real panelOpacity: Config.panelOpacity
     readonly property real popupOpacity: root.panelOpacity
     readonly property real mutedOpacity: 0.55
-    readonly property real scrimOpacity: 0.36
+    readonly property real scrimOpacity: 0.44
 
     // Tipografía (fuentes instaladas verificadas en Fedora)
     readonly property string fontFamily: "Noto Sans"
@@ -395,40 +404,45 @@ Singleton {
         Math.min(0.96, Math.max(0.60, panelOpacity * 0.95))
     )
 
-    // Colores calculados con opacidad lista para usar en módulos (efecto glass global)
+    // Colores calculados con opacidad lista para usar en módulos (efecto glass legible sobre ventanas abiertas)
     readonly property color transparent: "transparent"
     readonly property color barBackground: Qt.rgba(background.r, background.g, background.b, barOpacity)
-    readonly property color popupBackground: Qt.rgba(surface.r, surface.g, surface.b, panelOpacity)
+    readonly property color popupBackground: Qt.rgba(
+        surface.r,
+        surface.g,
+        surface.b,
+        Math.min(0.97, Math.max(0.60, panelOpacity + 0.06))
+    )
     readonly property color glassSurface: popupBackground
     readonly property color glassCardBackground: Qt.rgba(
         surfaceElevated.r,
         surfaceElevated.g,
         surfaceElevated.b,
-        Math.min(0.95, Math.max(0.32, panelOpacity * 0.74))
+        Math.min(0.97, Math.max(0.56, panelOpacity * 0.92))
     )
     readonly property color glassCardHoverBackground: Qt.rgba(
         surfaceHover.r,
         surfaceHover.g,
         surfaceHover.b,
-        Math.min(0.96, Math.max(0.42, panelOpacity * 0.88))
+        Math.min(0.98, Math.max(0.64, panelOpacity * 0.96))
     )
     readonly property color glassCardActiveBackground: Qt.rgba(
         surfaceActive.r,
         surfaceActive.g,
         surfaceActive.b,
-        Math.min(0.98, Math.max(0.50, panelOpacity * 0.94))
+        Math.min(0.99, Math.max(0.70, panelOpacity * 0.99))
     )
     readonly property color glassOverlayBackground: Qt.rgba(
         background.r,
         background.g,
         background.b,
-        Math.min(0.92, Math.max(0.30, panelOpacity * 0.68))
+        Math.min(0.96, Math.max(0.52, panelOpacity * 0.88))
     )
     readonly property color glassTrackBackground: Qt.rgba(
         surfaceHover.r,
         surfaceHover.g,
         surfaceHover.b,
-        Math.min(0.92, Math.max(0.32, panelOpacity * 0.76))
+        Math.min(0.95, Math.max(0.50, panelOpacity * 0.86))
     )
     readonly property color scrimBackground: Qt.rgba(background.r, background.g, background.b, scrimOpacity)
     readonly property color pillBackground: Qt.rgba(
