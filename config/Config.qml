@@ -51,6 +51,7 @@ Singleton {
     readonly property string defaultObsPassword: ""
     readonly property string defaultMusicPopupMode: "classic"
     readonly property string defaultSessionMenuStyle: "compact"
+    readonly property string defaultLauncherLayout: "compact"
     readonly property var defaultRecentEmojis: []
     readonly property bool defaultEnableWallpaperPicker: true
     readonly property var defaultWallpaperDirectories: [
@@ -122,7 +123,9 @@ Singleton {
     // Texto alternativo si KWin no expone título de ventana por Wayland
     property string fallbackWindowTitle: "Escritorio"
 
-    // Configuración del launcher (Fase 2 + selector de emojis v1.0.0)
+    // Configuración del launcher (Fase 2 + selector de emojis v1.0.0 + modo dual v1.2.0)
+    // Valores soportados para launcherLayout: "compact" | "fullscreen"
+    property string launcherLayout: root.defaultLauncherLayout
     property int clipboardMaxItems: 50
     property int emojiRecentMaxItems: 18
     property var recentEmojis: root.defaultRecentEmojis.slice()
@@ -308,6 +311,10 @@ Singleton {
     }
 
     function _sanitizeSessionMenuStyle(value) {
+        return value === "fullscreen" ? "fullscreen" : "compact";
+    }
+
+    function _sanitizeLauncherLayout(value) {
         return value === "fullscreen" ? "fullscreen" : "compact";
     }
 
@@ -554,6 +561,15 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setLauncherLayout(layout) {
+        root.launcherLayout = root._sanitizeLauncherLayout(layout);
+        root.saveUserConfig();
+    }
+
+    function toggleLauncherLayout() {
+        root.setLauncherLayout(root.launcherLayout === "fullscreen" ? "compact" : "fullscreen");
+    }
+
     function addRecentEmoji(emoji) {
         const val = String(emoji || "").trim();
         if (val.length === 0 || val.length > 32)
@@ -676,6 +692,7 @@ Singleton {
         root.obsPassword = root.defaultObsPassword;
         root.musicPopupMode = root.defaultMusicPopupMode;
         root.sessionMenuStyle = root.defaultSessionMenuStyle;
+        root.launcherLayout = root.defaultLauncherLayout;
         root.recentEmojis = root.defaultRecentEmojis.slice();
         root.enableWallpaperPicker = root.defaultEnableWallpaperPicker;
         root.wallpaperDirectories = root.defaultWallpaperDirectories.slice();
@@ -685,7 +702,7 @@ Singleton {
 
     function buildUserConfigPayload() {
         return {
-            version: 9,
+            version: 10,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -719,6 +736,7 @@ Singleton {
             obsPassword: root._sanitizeObsPassword(root.obsPassword),
             musicPopupMode: root._sanitizeMusicPopupMode(root.musicPopupMode),
             sessionMenuStyle: root._sanitizeSessionMenuStyle(root.sessionMenuStyle),
+            launcherLayout: root._sanitizeLauncherLayout(root.launcherLayout),
             recentEmojis: root._sanitizeRecentEmojis(root.recentEmojis),
             enableWallpaperPicker: Boolean(root.enableWallpaperPicker),
             wallpaperDirectories: root._sanitizeWallpaperDirectories(root.wallpaperDirectories),
@@ -799,6 +817,8 @@ Singleton {
                 root.musicPopupMode = root._sanitizeMusicPopupMode(parsed.musicPopupMode);
             if (typeof parsed.sessionMenuStyle === "string")
                 root.sessionMenuStyle = root._sanitizeSessionMenuStyle(parsed.sessionMenuStyle);
+            if (typeof parsed.launcherLayout === "string")
+                root.launcherLayout = root._sanitizeLauncherLayout(parsed.launcherLayout);
             if (Array.isArray(parsed.recentEmojis))
                 root.recentEmojis = root._sanitizeRecentEmojis(parsed.recentEmojis);
             if (typeof parsed.enableWallpaperPicker === "boolean")

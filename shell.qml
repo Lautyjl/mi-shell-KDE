@@ -444,6 +444,14 @@ ShellRoot {
             root.openLauncherWallpapers();
         }
 
+        function toggleLayout(): void {
+            const launcher = root.primaryLauncher();
+            if (launcher)
+                launcher.toggleLayout();
+            else
+                Config.toggleLauncherLayout();
+        }
+
         function close(): void {
             const launcher = root.primaryLauncher();
             if (launcher)

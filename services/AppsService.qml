@@ -465,6 +465,41 @@ Singleton {
         root.refreshUserDesktops();
     }
 
+    function _resolvePrimaryCategory(categoriesArr) {
+        if (!Array.isArray(categoriesArr) || categoriesArr.length === 0)
+            return "";
+        const map = {
+            "Development": "Desarrollo",
+            "IDE": "Desarrollo",
+            "Network": "Internet",
+            "WebBrowser": "Internet",
+            "Email": "Internet",
+            "InstantMessaging": "Comunicación",
+            "Office": "Oficina",
+            "AudioVideo": "Multimedia",
+            "Audio": "Multimedia",
+            "Video": "Multimedia",
+            "Music": "Multimedia",
+            "Player": "Multimedia",
+            "Graphics": "Gráficos",
+            "Photography": "Gráficos",
+            "Game": "Juegos",
+            "System": "Sistema",
+            "Settings": "Preferencias",
+            "DesktopSettings": "Preferencias",
+            "Education": "Educación",
+            "Science": "Ciencia",
+            "Utility": "Utilidades",
+            "Accessibility": "Accesibilidad"
+        };
+        for (let i = 0; i < categoriesArr.length; i++) {
+            const cat = String(categoriesArr[i] || "").trim();
+            if (map[cat])
+                return map[cat];
+        }
+        return "";
+    }
+
     function _buildAppObject(data) {
         const id = String(data.id || "").trim();
         const name = String(data.name || "").trim();
@@ -478,6 +513,7 @@ Singleton {
         const subtitle = comment.length > 0 ? comment : genericName;
         const isAppImage = root._isAppImageExec(execString);
         const execBasename = root._extractExecBasename(execString);
+        const primaryCategory = root._resolvePrimaryCategory(categoriesArr);
 
         const searchBlob = root._normalize(
             genericName + " " +
@@ -500,6 +536,7 @@ Singleton {
             initial: name.charAt(0).toUpperCase(),
             isFlatpak: Boolean(data.isFlatpak),
             isAppImage: isAppImage,
+            primaryCategory: primaryCategory,
             startupClass: startupClass,
             execBasename: execBasename,
             execString: execString,

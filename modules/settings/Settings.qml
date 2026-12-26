@@ -1208,7 +1208,6 @@ PanelWindow {
                                     SettingsRow {
                                         title: "Estilo de menú de sesión"
                                         description: "Menú desplegable compacto o vista centrada a pantalla completa"
-                                        showDivider: false
 
                                         SettingsSegmented {
                                             model: [
@@ -1217,6 +1216,21 @@ PanelWindow {
                                             ]
                                             currentValue: Config.sessionMenuStyle
                                             onOptionSelected: function(val) { Config.setSessionMenuStyle(val); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Estilo del Launcher"
+                                        description: "Ventana flotante compacta o cuadrícula a pantalla completa (Ctrl+M)"
+                                        showDivider: false
+
+                                        SettingsSegmented {
+                                            model: [
+                                                { label: "Compacto", value: "compact" },
+                                                { label: "Pantalla completa", value: "fullscreen" }
+                                            ]
+                                            currentValue: Config.launcherLayout
+                                            onOptionSelected: function(val) { Config.setLauncherLayout(val); }
                                         }
                                     }
                                 }
