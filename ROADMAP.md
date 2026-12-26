@@ -161,3 +161,23 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
   - Eliminado el módulo huérfano `modules/wallpaper/` (`WallpaperPicker.qml` y `qmldir`).
   - `0` colores/fuentes hardcodeados en `modules/launcher/` y `modules/settings/`, `46/46` `Text`/`TextInput` con `Text.NativeRendering`, `Math.round(...)` en todas las medidas escaladas y `qmllint-qt6` limpio sin warnings propios.
   - Probados por IPC todos los modos y pestañas en `mi-shell-kde.service`: `0` errores/warnings QML y memoria estable (**~127 MB** cgroup).
+
+## Rediseño del Launcher — `v1.3.0` (Completada)
+- **Alternancia de vista en Ajustes rápidos (sin `Ctrl+M`):**
+  - `Config.launcherLayout` actualizado a `"grid"` (por defecto) | `"list"` (`user-config.json` v11), migrando automáticamente `"fullscreen"` → `"grid"` y `"compact"` → `"list"`.
+  - Agregados `Config.recentApps` y `Config.hiddenApps` (persistidos con helpers `addRecentApp`, `isHiddenApp` y `toggleHiddenApp`).
+  - Nuevo toggle directo **Launcher: Cuadrícula / Lista** en `ControlCenter.qml` con glifos vectoriales `grid`/`list` en `ControlGlyph.qml`, sincronizado con `Settings.qml` y el IPC `launcher toggleLayout`.
+  - Eliminado por completo el atajo `Ctrl+M` / `F11` y sus referencias en el pie de ayuda.
+- **Tarjeta flotante centrada, opaca y de 3 columnas (`Launcher.qml` + `Theme.qml`):**
+  - Tarjeta de `880 × 560 px`, esquinas `22 px`, doble halo de sombra exterior, borde hairline y fondo denso mate (`launcherCardBg`, opacidad `0.95` y teñido sutil con `Theme.background` en paleta `"dynamic"`) rodeada por scrim suave click-away.
+  - Cabecera unificada en 1 sola fila: buscador tipo píldora (con `×` y chip `Esc`), botón compacto **Cuadrícula / Lista** y pestañas tipo píldora (**Apps**, **Emojis**, **Portapapeles**, **Fondos**).
+  - Rail vertical izquierdo de categorías reales (`AppsService.availableCategories`) con glifos vectoriales en `LauncherGlyph.qml` y tooltip discreto.
+  - Índice alfabético vertical **A–Z** clicable y arrastrable a la derecha en Apps Cuadrícula.
+- **Vistas modulares bajo demanda (`Loader`):**
+  - `LauncherAppGrid.qml`: fila superior limpia **Fijadas** (o **Recientes**), grilla virtualizada de **5 columnas** con íconos grandes sin cajas en reposo y enlace sutil para mostrar/ocultar apps ocultas.
+  - `LauncherAppList.qml` (reemplaza `LauncherCompactList.qml`): vista dividida con lista vertical escaneable + panel derecho de detalle (ícono grande, descripción, categoría, badges y botones **Abrir**, **Fijar/Desfijar**, **Ocultar**).
+  - Menú contextual de clic derecho (**Abrir**, **Fijar/Desfijar**, **Ocultar/Mostrar**) dentro de la tarjeta.
+  - `LauncherEmojiGrid.qml`, `LauncherClipboardGrid.qml` y `LauncherWallpaperGrid.qml` adaptados a la misma tarjeta `880 × 560 px` sin saltos de tamaño.
+- **Verificación:**
+  - `0` colores/fuentes hardcodeados en `modules/launcher/` y `modules/controlcenter/`, `91/91` `Text`/`TextInput` con `Text.NativeRendering`, `0` errores en `qmllint-qt6` y `0` warnings/errores QML en `mi-shell-kde.service`.
+  - Probados por IPC `launcher toggle`, `launcher toggleLayout`, `launcher openEmojis`, `launcher openClipboard`, `launcher openWallpapers`, `controlcenter toggle` y `settings toggle`; memoria estable (**~123.3 MB** cgroup).
