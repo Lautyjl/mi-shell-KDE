@@ -39,6 +39,7 @@ PanelWindow {
 
     signal closeRequested()
     signal settingsRequested()
+    signal wallpaperPickerRequested()
 
     function openPanel() {
         root.open = true;
@@ -1293,6 +1294,78 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: Config.toggleDoNotDisturb()
+                        }
+                    }
+
+                    // --- Botón rápido: Selector de Fondos ---
+                    Rectangle {
+                        id: wallpaperTile
+                        visible: Config.enableWallpaperPicker
+                        Layout.fillWidth: true
+                        Layout.columnSpan: 2
+                        implicitHeight: Math.round(Theme.controlCenterRowHeight * Config.uiScale)
+                        radius: Theme.radiusMd
+                        color: wallpaperTileMouse.containsMouse
+                            ? Theme.glassCardHoverBackground
+                            : Theme.glassCardBackground
+                        border.width: Theme.borderWidth
+                        border.color: wallpaperTileMouse.containsMouse
+                            ? Theme.glassBorderStrong
+                            : Theme.glassBorderSubtle
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                            ControlGlyph {
+                                name: "wallpaper"
+                                size: Math.round(Theme.iconSize * Config.uiScale)
+                                strokeColor: Theme.textPrimary
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Fondos"
+                                renderType: Text.NativeRendering
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                text: WallpaperThemeService.sourceTypeLabel !== "Sin detectar"
+                                    ? WallpaperThemeService.sourceTypeLabel
+                                    : "Explorar"
+                                renderType: Text.NativeRendering
+                                color: Theme.textMuted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            }
+
+                            ControlGlyph {
+                                name: "chevron_right"
+                                size: Math.round(11 * Config.uiScale)
+                                strokeColor: Theme.textSecondary
+                            }
+                        }
+
+                        MouseArea {
+                            id: wallpaperTileMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.closeRequested();
+                                root.wallpaperPickerRequested();
+                            }
                         }
                     }
                 }

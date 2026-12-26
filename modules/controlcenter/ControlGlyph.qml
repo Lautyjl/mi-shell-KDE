@@ -278,6 +278,22 @@ Canvas {
                 ctx.stroke();
             }
             break;
+
+        case "wallpaper":
+            ctx.beginPath();
+            ctx.roundedRect(2.0, 3.0, 12.0, 10.0, 1.6, 1.6);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(5.6, 6.4, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(3.4, 11.4);
+            ctx.lineTo(6.8, 8.2);
+            ctx.lineTo(9.4, 10.6);
+            ctx.lineTo(11.2, 8.9);
+            ctx.lineTo(13.0, 11.4);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();

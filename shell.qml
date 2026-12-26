@@ -11,6 +11,7 @@ import "./modules/settings"
 import "./modules/osd"
 import "./modules/notifications"
 import "./modules/island"
+import "./modules/wallpaper"
 
 ShellRoot {
     id: root
@@ -18,6 +19,7 @@ ShellRoot {
     property bool controlCenterOpen: false
     property bool settingsOpen: false
     property bool sessionOpen: false
+    property bool wallpaperPickerOpen: false
     property var activePopupScreen: null
 
     // Filtra outputs vacíos, placeholders de QtWayland o pantallas sin geometría real
@@ -108,6 +110,7 @@ ShellRoot {
         root.controlCenterOpen = false;
         root.settingsOpen = false;
         root.sessionOpen = false;
+        root.wallpaperPickerOpen = false;
         NotificationService.closeHistory();
         const launcher = root.primaryLauncher();
         if (launcher)
@@ -119,6 +122,7 @@ ShellRoot {
         root.controlCenterOpen = false;
         root.settingsOpen = false;
         root.sessionOpen = false;
+        root.wallpaperPickerOpen = false;
         NotificationService.closeHistory();
         const launcher = root.primaryLauncher();
         if (launcher)
@@ -182,12 +186,21 @@ ShellRoot {
         root.sessionOpen = next;
     }
 
+    function toggleWallpaperPicker() {
+        if (!Config.enableWallpaperPicker || !root.hasValidScreen)
+            return;
+        const next = !root.wallpaperPickerOpen;
+        root.prepareForPopup();
+        root.wallpaperPickerOpen = next;
+    }
+
     function toggleNotificationsHistory() {
         if (!Config.enableNotifications || !root.hasValidScreen)
             return;
         root.controlCenterOpen = false;
         root.settingsOpen = false;
         root.sessionOpen = false;
+        root.wallpaperPickerOpen = false;
         const launcher = root.primaryLauncher();
         if (launcher)
             launcher.close();
@@ -285,6 +298,27 @@ ShellRoot {
                     if (Config.enableSettings && root.hasValidScreen)
                         root.settingsOpen = true;
                 }
+                onWallpaperPickerRequested: {
+                    root.controlCenterOpen = false;
+                    if (Config.enableWallpaperPicker && root.hasValidScreen)
+                        root.wallpaperPickerOpen = true;
+                }
+            }
+        }
+    }
+
+    // Selector rápido de fondos (v1.0.0)
+    Loader {
+        id: wallpaperPickerLoader
+        active: Config.enableWallpaperPicker
+        sourceComponent: Variants {
+            model: root.popupScreen ? [root.popupScreen] : []
+
+            delegate: WallpaperPicker {
+                required property var modelData
+                targetScreen: modelData
+                open: root.wallpaperPickerOpen
+                onCloseRequested: root.wallpaperPickerOpen = false
             }
         }
     }
@@ -395,6 +429,15 @@ ShellRoot {
                 launcher.openClipboard();
         }
 
+        function openEmojis(): void {
+            if (!root.hasValidScreen)
+                return;
+            root.prepareForPopup();
+            const launcher = root.primaryLauncher();
+            if (Config.enableLauncher && launcher)
+                launcher.openEmojis();
+        }
+
         function close(): void {
             const launcher = root.primaryLauncher();
             if (launcher)
@@ -495,6 +538,27 @@ ShellRoot {
 
         function close(): void {
             root.sessionOpen = false;
+        }
+    }
+
+    // IPC para controlar el selector rápido de fondos (v1.0.0)
+    // Ej: quickshell ipc -c mi-shell-KDE call wallpaper toggle
+    IpcHandler {
+        target: "wallpaper"
+
+        function toggle(): void {
+            root.toggleWallpaperPicker();
+        }
+
+        function open(): void {
+            if (!Config.enableWallpaperPicker || !root.hasValidScreen)
+                return;
+            root.prepareForPopup();
+            root.wallpaperPickerOpen = true;
+        }
+
+        function close(): void {
+            root.wallpaperPickerOpen = false;
         }
     }
 }
