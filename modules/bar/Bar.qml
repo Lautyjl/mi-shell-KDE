@@ -895,13 +895,14 @@ PanelWindow {
                             z: 1
                             enabled: !ObsService.busy
                             hoverEnabled: true
+                            preventStealing: true
                             acceptedButtons: Qt.LeftButton
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
                             onClicked: ObsService.togglePause()
                         }
 
                         PopupWindow {
-                            visible: barWindow.screen !== null && obsPauseMouse.containsMouse
+                            visible: barWindow.screen !== null && obsPauseMouse.containsMouse && !obsPauseMouse.pressed
                             color: Theme.transparent
                             implicitWidth: Math.round(obsPauseTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(obsPauseTipText.implicitHeight + Math.round(10 * Config.uiScale))
@@ -935,18 +936,19 @@ PanelWindow {
                         }
                     }
 
-                    // Botón explícito Detener
+                    // Botón explícito Detener (nunca bloqueado por busy; dispara al primer clic)
                     Rectangle {
                         id: obsStopBtn
                         implicitWidth: Math.round(Theme.barMediaButtonSize * Config.uiScale)
                         implicitHeight: Math.round(Theme.barMediaButtonSize * Config.uiScale)
                         radius: Theme.radiusPill
-                        opacity: ObsService.busy ? Theme.mutedOpacity : 1.0
-                        color: obsStopMouse.pressed
+                        color: (obsStopMouse.pressed || obsStopMouse.containsMouse)
                             ? Theme.dangerSurface
-                            : (obsStopMouse.containsMouse ? Theme.dangerSurface : Theme.glassOverlayBackground)
+                            : Theme.glassOverlayBackground
                         border.width: Theme.borderWidth
-                        border.color: obsStopMouse.containsMouse ? Theme.dangerBorder : Theme.borderSubtle
+                        border.color: (obsStopMouse.pressed || obsStopMouse.containsMouse)
+                            ? Theme.dangerBorder
+                            : Theme.borderSubtle
 
                         Behavior on color {
                             ColorAnimation { duration: Theme.animFast }
@@ -956,22 +958,26 @@ PanelWindow {
                             anchors.centerIn: parent
                             name: "obs_stop"
                             size: Math.round(9 * Config.uiScale)
-                            strokeColor: obsStopMouse.containsMouse ? Theme.danger : Theme.textPrimary
+                            strokeColor: (obsStopMouse.pressed || obsStopMouse.containsMouse) ? Theme.danger : Theme.textPrimary
                         }
 
                         MouseArea {
                             id: obsStopMouse
                             anchors.fill: parent
-                            z: 1
-                            enabled: !ObsService.busy
+                            z: 2
+                            enabled: ObsService.connected
                             hoverEnabled: true
+                            preventStealing: true
                             acceptedButtons: Qt.LeftButton
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
-                            onClicked: ObsService.stopRecord()
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: function(mouse) {
+                                mouse.accepted = true;
+                                ObsService.stopRecord();
+                            }
                         }
 
                         PopupWindow {
-                            visible: barWindow.screen !== null && obsStopMouse.containsMouse
+                            visible: barWindow.screen !== null && obsStopMouse.containsMouse && !obsStopMouse.pressed
                             color: Theme.transparent
                             implicitWidth: Math.round(obsStopTipText.implicitWidth + Math.round(16 * Config.uiScale))
                             implicitHeight: Math.round(obsStopTipText.implicitHeight + Math.round(10 * Config.uiScale))

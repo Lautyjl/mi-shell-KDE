@@ -970,6 +970,7 @@ PanelWindow {
                                         z: 1
                                         enabled: !ObsService.launching
                                         hoverEnabled: enabled
+                                        preventStealing: true
                                         acceptedButtons: Qt.LeftButton
                                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                         onClicked: ObsService.launchObs()
@@ -1022,6 +1023,7 @@ PanelWindow {
                                         z: 1
                                         enabled: !ObsService.busy
                                         hoverEnabled: true
+                                        preventStealing: true
                                         acceptedButtons: Qt.LeftButton
                                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
                                         onClicked: ObsService.toggleRecord()
@@ -1060,22 +1062,22 @@ PanelWindow {
                                         z: 1
                                         enabled: !ObsService.busy
                                         hoverEnabled: true
+                                        preventStealing: true
                                         acceptedButtons: Qt.LeftButton
                                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
                                         onClicked: ObsService.togglePause()
                                     }
                                 }
 
-                                // Detener (solo cuando está conectado y grabando o en pausa)
+                                // Detener (nunca bloqueado por busy ni cancelado por Flickable/pérdida de foco)
                                 Rectangle {
                                     visible: ObsService.connected && ObsService.isActive
                                     implicitHeight: Math.round(Theme.obsButtonHeight * Config.uiScale)
                                     implicitWidth: Math.round(Theme.obsButtonHeight * Config.uiScale)
                                     radius: Theme.radiusSm
-                                    opacity: ObsService.busy ? Theme.mutedOpacity : 1.0
-                                    color: obsStopMouse.pressed
+                                    color: (obsStopMouse.pressed || obsStopMouse.containsMouse)
                                         ? Theme.dangerSurface
-                                        : (obsStopMouse.containsMouse ? Theme.dangerSurface : Theme.glassOverlayBackground)
+                                        : Theme.glassOverlayBackground
                                     border.width: Theme.borderWidth
                                     border.color: (obsStopMouse.pressed || obsStopMouse.containsMouse)
                                         ? Theme.dangerBorder
@@ -1095,12 +1097,16 @@ PanelWindow {
                                     MouseArea {
                                         id: obsStopMouse
                                         anchors.fill: parent
-                                        z: 1
-                                        enabled: !ObsService.busy
+                                        z: 2
+                                        enabled: ObsService.connected
                                         hoverEnabled: true
+                                        preventStealing: true
                                         acceptedButtons: Qt.LeftButton
-                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.BusyCursor
-                                        onClicked: ObsService.stopRecord()
+                                        cursorShape: Qt.PointingHandCursor
+                                        onPressed: function(mouse) {
+                                            mouse.accepted = true;
+                                            ObsService.stopRecord();
+                                        }
                                     }
                                 }
                             }

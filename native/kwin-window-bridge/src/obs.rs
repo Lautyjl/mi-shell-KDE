@@ -1913,6 +1913,142 @@ mod tests {
     }
 
     #[test]
+    fn test_idle_socket_first_command_stop_record_immediate() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock obs");
+        let port = listener.local_addr().expect("local addr").port();
+
+        let (stop_sent_tx, stop_sent_rx) = std::sync::mpsc::channel::<Instant>();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<()>();
+
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().expect("accept");
+            sock.set_read_timeout(Some(Duration::from_secs(5))).ok();
+            let ws_key = read_http_handshake(&mut sock);
+            let accept = compute_ws_accept(&ws_key);
+            let http_resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\n\
+                 Upgrade: websocket\r\n\
+                 Connection: Upgrade\r\n\
+                 Sec-WebSocket-Accept: {accept}\r\n\
+                 \r\n"
+            );
+            sock.write_all(http_resp.as_bytes()).expect("write 101");
+            let hello = json!({ "op": OP_HELLO, "d": { "rpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, hello.as_bytes()))
+                .expect("write hello");
+            let _ = read_client_frame(&mut sock); // Identify
+            let identified =
+                json!({ "op": OP_IDENTIFIED, "d": { "negotiatedRpcVersion": 1 } }).to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, identified.as_bytes()))
+                .expect("write identified");
+            let (_, req_bytes) = read_client_frame(&mut sock);
+            let req: Value = serde_json::from_slice(&req_bytes).expect("req");
+            let status_rec = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "GetRecordStatus",
+                    "requestId": req["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": {
+                        "outputActive": true,
+                        "outputPaused": false,
+                        "outputDuration": 12000
+                    }
+                }
+            })
+            .to_string();
+            sock.write_all(&encode_server_frame(true, 0x1, status_rec.as_bytes()))
+                .expect("write status");
+            // Socket completamente inactivo antes del primer comando StopRecord
+            ready_tx.send(()).expect("signal ready");
+
+            // El primer comando StopRecord debe escribirse y flushearse inmediatamente sin un segundo wake
+            let (op, payload) = read_client_frame(&mut sock);
+            let recv_at = Instant::now();
+            let sent_at = stop_sent_rx.recv().expect("stop sent ts");
+            assert_eq!(op, 0x1);
+            let stop_msg: Value = serde_json::from_slice(&payload).expect("stop json");
+            assert_eq!(stop_msg["d"]["requestType"], "StopRecord");
+            let latency = recv_at.saturating_duration_since(sent_at);
+            assert!(
+                latency < Duration::from_millis(100),
+                "Primer StopRecord en socket inactivo demoró demasiado: {latency:?}"
+            );
+
+            // Responde StopRecord OK + STOPPED y atiende la revalidación de estado
+            let stop_ok = json!({
+                "op": OP_REQUEST_RESPONSE,
+                "d": {
+                    "requestType": "StopRecord",
+                    "requestId": stop_msg["d"]["requestId"],
+                    "requestStatus": { "result": true, "code": 100 },
+                    "responseData": { "outputPath": "/tmp/first_click.mkv" }
+                }
+            })
+            .to_string();
+            let stopped_ev = json!({
+                "op": OP_EVENT,
+                "d": {
+                    "eventType": "RecordStateChanged",
+                    "eventIntent": EVENT_SUB_OUTPUTS,
+                    "eventData": {
+                        "outputActive": false,
+                        "outputState": "OBS_WEBSOCKET_OUTPUT_STOPPED"
+                    }
+                }
+            })
+            .to_string();
+            let mut reply = encode_server_frame(true, 0x1, stop_ok.as_bytes());
+            reply.extend_from_slice(&encode_server_frame(true, 0x1, stopped_ev.as_bytes()));
+            sock.write_all(&reply).expect("write stop_ok+stopped");
+        });
+
+        let handle = ObsHandle::new().expect("obs handle");
+        handle.update_config(ObsConfig {
+            host: "127.0.0.1".to_string(),
+            port,
+            password: String::new(),
+            enabled: true,
+        });
+
+        let closing = Arc::new(AtomicBool::new(false));
+        let closing_check = Arc::clone(&closing);
+        let closing_emit = Arc::clone(&closing);
+        let emitted: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+        let emitted_c = Arc::clone(&emitted);
+        let sent_stop = Arc::new(AtomicBool::new(false));
+        let sent_stop_emit = Arc::clone(&sent_stop);
+        let handle_driver = handle.clone();
+
+        let driver = thread::spawn(move || {
+            ready_rx.recv().expect("wait ready");
+            thread::sleep(Duration::from_millis(180));
+            let t_stop = Instant::now();
+            sent_stop.store(true, Ordering::SeqCst);
+            handle_driver.stop_record();
+            stop_sent_tx.send(t_stop).expect("send stop ts");
+        });
+
+        future::block_on(obs_loop(
+            handle,
+            || closing_check.load(Ordering::Acquire),
+            move |val| {
+                emitted_c.lock().expect("lock").push(val.clone());
+                if sent_stop_emit.load(Ordering::SeqCst) && val["recording"] == false {
+                    closing_emit.store(true, Ordering::Release);
+                }
+            },
+        ));
+
+        driver.join().expect("driver thread");
+        server.join().expect("server thread");
+
+        let events = emitted.lock().expect("events").clone();
+        assert!(events.iter().any(|e| e["recording"] == true));
+        assert_eq!(events.last().expect("last")["recording"], false);
+    }
+
+    #[test]
     fn test_failed_request_response_exposes_last_error_and_resyncs() {
         // Verifica respaldo por código cuando OBS no envía comment
         let err_code_only = format_obs_request_error(

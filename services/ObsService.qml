@@ -225,6 +225,11 @@ Singleton {
     }
 
     function stopRecord() {
-        root._dispatchControl("obs_stop_record");
+        if (!Config.enableObsControl || !root.connected)
+            return;
+        // Detener nunca debe quedar bloqueado por busy ni por el temporizador anti-rebote
+        busyTimer.stop();
+        root.busy = false;
+        WindowService.sendObsCommand({ action: "obs_stop_record" });
     }
 }
