@@ -496,6 +496,74 @@ Singleton {
     readonly property int hubNotifMinHeight: 160
     readonly property int hubFocusBorderWidth: 1
 
+    // Hub Central flotante v1.4.0 (lenguaje visual opaco de Launcher v1.3.1)
+    readonly property int hubCardWidth: 840
+    readonly property int hubCardHeight: 540
+    readonly property int hubCardMinWidth: 360
+    readonly property int hubCardMinHeight: 340
+    readonly property int hubCardRadius: launcherCardRadius
+    readonly property int hubCardPadding: 18
+    readonly property int hubRailWidth: 54
+    readonly property int hubRailButtonSize: 36
+    readonly property int hubRailIconSize: 17
+    readonly property int hubRailIndicatorWidth: 3
+    readonly property int hubRailIndicatorHeight: 20
+    readonly property int hubTooltipHeight: 24
+    readonly property int hubHeaderHeight: 40
+    readonly property int hubSegmentHeight: 32
+    readonly property int hubSegmentPadding: 3
+    readonly property int hubFooterHeight: 34
+    readonly property int hubClockRowHeight: 56
+    readonly property int hubClockFontSize: 34
+    readonly property int hubWeatherPillHeight: 38
+    readonly property int hubWeatherTempFontSize: 16
+    readonly property int hubWeekdayRowHeight: 22
+    readonly property int hubCalendarFooterHeight: 28
+    readonly property int hubCalendarNavBtnSize: 30
+    readonly property int hubCalendarDayRadius: 10
+    readonly property int hubCalendarDayFontSize: 13
+    readonly property real hubCalendarRightRatio: 0.44
+    readonly property int hubCalendarRightMinWidth: 260
+    readonly property int hubCalendarRightMaxWidth: 340
+    readonly property int hubListHeaderHeight: 28
+    readonly property int hubPerfValueFontSize: 28
+    readonly property int hubPerfChartMinHeight: 60
+    readonly property int hubPerfHeaderHeight: 22
+    readonly property int hubPerfFooterHeight: 18
+    readonly property int hubMusicArtClassicSize: 176
+    readonly property int hubMusicArtWavesSize: 146
+    readonly property int hubMusicWavesHeight: 112
+    readonly property int hubMusicControlSize: 40
+    readonly property int hubMusicPlaySize: 50
+    readonly property int hubMusicPlayerChipHeight: 26
+    readonly property int hubToggleHeight: 58
+    readonly property int hubActionRowHeight: 40
+    readonly property int hubDeviceRowHeight: 34
+    readonly property int hubObsCardButtonHeight: 28
+    readonly property int hubEmptyIconSize: 26
+    readonly property int hubShadowPadOuterX: 14
+    readonly property int hubShadowPadOuterY: 8
+    readonly property int hubShadowPadOuterW: 28
+    readonly property int hubShadowPadOuterH: 24
+    readonly property int hubShadowPadInnerX: 5
+    readonly property int hubShadowPadInnerY: 2
+    readonly property int hubShadowPadInnerW: 10
+    readonly property int hubShadowPadInnerH: 8
+    readonly property color hubCardBg: launcherCardBg
+    readonly property color hubCardBorder: launcherCardBorder
+    readonly property color hubCardInnerTop: launcherCardInnerTop
+    readonly property color hubScrimBg: launcherScrimBg
+    readonly property color hubRailBg: launcherRailBg
+    readonly property color hubDivider: launcherDivider
+    readonly property color hubShadowOuter: launcherShadowOuter
+    readonly property color hubShadowInner: launcherShadowInner
+    readonly property color hubTabTrackBg: launcherTabTrackBg
+    readonly property color hubTooltipBg: launcherTooltipBg
+    readonly property color hubRowHoverBg: launcherRowHoverBg
+    readonly property color hubAccentPillBg: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.14)
+    readonly property color hubAccentPillBorder: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.38)
+    readonly property color hubEmptyPlateBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.05)
+
     // Reproductor de música modo Ondas (Fase 11B)
     readonly property int musicWavesPopupWidth: 360
     readonly property int musicWavesArtSize: 120

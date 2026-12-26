@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import "../config"
@@ -39,13 +40,50 @@ Singleton {
     property real vramUsedGb: 0
     property real vramTotalGb: 0
 
-    // Historial en tiempo real (~30 muestras) para gráficos livianos en HardwarePopup
+    // Historial en tiempo real (~30 muestras) para gráficos livianos en HardwarePopup y Hub
     readonly property int maxHistorySamples: Theme.hardwareHistoryMaxSamples
     property var cpuHistory: []
     property var ramHistory: []
     property var gpuHistory: []
     property var vramHistory: []
     property int historyVersion: 0
+
+    // --- Tiempo de actividad (lectura liviana directa de /proc/uptime sin subprocesos) ---
+    property int uptimeSeconds: 0
+    readonly property string uptimeText: {
+        const totalSec = Math.max(0, Math.floor(root.uptimeSeconds));
+        const totalMin = Math.floor(totalSec / 60);
+        const days = Math.floor(totalMin / 1440);
+        const hours = Math.floor((totalMin % 1440) / 60);
+        const mins = totalMin % 60;
+        if (days > 0)
+            return `Activo ${days} d ${hours} h`;
+        if (hours > 0)
+            return `Activo ${hours} h ${mins} min`;
+        return `Activo ${mins} min`;
+    }
+
+    FileView {
+        id: uptimeFile
+        path: "/proc/uptime"
+        preload: true
+        printErrors: false
+        onLoaded: root._parseUptime(uptimeFile.text())
+    }
+
+    function _parseUptime(rawText) {
+        const s = String(rawText || "").trim();
+        if (s.length === 0)
+            return;
+        const first = s.split(/\s+/)[0];
+        const val = parseFloat(first);
+        if (isFinite(val) && val >= 0)
+            root.uptimeSeconds = Math.floor(val);
+    }
+
+    function refreshUptime() {
+        uptimeFile.reload();
+    }
 
     Connections {
         target: WindowService
