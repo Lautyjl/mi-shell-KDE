@@ -10,10 +10,8 @@ import "../media"
 PanelWindow {
     id: barWindow
 
-    property bool calendarOpen: false
-    property string calendarFocusSection: "calendar"
-    property bool hardwareOpen: false
-    property bool musicOpen: false
+    property bool hubOpen: false
+    property string hubActiveTab: "calendar"
     property bool controlCenterOpen: false
     property bool sessionOpen: false
     property bool taskMenuOpen: false
@@ -27,6 +25,7 @@ PanelWindow {
     readonly property Item sessionAnchor: sessionPill
 
     signal launcherRequested()
+    signal hubTabRequested(string tabName)
     signal controlCenterRequested()
     signal settingsRequested()
     signal notificationsHistoryRequested()
@@ -45,9 +44,6 @@ PanelWindow {
     )
 
     function closeLocalPopups() {
-        barWindow.calendarOpen = false;
-        barWindow.hardwareOpen = false;
-        barWindow.musicOpen = false;
         barWindow.taskMenuOpen = false;
         barWindow.taskMenuItem = null;
         barWindow.taskMenuAnchor = null;
@@ -57,13 +53,8 @@ PanelWindow {
     }
 
     function toggleHubNotifications() {
-        if (barWindow.calendarOpen && barWindow.calendarFocusSection === "notifications") {
-            barWindow.calendarOpen = false;
-            return;
-        }
         barWindow.closeLocalPopups();
-        barWindow.calendarFocusSection = "notifications";
-        barWindow.calendarOpen = true;
+        barWindow.notificationsHistoryRequested();
     }
 
     function openTrayMenu(trayItem, anchor) {
@@ -88,22 +79,6 @@ PanelWindow {
         barWindow.taskMenuItem = item;
         barWindow.taskMenuAnchor = anchor;
         barWindow.taskMenuOpen = true;
-    }
-
-    Connections {
-        target: MediaService
-        function onHasActiveMediaChanged() {
-            if (!MediaService.hasActiveMedia && barWindow.musicOpen)
-                barWindow.musicOpen = false;
-        }
-    }
-
-    Connections {
-        target: Config
-        function onBarShowMediaChanged() {
-            if (!Config.barShowMedia && barWindow.musicOpen)
-                barWindow.musicOpen = false;
-        }
     }
 
     onScreenChanged: {
@@ -580,16 +555,12 @@ PanelWindow {
 
             BarPill {
                 id: clockPill
-                active: barWindow.calendarOpen
+                active: barWindow.hubOpen && barWindow.hubActiveTab === "calendar"
                 horizontalPadding: Math.round(12 * Config.uiScale)
 
                 onClicked: {
-                    const shouldClose = barWindow.calendarOpen && barWindow.calendarFocusSection === "calendar";
                     barWindow.closeLocalPopups();
-                    if (!shouldClose) {
-                        barWindow.calendarFocusSection = "calendar";
-                        barWindow.calendarOpen = true;
-                    }
+                    barWindow.hubTabRequested("calendar");
                 }
 
                 RowLayout {
@@ -633,11 +604,11 @@ PanelWindow {
                     Math.round(mediaRow.implicitWidth + Math.round(Theme.spacingXs * 2 * Config.uiScale) + Math.round(4 * Config.uiScale))
                 )
                 radius: Theme.radiusPill
-                color: barWindow.musicOpen
+                color: (barWindow.hubOpen && barWindow.hubActiveTab === "music")
                     ? Theme.pillActiveBackground
                     : (mediaHover.hovered ? Theme.pillHoverBackground : Theme.pillBackground)
                 border.width: Theme.borderWidth
-                border.color: (barWindow.musicOpen || mediaHover.hovered) ? Theme.borderStrong : Theme.borderSubtle
+                border.color: ((barWindow.hubOpen && barWindow.hubActiveTab === "music") || mediaHover.hovered) ? Theme.borderStrong : Theme.borderSubtle
 
                 Behavior on color {
                     ColorAnimation { duration: Theme.animFast }
@@ -654,9 +625,8 @@ PanelWindow {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        const next = !barWindow.musicOpen;
                         barWindow.closeLocalPopups();
-                        barWindow.musicOpen = next;
+                        barWindow.hubTabRequested("music");
                     }
                 }
 
@@ -813,12 +783,8 @@ PanelWindow {
                             acceptedButtons: Qt.LeftButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                const shouldClose = barWindow.calendarOpen && barWindow.calendarFocusSection === "calendar";
                                 barWindow.closeLocalPopups();
-                                if (!shouldClose) {
-                                    barWindow.calendarFocusSection = "calendar";
-                                    barWindow.calendarOpen = true;
-                                }
+                                barWindow.hubTabRequested("quicksettings");
                             }
                         }
 
@@ -1025,12 +991,12 @@ PanelWindow {
                 onItemActivated: barWindow.closeLocalPopups()
             }
 
-            // CPU, RAM y GPU (clic abre el popup de rendimiento con historial)
+            // CPU, RAM y GPU (clic abre el Hub Central en la pestaña Rendimiento)
             BarPill {
                 id: statsPill
                 hostWindow: barWindow
                 visible: Config.showCpuRam
-                active: barWindow.hardwareOpen
+                active: barWindow.hubOpen && barWindow.hubActiveTab === "performance"
                 horizontalPadding: Math.round(10 * Config.uiScale)
                 tooltipText: {
                     const parts = [];
@@ -1044,9 +1010,8 @@ PanelWindow {
                 }
 
                 onClicked: {
-                    const next = !barWindow.hardwareOpen;
                     barWindow.closeLocalPopups();
-                    barWindow.hardwareOpen = next;
+                    barWindow.hubTabRequested("performance");
                 }
 
                 RowLayout {
@@ -1182,7 +1147,7 @@ PanelWindow {
                 id: bellPill
                 hostWindow: barWindow
                 visible: Config.enableNotifications
-                active: barWindow.calendarOpen && barWindow.calendarFocusSection === "notifications"
+                active: barWindow.hubOpen && barWindow.hubActiveTab === "calendar"
                 horizontalPadding: Math.round(9 * Config.uiScale)
                 tooltipText: Config.doNotDisturb
                     ? "Notificaciones (No molestar)"
@@ -1219,12 +1184,12 @@ PanelWindow {
                 }
             }
 
-            // Botón de Centro de Ajustes Rápidos (Fase 4)
+            // Botón de Centro de Ajustes Rápidos (abre el Hub Central en Ajustes rápidos)
             BarPill {
                 id: controlCenterPill
                 hostWindow: barWindow
-                visible: Config.enableControlCenter
-                active: barWindow.controlCenterOpen
+                visible: Config.enableControlCenter || Config.enableHub
+                active: (barWindow.hubOpen && barWindow.hubActiveTab === "quicksettings") || barWindow.controlCenterOpen
                 horizontalPadding: Math.round(9 * Config.uiScale)
                 tooltipText: "Ajustes rápidos"
 
@@ -1260,34 +1225,7 @@ PanelWindow {
         }
     }
 
-    // Popups desacoplados
-    CalendarPopup {
-        barWindow: barWindow
-        anchorItem: clockPill
-        open: barWindow.calendarOpen
-        focusSection: barWindow.calendarFocusSection
-        onCloseRequested: barWindow.calendarOpen = false
-        onSettingsRequested: {
-            barWindow.calendarOpen = false;
-            barWindow.settingsRequested();
-        }
-    }
-
-    HardwarePopup {
-        barWindow: barWindow
-        anchorItem: statsPill
-        open: barWindow.hardwareOpen
-        onCloseRequested: barWindow.hardwareOpen = false
-    }
-
-    MusicPopup {
-        hostWindow: barWindow
-        anchorMode: "bar"
-        anchorItem: mediaPill
-        open: barWindow.musicOpen
-        onCloseRequested: barWindow.musicOpen = false
-    }
-
+    // Popups locales desacoplados (Calendario, Rendimiento, Música y Ajustes viven unificados en Hub)
     TaskContextMenu {
         barWindow: barWindow
         anchorItem: barWindow.taskMenuAnchor

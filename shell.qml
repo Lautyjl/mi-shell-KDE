@@ -5,8 +5,8 @@ import "./config"
 import "./services"
 import "./modules/bar"
 import "./modules/dock"
+import "./modules/hub"
 import "./modules/launcher"
-import "./modules/controlcenter"
 import "./modules/settings"
 import "./modules/osd"
 import "./modules/notifications"
@@ -15,7 +15,9 @@ import "./modules/island"
 ShellRoot {
     id: root
 
-    property bool controlCenterOpen: false
+    property bool hubOpen: false
+    property string hubActiveTab: "calendar"
+    property string hubCalendarSection: "notifications"
     property bool settingsOpen: false
     property bool sessionOpen: false
     property var activePopupScreen: null
@@ -72,6 +74,13 @@ ShellRoot {
         return list.length > 0 ? list[0] : null;
     }
 
+    function primaryHub() {
+        if (!hubLoader.item || !hubLoader.item.instances)
+            return null;
+        const list = hubLoader.item.instances;
+        return list.length > 0 ? list[0] : null;
+    }
+
     function primaryLauncher() {
         if (!launcherLoader.item || !launcherLoader.item.instances)
             return null;
@@ -105,7 +114,7 @@ ShellRoot {
     }
 
     function closeAllPopups() {
-        root.controlCenterOpen = false;
+        root.hubOpen = false;
         root.settingsOpen = false;
         root.sessionOpen = false;
         NotificationService.closeHistory();
@@ -116,7 +125,7 @@ ShellRoot {
     }
 
     function prepareForPopup() {
-        root.controlCenterOpen = false;
+        root.hubOpen = false;
         root.settingsOpen = false;
         root.sessionOpen = false;
         NotificationService.closeHistory();
@@ -158,12 +167,63 @@ ShellRoot {
         }
     }
 
-    function toggleControlCenter() {
-        if (!Config.enableControlCenter || !root.hasValidScreen)
+    function openHubTab(tabName, section) {
+        if (!Config.enableHub || !root.hasValidScreen)
             return;
-        const next = !root.controlCenterOpen;
-        root.prepareForPopup();
-        root.controlCenterOpen = next;
+        const target = String(tabName || "calendar").trim().toLowerCase();
+        const resolved = (target === "performance" || target === "hardware" || target === "stats")
+            ? "performance"
+            : ((target === "music" || target === "media")
+                ? "music"
+                : ((target === "quicksettings" || target === "controlcenter" || target === "controls")
+                    ? "quicksettings"
+                    : "calendar"));
+        if (resolved === "calendar" && section && (section === "notifications" || section === "events"))
+            root.hubCalendarSection = section;
+
+        // Cerrar otras superficies sin hacer parpadear el Hub si ya está abierto
+        root.settingsOpen = false;
+        root.sessionOpen = false;
+        const launcher = root.primaryLauncher();
+        if (launcher)
+            launcher.close();
+        root.closeAllBarLocalPopups();
+
+        root.hubActiveTab = resolved;
+        root.hubOpen = true;
+    }
+
+    function toggleHubTab(tabName, section) {
+        if (!Config.enableHub || !root.hasValidScreen)
+            return;
+        const target = String(tabName || "calendar").trim().toLowerCase();
+        const resolved = (target === "performance" || target === "hardware" || target === "stats")
+            ? "performance"
+            : ((target === "music" || target === "media")
+                ? "music"
+                : ((target === "quicksettings" || target === "controlcenter" || target === "controls")
+                    ? "quicksettings"
+                    : "calendar"));
+
+        if (root.hubOpen && root.hubActiveTab === resolved) {
+            if (resolved === "calendar" && section && section !== root.hubCalendarSection) {
+                root.hubCalendarSection = section;
+                return;
+            }
+            root.hubOpen = false;
+            return;
+        }
+        root.openHubTab(resolved, section);
+    }
+
+    function closeHub() {
+        root.hubOpen = false;
+    }
+
+    function toggleControlCenter() {
+        if (!root.hasValidScreen)
+            return;
+        root.toggleHubTab("quicksettings");
     }
 
     function toggleSettings() {
@@ -189,7 +249,7 @@ ShellRoot {
         if (!launcher)
             return;
         if (launcher.open) {
-            root.controlCenterOpen = false;
+            root.hubOpen = false;
             root.settingsOpen = false;
             root.sessionOpen = false;
             NotificationService.closeHistory();
@@ -217,18 +277,7 @@ ShellRoot {
     function toggleNotificationsHistory() {
         if (!Config.enableNotifications || !root.hasValidScreen)
             return;
-        root.controlCenterOpen = false;
-        root.settingsOpen = false;
-        root.sessionOpen = false;
-        const launcher = root.primaryLauncher();
-        if (launcher)
-            launcher.close();
-        const bar = root.barForScreen(root.popupScreen);
-        if (bar) {
-            bar.toggleHubNotifications();
-        } else {
-            NotificationService.toggleHistory();
-        }
+        root.toggleHubTab("calendar", "notifications");
     }
 
     // Barra única principal minimalista (Fase 1 + apps ancladas y música MPRIS)
@@ -243,11 +292,17 @@ ShellRoot {
                 id: barItem
                 required property var modelData
                 screen: modelData
-                controlCenterOpen: root.controlCenterOpen && root.popupScreen === barItem.screen
+                hubOpen: root.hubOpen && root.popupScreen === barItem.screen
+                hubActiveTab: root.hubActiveTab
+                controlCenterOpen: root.hubOpen && root.hubActiveTab === "quicksettings" && root.popupScreen === barItem.screen
                 sessionOpen: root.sessionOpen && root.popupScreen === barItem.screen
                 onLauncherRequested: {
                     root.activePopupScreen = barItem.screen;
                     root.toggleLauncher();
+                }
+                onHubTabRequested: function(tabName) {
+                    root.activePopupScreen = barItem.screen;
+                    root.toggleHubTab(tabName);
                 }
                 onControlCenterRequested: {
                     root.activePopupScreen = barItem.screen;
@@ -297,28 +352,35 @@ ShellRoot {
         }
     }
 
-    // Centro de Ajustes Rápidos (Fase 4)
+    // Hub Central unificado v1.4.0 (Calendario, Rendimiento, Música y Ajustes rápidos bajo demanda)
     Loader {
-        id: controlCenterLoader
-        active: Config.enableControlCenter
+        id: hubLoader
+        active: Config.enableHub
         sourceComponent: Variants {
             model: root.popupScreen ? [root.popupScreen] : []
 
-            delegate: ControlCenter {
+            delegate: Hub {
                 required property var modelData
-                readonly property var hostBar: root.barForScreen(modelData)
                 targetScreen: modelData
-                barWindow: hostBar
-                anchorItem: hostBar ? hostBar.controlCenterAnchor : null
-                open: root.controlCenterOpen
-                onCloseRequested: root.controlCenterOpen = false
+                open: root.hubOpen
+                activeTab: root.hubActiveTab
+                calendarSection: root.hubCalendarSection
+                onTabSelected: function(tabName) {
+                    if (root.hubActiveTab !== tabName)
+                        root.hubActiveTab = tabName;
+                }
+                onCalendarSectionSelected: function(section) {
+                    if (root.hubCalendarSection !== section)
+                        root.hubCalendarSection = section;
+                }
+                onCloseRequested: root.hubOpen = false
                 onSettingsRequested: {
-                    root.controlCenterOpen = false;
+                    root.hubOpen = false;
                     if (Config.enableSettings && root.hasValidScreen)
                         root.settingsOpen = true;
                 }
                 onWallpaperPickerRequested: {
-                    root.controlCenterOpen = false;
+                    root.hubOpen = false;
                     root.openLauncherWallpapers();
                 }
             }
@@ -357,7 +419,7 @@ ShellRoot {
         }
     }
 
-    // Popups de notificaciones (Fase 8; el historial vive integrado en el Hub Central de CalendarPopup)
+    // Popups de notificaciones (Fase 8; el historial vive integrado en la pestaña Calendario del Hub Central)
     Loader {
         id: notifPopupsLoader
         active: Config.enableNotifications
@@ -459,24 +521,92 @@ ShellRoot {
         }
     }
 
-    // IPC para controlar el Centro de Ajustes Rápidos
+    // IPC para controlar el Hub Central unificado (v1.4.0)
+    // Ej: quickshell ipc -c mi-shell-KDE call hub open performance
+    IpcHandler {
+        target: "hub"
+
+        function toggle(): void {
+            root.toggleHubTab(root.hubActiveTab || "calendar");
+        }
+
+        function open(tab: string): void {
+            root.openHubTab(tab || "calendar");
+        }
+
+        function close(): void {
+            root.closeHub();
+        }
+    }
+
+    // IPC retrocompatible para el Centro de Ajustes Rápidos (redirige al Hub)
     // Ej: quickshell ipc -c mi-shell-KDE call controlcenter toggle
     IpcHandler {
         target: "controlcenter"
 
         function toggle(): void {
-            root.toggleControlCenter();
+            root.toggleHubTab("quicksettings");
         }
 
         function open(): void {
-            if (!Config.enableControlCenter || !root.hasValidScreen)
-                return;
-            root.prepareForPopup();
-            root.controlCenterOpen = true;
+            root.openHubTab("quicksettings");
         }
 
         function close(): void {
-            root.controlCenterOpen = false;
+            if (root.hubOpen && root.hubActiveTab === "quicksettings")
+                root.closeHub();
+        }
+    }
+
+    // IPC retrocompatible para Calendario, Música y Rendimiento (redirigen al Hub)
+    IpcHandler {
+        target: "calendar"
+
+        function toggle(): void {
+            root.toggleHubTab("calendar");
+        }
+
+        function open(): void {
+            root.openHubTab("calendar");
+        }
+
+        function close(): void {
+            if (root.hubOpen && root.hubActiveTab === "calendar")
+                root.closeHub();
+        }
+    }
+
+    IpcHandler {
+        target: "music"
+
+        function toggle(): void {
+            root.toggleHubTab("music");
+        }
+
+        function open(): void {
+            root.openHubTab("music");
+        }
+
+        function close(): void {
+            if (root.hubOpen && root.hubActiveTab === "music")
+                root.closeHub();
+        }
+    }
+
+    IpcHandler {
+        target: "performance"
+
+        function toggle(): void {
+            root.toggleHubTab("performance");
+        }
+
+        function open(): void {
+            root.openHubTab("performance");
+        }
+
+        function close(): void {
+            if (root.hubOpen && root.hubActiveTab === "performance")
+                root.closeHub();
         }
     }
 
