@@ -1,8 +1,8 @@
-# mi-shell-KDE `v1.1.0`
+# mi-shell-KDE `v1.2.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> Release estable **v1.1.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.2.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -92,14 +92,16 @@ mi-shell-KDE/
 │   │   ├── qmldir
 │   │   ├── Dock.qml            # Dock flotante configurable + cápsula compacta de música
 │   │   └── DockGlyph.qml       # Iconos vectoriales monocromos de música
-│   ├── wallpaper/
-│   │   ├── qmldir
-│   │   └── WallpaperPicker.qml # Vista independiente heredada (no montada en shell.qml desde v1.1.0)
 │   └── launcher/
 │       ├── qmldir
-│       ├── emojiData.js        # Catálogo liviano de emojis con búsqueda en español e inglés
-│       ├── Launcher.qml        # Lanzador unificado: Apps, Portapapeles, Emojis y Fondos
-│       └── LauncherGlyph.qml   # Iconos vectoriales monocromos del launcher
+│       ├── emojiData.js           # Catálogo liviano de emojis con búsqueda en español e inglés
+│       ├── Launcher.qml           # Lanzador Dual unificado (Compacto / Pantalla completa)
+│       ├── LauncherGlyph.qml      # Iconos vectoriales monocromos del launcher
+│       ├── LauncherCompactList.qml   # Lista compacta de Apps y Portapapeles (Loader)
+│       ├── LauncherAppGrid.qml       # Grilla 6/5 col. de Apps + banda Fijadas (Pantalla completa)
+│       ├── LauncherClipboardGrid.qml # Grilla 2 col. de tarjetas de Portapapeles (Pantalla completa)
+│       ├── LauncherEmojiGrid.qml     # Grilla adaptable de Emojis + vista previa inferior
+│       └── LauncherWallpaperGrid.qml # Galería 16:9 de Fondos (3 col. compacto / 4 col. pantalla completa)
 ├── native/
 │   └── kwin-window-bridge/     # Crate Rust (zbus/async-io) para ventanas, escritorios y telemetría
 │       ├── Cargo.toml
@@ -152,14 +154,21 @@ mi-shell-KDE/
   - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye toggle de **No molestar** y engranaje en el header para abrir la Configuración).
   - Botón de sesión: **Bloquear**, **Reiniciar** y **Apagar** (con confirmación antes de reiniciar o apagar, cierre con `Esc` o clic afuera).
 
-## Launcher unificado (`v1.1.0`): Apps, Portapapeles, Emojis y Fondos
-El launcher (`modules/launcher/`) reúne en una sola ventana cristalina las aplicaciones reales instaladas en Fedora (`.desktop` de `/usr/share/applications`, `~/.local/share/applications` y Flatpak, lanzadas en `systemd-scope` / `app.slice`), el historial nativo del portapapeles (`wl-clipboard`), un selector rápido de emojis bilingüe (`emojiData.js`) con recientes persistidos en `user-config.json` y el selector rápido de **Fondos** (`WallpaperPickerService.qml`).
+## Launcher Dual (`v1.2.0`): Compacto y Pantalla completa
+El launcher (`modules/launcher/`) reúne en un único `PanelWindow` cristalino las aplicaciones reales instaladas en Fedora (`.desktop` de `/usr/share/applications`, `~/.local/share/applications` y Flatpak, lanzadas en `systemd-scope` / `app.slice`), el historial nativo del portapapeles (`wl-clipboard`), un selector rápido de emojis bilingüe (`emojiData.js`) con recientes persistidos en `user-config.json` y el selector rápido de **Fondos** (`WallpaperPickerService.qml`).
+
+Ahora alterna en vivo entre dos modos persistidos en `Config.launcherLayout` (`"compact"` | `"fullscreen"`, configurable también desde **Configuración → Interfaz y Barra → Estilo del Launcher**):
+- **Compacto:** ventana flotante con fondo más legible, selector segmentado de 4 pestañas repartido simétricamente a lo ancho y botón para expandir.
+- **Pantalla completa:** velo oscuro cristalino con sutil halo radial superior, buscador protagonista centrado, banda **Fijadas** + grilla `GridView` de **6 columnas** (5 en pantallas angostas) con íconos de `56 px` y detalles discretos en la barra inferior, tarjetas de **Portapapeles** en **2 columnas**, grilla amplia de **Emojis** (10–12 columnas) y galería 16:9 de **Fondos** en **4 columnas**.
+
+Cada vista vive en su propio subcomponente y se carga con `Loader` solo cuando corresponde a la pestaña y layout activos, minimizando el uso de RAM en el scene graph.
 
 ### Atajos dentro del launcher
 - **Escribir:** filtra al instante en la pestaña activa (insensible a mayúsculas y tildes).
-- **`↑` / `↓` (y `←` / `→` en Emojis y Fondos con búsqueda vacía, `Re Pág` / `Av Pág`):** navega entre resultados.
+- **`↑` / `↓` (y `←` / `→` en modo Pantalla completa, Emojis y Fondos con búsqueda vacía, `Re Pág` / `Av Pág`):** navega entre resultados.
 - **`Enter`:** abre la aplicación, copia el elemento del portapapeles / emoji (con `wl-copy` sin contaminar el historial en emojis) o aplica el fondo manteniendo la ventana abierta para seguir probando.
 - **`Tab` / `Shift+Tab`:** recorre las pestañas **Apps**, **Portapapeles**, **Emojis** y **Fondos**.
+- **`Ctrl+M` / `F11` (o botón en la cabecera):** alterna en vivo entre **Compacto** y **Pantalla completa** sin cerrar el Launcher y guarda la preferencia.
 - **Anclar/desanclar apps desde el launcher:** clic en el icono de **pin** de la fila o **clic derecho** sobre la aplicación (se sincroniza al instante con la barra y `user-config.json`).
 - **`Meta / Esc` o clic afuera:** cierra el launcher (soltar `Meta` sola lo cierra con margen de gracia anti-rebote, sin afectar combos como `Meta+Tab` o `Meta+L`).
 
@@ -169,6 +178,9 @@ Con la shell en ejecución podés invocar el launcher desde terminal o desde **P
 ```bash
 # Abrir/cerrar el launcher en la pestaña Apps
 quickshell ipc -c mi-shell-KDE call launcher toggle
+
+# Alternar entre modo Compacto y Pantalla completa (persistido)
+quickshell ipc -c mi-shell-KDE call launcher toggleLayout
 
 # Abrir directamente en Apps
 quickshell ipc -c mi-shell-KDE call launcher open

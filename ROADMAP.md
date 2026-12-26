@@ -143,3 +143,21 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
   - Filas de Apps con mejor respiro e indicador vertical de acento, ítems de Portapapeles estilo tarjeta, barra de categorías limpia en Emojis y pie de ayuda contextual con atajos.
   - Preservado el antirrebote de `Meta` (`_lastMetaCloseMs` / `_openedAtMs`), cancelación en combos (`Meta+L`, etc.) y blindaje `Variants` de Wayland.
   - Auditado con `0` colores/fuentes hardcodeados en `modules/launcher/`, `31/31` textos con `Text.NativeRendering`, `0` errores/warnings QML y consumo de memoria estable (~130 MB cgroup con todas las pestañas ejercitadas).
+
+## Launcher Dual — `v1.2.0` (Completada)
+- **Configuración, Ajustes e IPC (`Config.qml` + `Settings.qml` + `shell.qml`):**
+  - Nueva preferencia persistida `Config.launcherLayout` (`"compact"` | `"fullscreen"`, `user-config.json` v10).
+  - Selector `SettingsSegmented` **Estilo del Launcher** (*Compacto* / *Pantalla completa*) en **Configuración → Interfaz y Barra**.
+  - Nuevo comando IPC `launcher toggleLayout`, manteniendo intactos `toggle`, `open`, `close`, `openClipboard`, `openEmojis`, `openWallpapers` y `wallpaper toggle`.
+- **Arquitectura modular bajo demanda (`modules/launcher/` + `services/AppsService.qml`):**
+  - Un único `PanelWindow` en `Launcher.qml` con `Variants` / `targetScreen` intacto, preservando antirrebote `Meta` y lanzamiento aislado en `app.slice`.
+  - Subcomponentes registrados en `qmldir` y cargados con `Loader` solo para la pestaña y layout activos: `LauncherCompactList.qml`, `LauncherAppGrid.qml`, `LauncherClipboardGrid.qml`, `LauncherEmojiGrid.qml` y `LauncherWallpaperGrid.qml` (con guardas de `model` para transiciones limpias sin warnings).
+  - Glifos `expand` / `collapse` en `LauncherGlyph.qml`, botón en cabecera y atajo `Ctrl+M` / `F11` para alternar en vivo sin cerrar el Launcher.
+  - `AppsService.qml` expone `primaryCategory` en español para la barra inferior de detalles.
+- **Pulido visual en ambos modos (`theme/Theme.qml` + `modules/launcher/`):**
+  - **Compacto:** pestañas segmentadas repartidas de forma simétrica a todo el ancho, acciones contextuales en sub-barra dedicada y mayor opacidad del fondo (`launcherSurfaceBg` / `launcherBackdrop`) para evitar transparencia molesta sobre ventanas claras.
+  - **Pantalla completa:** velo oscuro (`launcherFullscreenBackdrop`, opacidad `0.88`) con halo radial superior sutil en `Canvas` (0 CPU en reposo), buscador centrado protagonista (`620×52 px`), banda **Fijadas** + grilla de Apps de **6 columnas** (5 en pantallas angostas) con íconos de `56 px`, escala sutil (`1.04`) y barra inferior con descripción/`Flatpak`/categoría; **Portapapeles** en grilla de **2 columnas**; **Emojis** en 10–12 columnas con vista previa prominente; **Fondos** 16:9 en **4 columnas** con aviso `Fondo aplicado`.
+- **Limpieza y verificación:**
+  - Eliminado el módulo huérfano `modules/wallpaper/` (`WallpaperPicker.qml` y `qmldir`).
+  - `0` colores/fuentes hardcodeados en `modules/launcher/` y `modules/settings/`, `46/46` `Text`/`TextInput` con `Text.NativeRendering`, `Math.round(...)` en todas las medidas escaladas y `qmllint-qt6` limpio sin warnings propios.
+  - Probados por IPC todos los modos y pestañas en `mi-shell-kde.service`: `0` errores/warnings QML y memoria estable (**~127 MB** cgroup).
