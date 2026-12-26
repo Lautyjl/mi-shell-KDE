@@ -1,8 +1,8 @@
-# mi-shell-KDE
+# mi-shell-KDE `v1.0.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.0.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -45,6 +45,7 @@ mi-shell-KDE/
 │   ├── ObsService.qml          # Estado y control de OBS Studio WebSocket v5 (vía Rust)
 │   ├── KdeThemeService.qml     # Lectura reactiva del color de énfasis desde kdeglobals
 │   ├── WallpaperThemeService.qml # Paleta dinámica oscura desde el fondo activo (imagen o video)
+│   ├── WallpaperPickerService.qml # Escáner, caché de miniaturas y aplicación de fondos KDE Plasma 6
 │   ├── AudioVisualizerService.qml # Ecualizador en vivo con cava (solo mientras reproduce)
 │   ├── OsdService.qml          # Estado centralizado del OSD (volumen, mic, Luz nocturna)
 │   └── NotificationService.qml # NotificationServer (con chequeo D-Bus) + historial y DND
@@ -91,9 +92,13 @@ mi-shell-KDE/
 │   │   ├── qmldir
 │   │   ├── Dock.qml            # Dock flotante configurable + cápsula compacta de música
 │   │   └── DockGlyph.qml       # Iconos vectoriales monocromos de música
+│   ├── wallpaper/
+│   │   ├── qmldir
+│   │   └── WallpaperPicker.qml # Selector rápido de fondos (videos + imágenes) con miniaturas cacheadas
 │   └── launcher/
 │       ├── qmldir
-│       ├── Launcher.qml        # Lanzador de apps, calculadora rápida y portapapeles
+│       ├── emojiData.js        # Catálogo liviano de emojis con búsqueda en español e inglés
+│       ├── Launcher.qml        # Lanzador de apps, historial del portapapeles y selector de emojis
 │       └── LauncherGlyph.qml   # Iconos vectoriales monocromos del launcher
 ├── native/
 │   └── kwin-window-bridge/     # Crate Rust (zbus/async-io) para ventanas, escritorios y telemetría
@@ -147,14 +152,14 @@ mi-shell-KDE/
   - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye toggle de **No molestar** y engranaje en el header para abrir la Configuración).
   - Botón de sesión: **Bloquear**, **Reiniciar** y **Apagar** (con confirmación antes de reiniciar o apagar, cierre con `Esc` o clic afuera).
 
-## Launcher y portapapeles (Fase 2)
-El launcher (`modules/launcher/`) lee las aplicaciones reales instaladas en Fedora (`.desktop` de `/usr/share/applications`, `~/.local/share/applications` y Flatpak) y el historial del portapapeles desde **KDE Klipper**.
+## Launcher, portapapeles y emojis
+El launcher (`modules/launcher/`) lee las aplicaciones reales instaladas en Fedora (`.desktop` de `/usr/share/applications`, `~/.local/share/applications` y Flatpak), el historial nativo del portapapeles (`wl-clipboard`) y un selector rápido de emojis con palabras clave en español e inglés (`emojiData.js`) y lista de recientes persistida en `user-config.json`.
 
 ### Atajos dentro del launcher
 - **Escribir:** filtra al instante (insensible a mayúsculas y tildes).
-- **`↑` / `↓` (o `Re Pág` / `Av Pág`):** navega entre resultados.
-- **`Enter`:** abre la aplicación seleccionada, copia el resultado de la calculadora (si escribiste una expresión aritmética) o vuelve a copiar el elemento del portapapeles.
-- **`Tab`:** alterna entre las pestañas **Aplicaciones** y **Portapapeles**.
+- **`↑` / `↓` (y `←` / `→` en Emojis, `Re Pág` / `Av Pág`):** navega entre resultados.
+- **`Enter`:** abre la aplicación seleccionada o copia el elemento del portapapeles / emoji (con `wl-copy` sin contaminar el historial en el caso de emojis).
+- **`Tab` / `Shift+Tab`:** recorre las pestañas **Aplicaciones**, **Portapapeles** y **Emojis**.
 - **Anclar/desanclar apps desde el launcher:** clic en el icono de **pin** de la fila o **clic derecho** sobre la aplicación (se sincroniza al instante con la barra y `user-config.json`).
 - **`Meta / Esc` o clic afuera:** cierra el launcher (soltar `Meta` sola lo cierra con margen de gracia anti-rebote, sin afectar combos como `Meta+Tab` o `Meta+L`).
 
@@ -171,8 +176,27 @@ quickshell ipc -c mi-shell-KDE call launcher open
 # Abrir directamente en el historial del portapapeles
 quickshell ipc -c mi-shell-KDE call launcher openClipboard
 
+# Abrir directamente en el selector de emojis
+quickshell ipc -c mi-shell-KDE call launcher openEmojis
+
 # Cerrar el launcher si está abierto
 quickshell ipc -c mi-shell-KDE call launcher close
+```
+
+## Selector rápido de fondos (`v1.0.0`)
+Accesible desde el botón **Fondos** en **Ajustes Rápidos (`ControlCenter`)** o vía IPC (`quickshell ipc -c mi-shell-KDE call wallpaper toggle`):
+- Escanea automáticamente la carpeta de videos configurada en `luisbocanegra.smart.video.wallpaper.reborn` junto con `Config.wallpaperDirectories` (por defecto `~/Vídeos/fondos animados` y `~/Imágenes`), con filtros **Todos / Videos / Imágenes** y botón de refresco.
+- Soporta videos (`.mp4`, `.webm`, `.mkv`) e imágenes estáticas (`.jpg`, `.jpeg`, `.png`, `.webp`).
+- Genera y cachea miniaturas pequeñas `320×180` en `~/.cache/mi-shell-KDE/wallpaper-thumbs/` (con `ffmpeg` para videos solo la primera vez y Pillow para imágenes; 0% CPU en reposo y carga asíncrona en QML).
+- Aplica el fondo en KDE Plasma 6 vía `qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript` (respetando el formato exacto `VideoUrls` de Smart Video Wallpaper Reborn v2.18.0 o `org.kde.image` para imágenes) y dispara `WallpaperThemeService` al instante para adaptar la paleta `"dynamic"`.
+
+```bash
+# Abrir/cerrar el selector rápido de fondos
+quickshell ipc -c mi-shell-KDE call wallpaper toggle
+
+# Abrir o cerrar explícitamente
+quickshell ipc -c mi-shell-KDE call wallpaper open
+quickshell ipc -c mi-shell-KDE call wallpaper close
 ```
 
 ## Dock opcional y música MPRIS (Fase 3)
@@ -331,6 +355,8 @@ En **Preferencias del sistema → Teclado → Atajos → Añadir nuevo → Coman
 |---|---|---|
 | Abrir/cerrar Launcher | `Meta+Espacio` o `Alt+Espacio` | `quickshell ipc -c mi-shell-KDE call launcher toggle` |
 | Historial del portapapeles | `Meta+V` | `quickshell ipc -c mi-shell-KDE call launcher openClipboard` |
+| Selector de emojis | `Meta+.` | `quickshell ipc -c mi-shell-KDE call launcher openEmojis` |
+| Selector rápido de fondos | `Meta+W` | `quickshell ipc -c mi-shell-KDE call wallpaper toggle` |
 | Centro de Ajustes Rápidos | `Meta+A` | `quickshell ipc -c mi-shell-KDE call controlcenter toggle` |
 | Panel de Configuración | `Meta+,` | `quickshell ipc -c mi-shell-KDE call settings toggle` |
 | Historial de notificaciones | `Meta+N` | `quickshell ipc -c mi-shell-KDE call notifications toggleHistory` |

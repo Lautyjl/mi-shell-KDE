@@ -110,3 +110,19 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
   - Integrada como `colorPreset: "dynamic"` (**Dinámica (Fondo)**) con vista previa de muestras y botón **Reanalizar fondo** en `Settings.qml`, además de mayor opacidad/contraste de lectura en tokens Glass de `Theme.qml`.
 - **Cierre con tecla `Meta` en Launcher (`modules/launcher/Launcher.qml`):** detecta `Super_L`/`Super_R`/`Meta` soltada sola (con margen de gracia de `180 ms` al abrir y cancelación automática ante cualquier combo) para cerrar el launcher de forma inmediata tanto desde el contenedor raíz como desde el campo de búsqueda.
 - **Notificaciones con auto-cierre real y posición reactiva (`services/NotificationService.qml` + `NotificationPopups.qml` + `NotificationToast.qml`):** temporización centralizada en `NotificationService` (normalizando segundos/ms entre `3000` y `15000 ms`, `5000 ms` por defecto, pausa real en hover y limpieza de toasts sin borrar el historial) y anclaje automático en esquina superior derecha (`barPosition: "top"`) o inferior derecha con apilado invertido (`barPosition: "bottom"`).
+
+## Cierre estable — `v1.0.0` (Completada)
+- **Fix de 1 clic en "Detener" de OBS (`obs.rs` + `ObsService.qml` + `Bar.qml` + `CalendarPopup.qml`):**
+  - `ObsService.stopRecord()` nunca queda bloqueado por `busy` ni por el temporizador anti-rebote (`busyTimer.stop(); root.busy = false;`).
+  - Los botones **Detener** en `Bar.qml` y `CalendarPopup.qml` usan `preventStealing: true`, `enabled: ObsService.connected`, ocultan el tooltip al presionar y disparan en `onPressed` para evitar que `Flickable`, tooltips o pérdida de foco absorban el primer clic.
+  - Nuevo test en Rust `test_idle_socket_first_command_stop_record_immediate` validando que el primer `StopRecord` en un socket TCP inactivo se escribe y flushea en `<100 ms` sin un segundo despertar de `eventfd`.
+- **Selector de Emojis en el Launcher (`modules/launcher/emojiData.js` + `Launcher.qml` + `LauncherGlyph.qml` + `ClipboardService.qml` + `shell.qml`):**
+  - 3.ª pestaña **Emojis** junto a **Aplicaciones** y **Portapapeles** con IPC `launcher openEmojis` y ciclado por `Tab`/`Shift+Tab`.
+  - Catálogo liviano embebido (184 emojis en categorías *Caras, Gestos, Corazones, Objetos, Tecnología, Símbolos*) con palabras clave en español e inglés.
+  - Lista de recientes persistida en `user-config.json` v9 (`Config.recentEmojis`).
+  - Copia directa con `wl-copy` mediante `ClipboardService.copyEphemeral(...)` sin ensuciar el historial del portapapeles, con aviso discreto inline y cierre limpio.
+- **Selector rápido de fondos en la shell (`services/WallpaperPickerService.qml` + `modules/wallpaper/WallpaperPicker.qml` + `ControlCenter.qml` + `shell.qml` + `config/Config.qml`):**
+  - Grilla Glass 16:9 accesible desde el botón **Fondos** en `ControlCenter.qml` y por IPC `wallpaper toggle` (`open` / `close`), blindada con `Variants`/`validScreens` en Wayland.
+  - Detecta automáticamente la carpeta activa de `luisbocanegra.smart.video.wallpaper.reborn` junto con `Config.wallpaperDirectories`, con filtros **Todos / Videos / Imágenes**.
+  - Miniaturas `320×180` cacheadas en `~/.cache/mi-shell-KDE/wallpaper-thumbs/` (`ffmpeg` para videos solo la primera vez, Pillow para imágenes, carga asíncrona y 0% CPU en reposo).
+  - Aplicación vía `qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript` respetando el formato exacto de `VideoUrls` (v2.18.0) para videos y `org.kde.image` para imágenes, disparando `WallpaperThemeService.refresh(true)` al instante para actualizar la paleta `"dynamic"`.
