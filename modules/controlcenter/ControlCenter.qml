@@ -1300,7 +1300,7 @@ PanelWindow {
                     // --- Botón rápido: Selector de Fondos ---
                     Rectangle {
                         id: wallpaperTile
-                        visible: Config.enableWallpaperPicker
+                        visible: Config.enableWallpaperPicker && Config.enableLauncher
                         Layout.fillWidth: true
                         Layout.columnSpan: 2
                         implicitHeight: Math.round(Theme.controlCenterRowHeight * Config.uiScale)
