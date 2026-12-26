@@ -1,8 +1,8 @@
-# mi-shell-KDE `v1.3.0`
+# mi-shell-KDE `v1.4.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> Release estable **v1.3.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.4.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -92,6 +92,13 @@ mi-shell-KDE/
 │   │   ├── qmldir
 │   │   ├── Dock.qml            # Dock flotante configurable + cápsula compacta de música
 │   │   └── DockGlyph.qml       # Iconos vectoriales monocromos de música
+│   ├── hub/                    # Hub Central unificado v1.4.0 (carga bajo demanda)
+│   │   ├── qmldir
+│   │   ├── Hub.qml             # Tarjeta flotante centrada (840×540) + rail izquierdo
+│   │   ├── HubCalendarView.qml # Calendario mensual, reloj/uptime, clima, notificaciones y eventos
+│   │   ├── HubPerformanceView.qml # Telemetría nativa 2×2 (CPU, RAM, GPU, VRAM) con sparklines
+│   │   ├── HubMusicView.qml    # Reproductor MPRIS (modos Clásico y Ondas con cava)
+│   │   └── HubQuickSettingsView.qml # Audio, OBS 1-clic, Wi-Fi, BT, energía, luz nocturna, Launcher y Fondos
 │   └── launcher/
 │       ├── qmldir
 │       ├── emojiData.js           # Catálogo liviano de emojis con búsqueda en español e inglés
@@ -153,6 +160,29 @@ mi-shell-KDE/
   - Botón discreto de **Notificaciones** (campana, visible con `Config.enableNotifications`): muestra puntito indicador si hay avisos sin leer y estado tachado cuando **No molestar** está activo; clic abre el mismo **Hub Central** enfocado en la columna de notificaciones (sin duplicar ventanas).
   - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye toggle de **No molestar** y engranaje en el header para abrir la Configuración).
   - Botón de sesión: **Bloquear**, **Reiniciar** y **Apagar** (con confirmación antes de reiniciar o apagar, cierre con `Esc` o clic afuera).
+
+## Hub Central Unificado (`v1.4.0`)
+Los popups de **Calendario / Notificaciones / Eventos**, **Rendimiento**, **Música** y **Ajustes rápidos** viven ahora integrados en un único **Hub Central flotante y centrado** (`modules/hub/`, `840 × 540 px`, radio `22 px`, acabado mate denso `0.98`, borde hairline y doble halo exterior compartiendo el lenguaje visual de `Launcher.qml`).
+
+- **Carga bajo demanda (`Loader`):** solo la pestaña activa está instanciada en memoria; al cerrar el Hub o cambiar de sección se desmontan las subvistas inactivas para minimizar RAM.
+- **Rail lateral izquierdo (`54 px`):** 4 botones circulares para cambiar entre **Calendario**, **Rendimiento**, **Música** y **Ajustes rápidos** (con tooltip discreto e indicadores de notificaciones/OBS), más un botón inferior separado para abrir **Configuración** cerrando el Hub limpiamente.
+- **Secciones:**
+  - **Calendario:** 2 columnas limpias (grilla mensual `L M X J V S D` con día actual relleno en acento y puntos de eventos iCal a la izquierda; reloj digital grande + uptime desde `/proc/uptime`, píldora de clima, selector segmentado **Notificaciones | Eventos** y botones **No molestar** / **Limpiar** a la derecha).
+  - **Rendimiento:** grilla 2×2 para CPU, RAM, GPU y VRAM con temperaturas, RPM/hotspot y sparklines en tiempo real.
+  - **Música:** carátula grande, controles centrados, barra de progreso interactiva y switch **Clásico / Ondas** (`cava`) sincronizado con `Config.musicPopupMode`.
+  - **Ajustes rápidos:** sliders de audio/micrófono con selectores inline, toggles de Wi-Fi, Bluetooth, Energía, Luz nocturna, Despierto y No molestar, toggle **Launcher: Cuadrícula / Lista**, acceso directo a **Fondos** y bloque de **OBS Studio** con botón **Abrir OBS** y **Detener en 1 clic**.
+- **Retrocompatibilidad IPC y atajos en barra:** hacer clic en Fecha/Hora, CPU/RAM/GPU, Música, Campana o Ajustes rápidos en `Bar.qml` abre el Hub directamente en esa pestaña (cerrándolo si ya estaba abierta en la misma, o cambiando sin parpadear si estaba en otra). Se mantienen los IPC `controlcenter`, `calendar`, `music`, `performance` y `notifications toggleHistory`, además del nuevo:
+
+```bash
+# Abrir/cerrar el Hub Central en la última pestaña activa
+quickshell ipc -c mi-shell-KDE call hub toggle
+
+# Abrir una pestaña específica: calendar | performance | music | quicksettings
+quickshell ipc -c mi-shell-KDE call hub open performance
+
+# Cerrar el Hub
+quickshell ipc -c mi-shell-KDE call hub close
+```
 
 ## Launcher (`v1.3.0`): Tarjeta flotante centrada y opaca
 El launcher (`modules/launcher/`) adopta una **tarjeta flotante grande, centrada y densa/opaca** (`880 × 560 px`, esquinas `22 px`, doble halo discreto y scrim suave de cierre afuera) para que el texto de ventanas abiertas atrás nunca ensucie la lectura.
@@ -370,6 +400,7 @@ En **Preferencias del sistema → Teclado → Atajos → Añadir nuevo → Coman
 
 | Acción sugerida | Atajo recomendado | Comando |
 |---|---|---|
+| Abrir/cerrar Hub Central | `Meta+H` | `quickshell ipc -c mi-shell-KDE call hub toggle` |
 | Abrir/cerrar Launcher | `Meta+Espacio` o `Alt+Espacio` | `quickshell ipc -c mi-shell-KDE call launcher toggle` |
 | Historial del portapapeles | `Meta+V` | `quickshell ipc -c mi-shell-KDE call launcher openClipboard` |
 | Selector de emojis | `Meta+.` | `quickshell ipc -c mi-shell-KDE call launcher openEmojis` |

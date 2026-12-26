@@ -181,3 +181,18 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - **Verificación:**
   - `0` colores/fuentes hardcodeados en `modules/launcher/` y `modules/controlcenter/`, `91/91` `Text`/`TextInput` con `Text.NativeRendering`, `0` errores en `qmllint-qt6` y `0` warnings/errores QML en `mi-shell-kde.service`.
   - Probados por IPC `launcher toggle`, `launcher toggleLayout`, `launcher openEmojis`, `launcher openClipboard`, `launcher openWallpapers`, `controlcenter toggle` y `settings toggle`; memoria estable (**~123.3 MB** cgroup).
+
+## Hub Central unificado — `v1.4.0` (Completada)
+- **Un solo Hub flotante con carga bajo demanda (`modules/hub/` + `theme/Theme.qml` + `config/Config.qml`):**
+  - Nuevo interruptor `Config.enableHub: true` y tokens dedicados en `Theme.qml` reutilizando el lenguaje visual exacto de la tarjeta mate opaca de `Launcher.qml` (`840 × 540 px`, radio `22 px`, doble halo exterior, brillo hairline interior y scrim click-away).
+  - Rail vertical izquierdo (`54 px`) con botones circulares (`36 × 36 px`) para las 4 secciones (`calendar`, `performance`, `music`, `quicksettings`), tooltips discretos, puntos indicadores de notificaciones/OBS y botón inferior directo a **Configuración**.
+  - 4 subvistas desacopladas cargadas exclusivamente vía `Loader` (desmontadas al cambiar de pestaña o cerrar el Hub): `HubCalendarView.qml`, `HubPerformanceView.qml`, `HubMusicView.qml` y `HubQuickSettingsView.qml`.
+- **Lectura liviana de uptime (`services/SystemService.qml`):**
+  - Lectura directa de `/proc/uptime` vía `FileView` (sin subprocesos) expuesta como `SystemService.uptimeText` (`Activo X h Y min`).
+- **Integración limpia en `Bar.qml` y `shell.qml`:**
+  - Retirados los montajes duplicados de `CalendarPopup`, `HardwarePopup`, `MusicPopup` (desde `Bar.qml`; se conserva para `Dock.qml` opcional) y `ControlCenter` (desde `shell.qml`), preservando intactos `NotificationPopups` (`NotificationToast`) y las notificaciones flotantes.
+  - Clics en Fecha/Hora, CPU/RAM/GPU, Música, Campana, OBS y Ajustes rápidos abren o alternan la pestaña correspondiente sin parpadear.
+  - Nuevo IPC `hub toggle` / `hub open <tab>` / `hub close`, manteniendo retrocompatibilidad total en `controlcenter`, `calendar`, `music`, `performance` y `notifications toggleHistory`.
+- **Verificación:**
+  - `0` colores/fuentes hardcodeados en `modules/hub/`, `102/102` `Text`/`TextInput` con `Text.NativeRendering`, `0` errores y `0` warnings `Quick.layout-positioning` en `qmllint-qt6`.
+  - Probadas por IPC todas las pestañas del Hub, alternancia sin parpadeo, compatibilidad heredada y apertura de `settings`, con `0` errores/warnings en `journalctl --user -u mi-shell-kde.service` y `log.qslog`, y memoria heap (`anon`) estable (**~108.7 MB**).
