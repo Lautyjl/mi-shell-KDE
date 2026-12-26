@@ -12,19 +12,38 @@ Rectangle {
 
     readonly property bool isCritical: root.notificationData.urgency === "critical"
     readonly property bool isLow: root.notificationData.urgency === "low"
+    readonly property int entryId: Number(root.notificationData.entryId || -1)
     readonly property int baseTimeoutMs: Number(root.notificationData.timeoutMs || 0)
-    readonly property bool autoExpire: root.baseTimeoutMs > 0 && !root.notificationData.resident
+    readonly property bool autoExpire: root.baseTimeoutMs > 0
     readonly property bool hasActions: Array.isArray(root.notificationData.actions) && root.notificationData.actions.length > 0
+    readonly property real progress: NotificationService.popupProgress(root.entryId)
+    readonly property bool isPaused: hoverHandler.hovered || NotificationService.popupIsHovered(root.entryId)
 
-    property int remainingMs: root.baseTimeoutMs
-    property double startedAtMs: 0
-    property real progress: 1.0
+    property int _lastEntryId: -1
+    property bool _wasHovered: false
     property real enterProgress: 0.0
 
     Component.onCompleted: {
+        root._lastEntryId = root.entryId;
         root.enterProgress = 1.0;
-        if (root.autoExpire)
-            root._startTimer();
+        if (hoverHandler.hovered) {
+            root._wasHovered = true;
+            NotificationService.setPopupHovered(root.entryId, true);
+        }
+    }
+
+    Component.onDestruction: {
+        if (root._wasHovered && root._lastEntryId >= 0)
+            NotificationService.setPopupHovered(root._lastEntryId, false);
+    }
+
+    onEntryIdChanged: {
+        if (root._wasHovered && root._lastEntryId >= 0 && root._lastEntryId !== root.entryId)
+            NotificationService.setPopupHovered(root._lastEntryId, false);
+        root._lastEntryId = root.entryId;
+        root._wasHovered = hoverHandler.hovered;
+        if (hoverHandler.hovered)
+            NotificationService.setPopupHovered(root.entryId, true);
     }
 
     Behavior on enterProgress {
@@ -34,53 +53,11 @@ Rectangle {
         }
     }
 
-    function _startTimer() {
-        if (!root.autoExpire || root.remainingMs <= 0)
-            return;
-        root.startedAtMs = Date.now();
-        expireTimer.interval = Math.max(50, root.remainingMs);
-        expireTimer.restart();
-        tickTimer.restart();
-    }
-
-    function _pauseTimer() {
-        if (!expireTimer.running)
-            return;
-        const elapsed = Date.now() - root.startedAtMs;
-        root.remainingMs = Math.max(150, root.remainingMs - elapsed);
-        expireTimer.stop();
-        tickTimer.stop();
-    }
-
-    Timer {
-        id: expireTimer
-        repeat: false
-        onTriggered: {
-            tickTimer.stop();
-            NotificationService.expirePopup(root.notificationData.entryId);
-        }
-    }
-
-    Timer {
-        id: tickTimer
-        interval: 80
-        repeat: true
-        onTriggered: {
-            if (!root.autoExpire || root.baseTimeoutMs <= 0)
-                return;
-            const elapsed = Date.now() - root.startedAtMs;
-            const left = Math.max(0, root.remainingMs - elapsed);
-            root.progress = Math.max(0.0, Math.min(1.0, left / root.baseTimeoutMs));
-        }
-    }
-
     HoverHandler {
         id: hoverHandler
         onHoveredChanged: {
-            if (hoverHandler.hovered)
-                root._pauseTimer();
-            else
-                root._startTimer();
+            root._wasHovered = hoverHandler.hovered;
+            NotificationService.setPopupHovered(root.entryId, hoverHandler.hovered);
         }
     }
 
@@ -310,7 +287,7 @@ Rectangle {
             anchors.bottom: parent.bottom
             width: Math.round(parent.width * root.progress)
             color: root.isCritical ? Theme.danger : Theme.surfaceAccent
-            opacity: hoverHandler.hovered ? Theme.mutedOpacity : 0.72
+            opacity: root.isPaused ? Theme.mutedOpacity : 0.72
         }
     }
 }

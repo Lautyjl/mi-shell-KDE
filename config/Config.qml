@@ -120,7 +120,7 @@ Singleton {
 
     // Configuración de OSD, notificaciones e Isla Dinámica (Fase 8)
     property int osdTimeoutMs: 1800
-    property int notificationTimeoutMs: 5500
+    property int notificationTimeoutMs: 5000
     property int notificationMaxVisible: 4
     property int notificationMaxHistory: 60
 

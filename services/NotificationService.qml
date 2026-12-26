@@ -24,8 +24,21 @@ Singleton {
     property int _nextEntryId: 1
     // Referencias a objetos Notification vivos solo mientras su toast está activo
     property var _liveObjects: ({})
+    // Estado temporal de auto-cierre por entryId (evita bugs de reciclado de Repeater)
+    property var _popupTimers: ({})
+    property double _lastTickMs: 0
+    property int timerTick: 0
 
     signal historyToggled(bool isOpen)
+
+    // Tick liviano solo mientras haya toasts activos (0% CPU en reposo)
+    Timer {
+        id: popupTickTimer
+        interval: 100
+        repeat: true
+        running: root.popups.length > 0
+        onTriggered: root._tickPopupTimers()
+    }
 
     Component.onCompleted: {
         if (Config.enableNotifications)
@@ -266,6 +279,79 @@ Singleton {
         return out;
     }
 
+    function _resolveTimeoutMs(rawExpireTimeout, urgency) {
+        const defaultMs = 5000;
+        if (urgency === "critical")
+            return 15000;
+        const raw = Number(rawExpireTimeout);
+        if (!isFinite(raw) || raw <= 0) {
+            const cfg = Number(Config.notificationTimeoutMs);
+            if (isFinite(cfg) && cfg > 0)
+                return Math.round(Math.max(3000, Math.min(15000, cfg)));
+            return defaultMs;
+        }
+        // Normaliza valores en segundos (ej. 5) o milisegundos (ej. 5000) a [3000, 15000] ms
+        const asMs = raw < 100 ? raw * 1000 : raw;
+        return Math.round(Math.max(3000, Math.min(15000, asMs)));
+    }
+
+    function _tickPopupTimers() {
+        const now = Date.now();
+        const elapsed = root._lastTickMs > 0 ? Math.max(0, Math.min(1000, now - root._lastTickMs)) : 100;
+        root._lastTickMs = now;
+
+        const timers = root._popupTimers;
+        const expired = [];
+        let changed = false;
+
+        for (let i = 0; i < root.popups.length; i++) {
+            const id = root.popups[i].entryId;
+            const st = timers[id];
+            if (!st || st.totalMs <= 0 || st.paused)
+                continue;
+            st.remainingMs = Math.max(0, st.remainingMs - elapsed);
+            changed = true;
+            if (st.remainingMs <= 0)
+                expired.push(id);
+        }
+
+        if (changed)
+            root.timerTick = root.timerTick + 1;
+
+        for (let j = 0; j < expired.length; j++)
+            root.expirePopup(expired[j]);
+    }
+
+    function setPopupHovered(entryId, hovered) {
+        const st = root._popupTimers[entryId];
+        if (!st)
+            return;
+        const nextPaused = Boolean(hovered);
+        if (st.paused === nextPaused)
+            return;
+        st.paused = nextPaused;
+        if (!nextPaused) {
+            root._lastTickMs = Date.now();
+            if (!popupTickTimer.running && root.popups.length > 0)
+                popupTickTimer.restart();
+        }
+        root.timerTick = root.timerTick + 1;
+    }
+
+    function popupProgress(entryId) {
+        const _tick = root.timerTick;
+        const st = root._popupTimers[entryId];
+        if (!st || st.totalMs <= 0)
+            return 0.0;
+        return Math.max(0.0, Math.min(1.0, st.remainingMs / st.totalMs));
+    }
+
+    function popupIsHovered(entryId) {
+        const _tick = root.timerTick;
+        const st = root._popupTimers[entryId];
+        return Boolean(st && st.paused);
+    }
+
     function _ingestNotification(n) {
         if (!n)
             return;
@@ -281,9 +367,7 @@ Singleton {
         const urgency = root._urgencyKey(n.urgency);
         const iconSource = root._resolveIcon(n.image, n.appIcon, n.desktopEntry);
         const actions = root._extractActions(n);
-        const timeoutMs = (n.expireTimeout > 0)
-            ? Math.round(n.expireTimeout * 1000)
-            : (urgency === "critical" ? 0 : Math.max(1500, Config.notificationTimeoutMs));
+        const timeoutMs = root._resolveTimeoutMs(n.expireTimeout, urgency);
 
         const entry = {
             entryId: entryId,
@@ -332,13 +416,27 @@ Singleton {
             root._removePopupOnly(entryId);
         });
 
+        root._popupTimers[entryId] = {
+            totalMs: timeoutMs,
+            remainingMs: timeoutMs,
+            paused: false
+        };
+        if (root.popups.length === 0)
+            root._lastTickMs = Date.now();
+        else if (root._lastTickMs <= 0)
+            root._lastTickMs = Date.now();
+
         const nextPopups = [entry].concat(root.popups);
         const maxVis = Math.max(1, Config.notificationMaxVisible);
         while (nextPopups.length > maxVis) {
             const dropped = nextPopups.pop();
+            delete root._popupTimers[dropped.entryId];
             root._releaseLiveObject(dropped.entryId, "expire");
         }
         root.popups = nextPopups;
+        root.timerTick = root.timerTick + 1;
+        if (!popupTickTimer.running)
+            popupTickTimer.restart();
     }
 
     function _releaseLiveObject(entryId, mode) {
@@ -360,6 +458,8 @@ Singleton {
     }
 
     function _removePopupOnly(entryId) {
+        if (root._popupTimers[entryId])
+            delete root._popupTimers[entryId];
         const list = root.popups;
         let found = false;
         const next = [];
@@ -377,10 +477,17 @@ Singleton {
             delete nextMap[entryId];
             root._liveObjects = nextMap;
         }
+        if (root.popups.length === 0) {
+            root._lastTickMs = 0;
+            popupTickTimer.stop();
+        }
     }
 
     function _clearAllPopups(dismissLive) {
         const list = root.popups;
+        root._popupTimers = ({});
+        root._lastTickMs = 0;
+        popupTickTimer.stop();
         root.popups = [];
         for (let i = 0; i < list.length; i++) {
             root._releaseLiveObject(list[i].entryId, dismissLive ? "dismiss" : "expire");

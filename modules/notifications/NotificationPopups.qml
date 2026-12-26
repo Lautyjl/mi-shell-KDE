@@ -13,10 +13,16 @@ PanelWindow {
 
     readonly property bool isBarTop: Config.barPosition !== "bottom"
     readonly property int edgeGap: Math.round(Theme.notifEdgeGap * Config.uiScale)
-    readonly property int topOffset: {
-        if (root.isBarTop && root.barWindow)
-            return root.barWindow.popupEdgeOffset + root.edgeGap;
-        return root.edgeGap;
+    readonly property int barClearance: {
+        if (root.barWindow && root.barWindow.popupEdgeOffset !== undefined)
+            return Math.round(root.barWindow.popupEdgeOffset);
+        return Math.round(Theme.barHeight * Config.uiScale);
+    }
+    readonly property int topOffset: root.isBarTop ? (root.barClearance + root.edgeGap) : 0
+    readonly property int bottomOffset: root.isBarTop ? 0 : (root.barClearance + root.edgeGap)
+    readonly property var displayPopups: {
+        const list = NotificationService.popups || [];
+        return root.isBarTop ? list : list.slice().reverse();
     }
 
     readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
@@ -27,12 +33,14 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
 
     anchors {
-        top: true
+        top: root.isBarTop
+        bottom: !root.isBarTop
         right: true
     }
 
     margins {
         top: root.topOffset
+        bottom: root.bottomOffset
         right: root.edgeGap
     }
 
@@ -53,7 +61,7 @@ PanelWindow {
         spacing: Math.round(Theme.notifStackSpacing * Config.uiScale)
 
         Repeater {
-            model: NotificationService.popups
+            model: root.displayPopups
 
             NotificationToast {
                 required property var modelData
