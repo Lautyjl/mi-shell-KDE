@@ -346,6 +346,31 @@ Canvas {
             ctx.fill();
             break;
 
+        case "grid":
+            ctx.beginPath();
+            ctx.roundedRect(2.2, 2.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.roundedRect(9.2, 2.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.roundedRect(2.2, 9.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.roundedRect(9.2, 9.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.stroke();
+            break;
+
+        case "list":
+            ctx.beginPath();
+            ctx.arc(3.2, 4.0, 0.9, 0, Math.PI * 2);
+            ctx.arc(3.2, 8.0, 0.9, 0, Math.PI * 2);
+            ctx.arc(3.2, 12.0, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(6.2, 4.0);
+            ctx.lineTo(13.6, 4.0);
+            ctx.moveTo(6.2, 8.0);
+            ctx.lineTo(13.6, 8.0);
+            ctx.moveTo(6.2, 12.0);
+            ctx.lineTo(11.6, 12.0);
+            ctx.stroke();
+            break;
+
         case "plug":
             ctx.beginPath();
             ctx.moveTo(6.0, 2.2);

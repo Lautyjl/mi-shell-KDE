@@ -1297,6 +1297,79 @@ PanelWindow {
                         }
                     }
 
+                    // --- Toggle rápido: Vista del Launcher (Cuadrícula / Lista) ---
+                    Rectangle {
+                        id: launcherLayoutTile
+                        visible: Config.enableLauncher
+                        Layout.fillWidth: true
+                        Layout.columnSpan: 2
+                        implicitHeight: Math.round(Theme.controlCenterRowHeight * Config.uiScale)
+                        radius: Theme.radiusMd
+                        color: launcherLayoutMouse.containsMouse
+                            ? Theme.glassCardHoverBackground
+                            : Theme.glassCardBackground
+                        border.width: Theme.borderWidth
+                        border.color: launcherLayoutMouse.containsMouse
+                            ? Theme.glassBorderStrong
+                            : Theme.glassBorderSubtle
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                            ControlGlyph {
+                                name: Config.launcherLayout === "grid" ? "grid" : "list"
+                                size: Math.round(Theme.iconSize * Config.uiScale)
+                                strokeColor: launcherLayoutMouse.containsMouse ? Theme.surfaceAccent : Theme.textPrimary
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Launcher"
+                                renderType: Text.NativeRendering
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+
+                            Rectangle {
+                                implicitHeight: Math.round(22 * Config.uiScale)
+                                implicitWidth: Math.round(launcherLayoutBadgeText.implicitWidth + Math.round(14 * Config.uiScale))
+                                radius: Theme.radiusPill
+                                color: Theme.accentSubtle
+                                border.width: Theme.borderWidth
+                                border.color: Theme.accentBorder
+
+                                Text {
+                                    id: launcherLayoutBadgeText
+                                    anchors.centerIn: parent
+                                    text: Config.launcherLayout === "grid" ? "Cuadrícula" : "Lista"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.surfaceAccent
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: launcherLayoutMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Config.toggleLauncherLayout()
+                        }
+                    }
+
                     // --- Botón rápido: Selector de Fondos ---
                     Rectangle {
                         id: wallpaperTile

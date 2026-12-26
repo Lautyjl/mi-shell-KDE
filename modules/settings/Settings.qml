@@ -1221,13 +1221,13 @@ PanelWindow {
 
                                     SettingsRow {
                                         title: "Estilo del Launcher"
-                                        description: "Ventana flotante compacta o cuadrícula a pantalla completa (Ctrl+M)"
+                                        description: "Alterná entre cuadrícula de iconos o lista con panel de detalle (también desde Ajustes rápidos)"
                                         showDivider: false
 
                                         SettingsSegmented {
                                             model: [
-                                                { label: "Compacto", value: "compact" },
-                                                { label: "Pantalla completa", value: "fullscreen" }
+                                                { label: "Cuadrícula", value: "grid" },
+                                                { label: "Lista", value: "list" }
                                             ]
                                             currentValue: Config.launcherLayout
                                             onOptionSelected: function(val) { Config.setLauncherLayout(val); }
