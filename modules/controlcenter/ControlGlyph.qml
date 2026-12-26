@@ -294,6 +294,73 @@ Canvas {
             ctx.lineTo(13.0, 11.4);
             ctx.stroke();
             break;
+
+        case "palette":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 5.8, Math.PI * 0.36, Math.PI * 1.94, false);
+            ctx.quadraticCurveTo(10.0, 8.8, 9.6, 13.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(5.6, 5.8, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(9.4, 5.2, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(5.2, 9.6, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+
+        case "layout":
+            ctx.beginPath();
+            ctx.roundedRect(2.2, 2.6, 11.6, 10.8, 1.8, 1.8);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.2, 6.0);
+            ctx.lineTo(13.8, 6.0);
+            ctx.moveTo(6.0, 6.0);
+            ctx.lineTo(6.0, 13.4);
+            ctx.stroke();
+            break;
+
+        case "calendar":
+            ctx.beginPath();
+            ctx.roundedRect(2.2, 3.6, 11.6, 10.2, 1.8, 1.8);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.2, 6.8);
+            ctx.lineTo(13.8, 6.8);
+            ctx.moveTo(5.2, 2.0);
+            ctx.lineTo(5.2, 4.4);
+            ctx.moveTo(10.8, 2.0);
+            ctx.lineTo(10.8, 4.4);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(5.6, 9.8, 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(8.0, 9.8, 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(10.4, 9.8, 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+
+        case "plug":
+            ctx.beginPath();
+            ctx.moveTo(6.0, 2.2);
+            ctx.lineTo(6.0, 5.6);
+            ctx.moveTo(10.0, 2.2);
+            ctx.lineTo(10.0, 5.6);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.roundedRect(4.0, 5.6, 8.0, 4.2, 2.0, 2.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8.0, 9.8);
+            ctx.lineTo(8.0, 13.8);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();

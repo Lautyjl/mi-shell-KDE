@@ -1,3 +1,7 @@
 module settings
 Settings 1.0 Settings.qml
 SettingsSwitch 1.0 SettingsSwitch.qml
+SettingsCard 1.0 SettingsCard.qml
+SettingsRow 1.0 SettingsRow.qml
+SettingsSegmented 1.0 SettingsSegmented.qml
+SettingsButton 1.0 SettingsButton.qml

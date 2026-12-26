@@ -14,7 +14,15 @@ PanelWindow {
     property var barWindow: null
     property bool open: false
     property bool confirmingReset: false
+    property string activeCategory: "appearance"
     property real openProgress: root.open ? 1.0 : 0.0
+
+    property bool weatherSearchSubmitted: false
+    property string icalDraftUrl: ""
+    property string obsDraftPort: String(Config.obsPort)
+    property string obsDraftPassword: Config.obsPassword
+
+    signal closeRequested()
 
     Behavior on openProgress {
         NumberAnimation {
@@ -23,18 +31,54 @@ PanelWindow {
         }
     }
 
-    readonly property var scalePresets: [0.9, 1.0, 1.1, 1.15, 1.25]
+    readonly property var categories: [
+        {
+            id: "appearance",
+            label: "Apariencia",
+            icon: "palette",
+            description: "Paleta de colores, acento, efecto cristal y transiciones"
+        },
+        {
+            id: "interface",
+            label: "Interfaz y Barra",
+            icon: "layout",
+            description: "Disposición de la barra, dock, reproductor e Isla Dinámica"
+        },
+        {
+            id: "hub",
+            label: "Hub y Clima",
+            icon: "calendar",
+            description: "Clima local, agenda iCal, avisos OSD y notificaciones"
+        },
+        {
+            id: "integrations",
+            label: "Integraciones y Fondos",
+            icon: "plug",
+            description: "Control de OBS Studio y carpetas del selector de fondos"
+        }
+    ]
+
+    readonly property var currentCategoryMeta: {
+        for (let i = 0; i < root.categories.length; i++) {
+            if (root.categories[i].id === root.activeCategory)
+                return root.categories[i];
+        }
+        return root.categories[0];
+    }
+
+    readonly property var scaleOptions: [
+        { label: "0.9", value: 0.9 },
+        { label: "1.0", value: 1.0 },
+        { label: "1.1", value: 1.1 },
+        { label: "1.15", value: 1.15 },
+        { label: "1.25", value: 1.25 }
+    ]
+
     readonly property int minFloatingMargin: 2
     readonly property int floatingMarginSpan: 22
     readonly property real normalizedFloatingMargin: Math.max(
         0.0,
         Math.min(1.0, (Config.barFloatingMargin - root.minFloatingMargin) / root.floatingMarginSpan)
-    )
-    readonly property int cardWidth: Math.round(Theme.settingsWidth * Config.uiScale)
-    readonly property int edgePad: Math.round(Theme.spacingLg * Config.uiScale)
-    readonly property int maxCardHeight: Math.min(
-        Math.round(Theme.settingsMaxHeight * Config.uiScale),
-        Math.max(Math.round(280 * Config.uiScale), root.height - root.edgePad * 2)
     )
     readonly property real minOpacity: 0.4
     readonly property real opacitySpan: 0.6
@@ -48,26 +92,91 @@ PanelWindow {
         0.0,
         Math.min(1.0, (Config.panelOpacity - root.minPanelOpacity) / root.panelOpacitySpan)
     )
-    property bool weatherSearchSubmitted: false
-    property string icalDraftUrl: ""
-    property string obsDraftPort: String(Config.obsPort)
-    property string obsDraftPassword: Config.obsPassword
 
-    signal closeRequested()
+    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+    readonly property int screenW: root.width > 0 ? Math.round(root.width) : (root.effectiveScreen ? Math.round(root.effectiveScreen.width) : 0)
+    readonly property int screenH: root.height > 0 ? Math.round(root.height) : (root.effectiveScreen ? Math.round(root.effectiveScreen.height) : 0)
+    readonly property int edgePad: Math.round(Theme.spacingLg * Config.uiScale)
+    readonly property int cardWidth: Math.min(
+        Math.max(Math.round(320 * Config.uiScale), root.screenW - root.edgePad * 2),
+        Math.min(
+            Math.round(Theme.settingsWidth * Config.uiScale),
+            Math.max(Math.round(Theme.settingsMinWidth * Config.uiScale), Math.round(root.screenW * 0.78))
+        )
+    )
+    readonly property int cardHeight: Math.min(
+        Math.max(Math.round(280 * Config.uiScale), root.screenH - root.edgePad * 2),
+        Math.min(
+            Math.round(Theme.settingsHeight * Config.uiScale),
+            Math.max(Math.round(Theme.settingsMinHeight * Config.uiScale), Math.round(root.screenH * 0.80))
+        )
+    )
+    readonly property int sidebarWidth: Math.min(
+        Math.round(Theme.settingsSidebarWidth * Config.uiScale),
+        Math.round(root.cardWidth * 0.34)
+    )
 
     function close() {
         root.closeRequested();
     }
 
-    function isScaleSelected(value) {
-        return Math.abs(Config.uiScale - value) < 0.015;
+    function selectCategory(catId) {
+        if (root.activeCategory === catId)
+            return;
+        root.activeCategory = catId;
+        root.confirmingReset = false;
+        settingsFlick.contentY = 0;
     }
 
-    function formatScale(value) {
-        return value.toFixed(value % 0.1 === 0 ? 1 : 2);
+    function selectCategoryByOffset(delta) {
+        const list = root.categories;
+        let idx = 0;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === root.activeCategory) {
+                idx = i;
+                break;
+            }
+        }
+        const next = Math.max(0, Math.min(list.length - 1, idx + delta));
+        root.selectCategory(list[next].id);
     }
 
-    readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
+    function addWallpaperDirectory(rawDir) {
+        const trimmed = String(rawDir || "").trim();
+        if (trimmed.length === 0)
+            return;
+        const next = (Config.wallpaperDirectories || []).slice();
+        if (next.indexOf(trimmed) === -1)
+            next.push(trimmed);
+        Config.setWallpaperDirectories(next);
+        wallpaperDirInput.text = "";
+        if (Config.enableWallpaperPicker)
+            WallpaperPickerService.refresh();
+    }
+
+    function removeWallpaperDirectory(dirToRemove) {
+        const current = Config.wallpaperDirectories || [];
+        const next = [];
+        for (let i = 0; i < current.length; i++) {
+            if (current[i] !== dirToRemove)
+                next.push(current[i]);
+        }
+        Config.setWallpaperDirectories(next);
+        if (Config.enableWallpaperPicker)
+            WallpaperPickerService.refresh();
+    }
+
+    function applyResetDefaults() {
+        Config.resetToDefaults();
+        root.icalDraftUrl = Config.icalUrl;
+        icalUrlInput.text = Config.icalUrl;
+        root.obsDraftPort = String(Config.obsPort);
+        obsPortInput.text = String(Config.obsPort);
+        root.obsDraftPassword = Config.obsPassword;
+        obsPasswordInput.text = Config.obsPassword;
+        wallpaperDirInput.text = "";
+        root.confirmingReset = false;
+    }
 
     screen: root.effectiveScreen
     visible: root.effectiveScreen !== null && (root.open || root.openProgress > 0.001)
@@ -100,6 +209,7 @@ PanelWindow {
             obsPortInput.text = String(Config.obsPort);
             root.obsDraftPassword = Config.obsPassword;
             obsPasswordInput.text = Config.obsPassword;
+            wallpaperDirInput.text = "";
             KdeThemeService.refresh();
             WallpaperThemeService.refresh(false);
             if (Config.enableNotifications)
@@ -115,10 +225,10 @@ PanelWindow {
         }
     }
 
-    // Fondo sutil clicable para cerrar
+    // Fondo oscuro cristalino clicable para cerrar
     Rectangle {
         anchors.fill: parent
-        color: Theme.scrimBackground
+        color: Theme.settingsBackdrop
         opacity: root.openProgress
 
         MouseArea {
@@ -128,18 +238,14 @@ PanelWindow {
         }
     }
 
+    // Ventana principal centrada (2 columnas: categorías + contenido)
     Rectangle {
         id: card
-        readonly property int pad: Math.round(Theme.popupPadding * Config.uiScale)
-        readonly property int headerH: Math.round(headerRow.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) + Theme.borderWidth)
 
-        width: Math.min(root.cardWidth, Math.max(Math.round(300 * Config.uiScale), root.width - root.edgePad * 2))
-        height: Math.round(Math.min(
-            card.pad * 2 + card.headerH + Math.round(Theme.spacingMd * Config.uiScale) + contentCol.implicitHeight,
-            root.maxCardHeight
-        ))
-        x: Math.round((root.width - width) / 2)
-        y: Math.round((root.height - height) / 2)
+        width: root.cardWidth
+        height: root.cardHeight
+        x: Math.round((root.screenW - width) / 2)
+        y: Math.round((root.screenH - height) / 2)
         radius: Theme.radiusLg
         color: Theme.glassSurface
         border.width: Theme.borderWidth
@@ -161,1008 +267,550 @@ PanelWindow {
                 root.closeRequested();
         }
 
-        // Evita que los clics dentro de la tarjeta cierren el panel
+        Keys.onUpPressed: function(event) {
+            if (card.activeFocus) {
+                root.selectCategoryByOffset(-1);
+                event.accepted = true;
+            }
+        }
+
+        Keys.onDownPressed: function(event) {
+            if (card.activeFocus) {
+                root.selectCategoryByOffset(1);
+                event.accepted = true;
+            }
+        }
+
+        // Evita que los clics dentro de la ventana cierren el panel y devuelve el foco si no es un input
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            onClicked: card.forceActiveFocus()
         }
 
-        // Brillo interior superior sutil para acabado cristalino
-        Rectangle {
-            anchors.top: parent.top
-            anchors.topMargin: Theme.borderWidth
-            anchors.left: parent.left
-            anchors.leftMargin: parent.radius
-            anchors.right: parent.right
-            anchors.rightMargin: parent.radius
-            height: Theme.borderWidth
-            color: Theme.glassInnerHighlight
-        }
-
-        ColumnLayout {
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: card.pad
-            spacing: Math.round(Theme.spacingMd * Config.uiScale)
+            spacing: 0
 
-            // --- Cabecera ---
-            RowLayout {
-                id: headerRow
-                Layout.fillWidth: true
-                spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                ControlGlyph {
-                    name: "settings"
-                    size: Math.round((Theme.iconSize + 2) * Config.uiScale)
-                    strokeColor: Theme.textPrimary
-                }
+            // === BARRA LATERAL IZQUIERDA ===
+            Rectangle {
+                Layout.preferredWidth: root.sidebarWidth
+                Layout.fillHeight: true
+                color: Theme.settingsSidebarBackground
 
                 ColumnLayout {
-                    Layout.fillWidth: true
+                    anchors.fill: parent
                     spacing: 0
 
-                    Text {
+                    // Cabecera de la barra lateral
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: "Configuración"
-                        renderType: Text.NativeRendering
-                        color: Theme.textPrimary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Math.round(Theme.fontSizeTitle * Config.uiScale)
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
+                        Layout.preferredHeight: Math.round(Theme.settingsHeaderHeight * Config.uiScale)
+                        Layout.leftMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                        Layout.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                        Rectangle {
+                            implicitWidth: Math.round(Theme.settingsIconBadgeSize * Config.uiScale)
+                            implicitHeight: Math.round(Theme.settingsIconBadgeSize * Config.uiScale)
+                            radius: Theme.radiusSm
+                            color: Theme.accentSubtle
+                            border.width: Theme.borderWidth
+                            border.color: Theme.accentBorder
+
+                            ControlGlyph {
+                                anchors.centerIn: parent
+                                name: "settings"
+                                size: Math.round((Theme.iconSize + 1) * Config.uiScale)
+                                strokeColor: Theme.surfaceAccent
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Configuración"
+                                renderType: Text.NativeRendering
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeLg * Config.uiScale)
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Guardado automático"
+                                renderType: Text.NativeRendering
+                                color: Theme.textMuted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                elide: Text.ElideRight
+                            }
+                        }
                     }
 
-                    Text {
+                    Rectangle {
                         Layout.fillWidth: true
-                        text: "Los cambios se aplican y guardan automáticamente"
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                        elide: Text.ElideRight
+                        Layout.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        Layout.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        implicitHeight: Theme.borderWidth
+                        color: Theme.divider
+                    }
+
+                    // Lista de categorías
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        Layout.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        Layout.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                        Repeater {
+                            model: root.categories
+
+                            Rectangle {
+                                id: navItem
+                                required property var modelData
+                                readonly property bool selected: root.activeCategory === navItem.modelData.id
+
+                                Layout.fillWidth: true
+                                implicitHeight: Math.round(Theme.settingsNavItemHeight * Config.uiScale)
+                                radius: Theme.radiusSm
+                                color: navItem.selected
+                                    ? Theme.accentSubtle
+                                    : (navMouse.containsMouse ? Theme.settingsRowHover : Theme.transparent)
+                                border.width: Theme.borderWidth
+                                border.color: navItem.selected ? Theme.accentBorder : Theme.transparent
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.animFast }
+                                }
+                                Behavior on border.color {
+                                    ColorAnimation { duration: Theme.animFast }
+                                }
+
+                                // Indicador vertical de acento en la pestaña activa
+                                Rectangle {
+                                    visible: navItem.selected
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Math.round(4 * Config.uiScale)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.round(Theme.settingsIndicatorWidth * Config.uiScale)
+                                    height: Math.round(Theme.settingsIndicatorHeight * Config.uiScale)
+                                    radius: Theme.radiusPill
+                                    color: Theme.surfaceAccent
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: Math.round(14 * Config.uiScale)
+                                    anchors.rightMargin: Math.round(10 * Config.uiScale)
+                                    spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                                    ControlGlyph {
+                                        name: navItem.modelData.icon
+                                        size: Math.round(Theme.iconSize * Config.uiScale)
+                                        strokeColor: navItem.selected
+                                            ? Theme.surfaceAccent
+                                            : (navMouse.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: navItem.modelData.label
+                                        renderType: Text.NativeRendering
+                                        color: navItem.selected
+                                            ? Theme.textPrimary
+                                            : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                        font.weight: navItem.selected ? Font.DemiBold : Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: navMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.selectCategory(navItem.modelData.id);
+                                        card.forceActiveFocus();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Item {
+                        Layout.fillHeight: true
+                    }
+
+                    // Pie de barra lateral: Restaurar valores en 2 pasos
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        Layout.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                        implicitHeight: Theme.borderWidth
+                        color: Theme.divider
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: Math.round(
+                            (root.confirmingReset ? resetConfirmBox.implicitHeight : resetTriggerBtn.implicitHeight)
+                            + Math.round(Theme.spacingMd * Config.uiScale) * 2
+                        )
+
+                        // Botón discreto inicial
+                        Rectangle {
+                            id: resetTriggerBtn
+                            visible: !root.confirmingReset
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                            radius: Theme.radiusSm
+                            color: resetTriggerMouse.containsMouse ? Theme.settingsRowHover : Theme.transparent
+                            border.width: Theme.borderWidth
+                            border.color: resetTriggerMouse.containsMouse ? Theme.glassBorderSubtle : Theme.transparent
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
+
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                ControlGlyph {
+                                    name: "refresh"
+                                    size: Math.round(12 * Config.uiScale)
+                                    strokeColor: resetTriggerMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                                }
+
+                                Text {
+                                    text: "Restaurar valores"
+                                    renderType: Text.NativeRendering
+                                    color: resetTriggerMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: resetTriggerMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.confirmingReset = true
+                            }
+                        }
+
+                        // Confirmación en dos pasos para evitar reseteos accidentales
+                        Rectangle {
+                            id: resetConfirmBox
+                            visible: root.confirmingReset
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                            implicitHeight: Math.round(resetConfirmCol.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                            radius: Theme.radiusSm
+                            color: Theme.dangerSurface
+                            border.width: Theme.borderWidth
+                            border.color: Theme.dangerBorder
+
+                            ColumnLayout {
+                                id: resetConfirmCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
+                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: "¿Restaurar todo?"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.danger
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                    font.weight: Font.DemiBold
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                    SettingsButton {
+                                        Layout.fillWidth: true
+                                        buttonHeight: Math.round(28 * Config.uiScale)
+                                        text: "Cancelar"
+                                        onClicked: root.confirmingReset = false
+                                    }
+
+                                    SettingsButton {
+                                        Layout.fillWidth: true
+                                        buttonHeight: Math.round(28 * Config.uiScale)
+                                        text: "Confirmar"
+                                        danger: true
+                                        onClicked: root.applyResetDefaults()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Separador vertical entre barra lateral y contenido
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: Theme.borderWidth
+                    color: Theme.divider
+                }
+            }
+
+            // === PANEL DERECHO (ENCABEZADO FIJO + CONTENIDO CON RESPIRO) ===
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                // Encabezado fijo de la categoría actual
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.round(Theme.settingsHeaderHeight * Config.uiScale)
+                    Layout.leftMargin: Math.round(Theme.spacingLg * Config.uiScale + Theme.spacingSm * Config.uiScale)
+                    Layout.rightMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                    spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: Math.round(2 * Config.uiScale)
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.currentCategoryMeta.label
+                            renderType: Text.NativeRendering
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.settingsTitleSize * Config.uiScale)
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.currentCategoryMeta.description
+                            renderType: Text.NativeRendering
+                            color: Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    // Botón × de cierre
+                    Rectangle {
+                        implicitWidth: Math.round(30 * Config.uiScale)
+                        implicitHeight: Math.round(30 * Config.uiScale)
+                        radius: Theme.radiusSm
+                        color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
+                        border.width: Theme.borderWidth
+                        border.color: closeMouse.containsMouse ? Theme.glassBorderSubtle : Theme.transparent
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        ControlGlyph {
+                            anchors.centerIn: parent
+                            name: "close"
+                            size: Math.round(12 * Config.uiScale)
+                            strokeColor: closeMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                        }
+
+                        MouseArea {
+                            id: closeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.closeRequested()
+                        }
                     }
                 }
 
                 Rectangle {
-                    implicitWidth: Math.round(28 * Config.uiScale)
-                    implicitHeight: Math.round(28 * Config.uiScale)
-                    radius: Theme.radiusSm
-                    color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.transparent
-
-                    ControlGlyph {
-                        anchors.centerIn: parent
-                        name: "close"
-                        size: Math.round(12 * Config.uiScale)
-                        strokeColor: closeMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.closeRequested()
-                    }
+                    Layout.fillWidth: true
+                    implicitHeight: Theme.borderWidth
+                    color: Theme.divider
                 }
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: Theme.borderWidth
-                color: Theme.divider
-            }
+                // Área scrolleable de tarjetas
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
 
-            // --- Contenido desplazable ---
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                    Flickable {
+                        id: settingsFlick
+                        anchors.fill: parent
+                        anchors.leftMargin: Math.round(Theme.spacingLg * Config.uiScale + Theme.spacingSm * Config.uiScale)
+                        anchors.rightMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                        clip: true
+                        interactive: contentHeight > height
+                        contentWidth: width
+                        contentHeight: contentCol.implicitHeight + Math.round(Theme.spacingLg * Config.uiScale) * 2
+                        boundsBehavior: Flickable.StopAtBounds
 
-                Flickable {
-                    id: settingsFlick
-                    anchors.fill: parent
-                    clip: true
-                    contentWidth: width
-                    contentHeight: contentCol.implicitHeight
-                    boundsBehavior: Flickable.StopAtBounds
+                        ColumnLayout {
+                            id: contentCol
+                            y: Math.round(Theme.spacingLg * Config.uiScale)
+                            width: settingsFlick.width - (settingsFlick.contentHeight > settingsFlick.height
+                                ? Math.round((Theme.settingsScrollBarWidth + Theme.spacingMd) * Config.uiScale)
+                                : 0)
+                            spacing: Math.round(Theme.spacingLg * Config.uiScale)
 
-                    ColumnLayout {
-                        id: contentCol
-                        width: settingsFlick.width - (settingsFlick.contentHeight > settingsFlick.height
-                            ? Math.round((Theme.settingsScrollBarWidth + Theme.spacingSm) * Config.uiScale)
-                            : 0)
-                        spacing: Math.round(Theme.spacingMd * Config.uiScale)
-
-                        // === SECCIÓN: BARRA ===
-                        Text {
-                            text: "BARRA"
-                            renderType: Text.NativeRendering
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(barSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
+                            // =========================================================
+                            // CATEGORÍA 1: APARIENCIA
+                            // =========================================================
                             ColumnLayout {
-                                id: barSectionCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+                                visible: root.activeCategory === "appearance"
+                                Layout.fillWidth: true
+                                spacing: Math.round(Theme.spacingLg * Config.uiScale)
 
-                                // Posición de la barra
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                SettingsCard {
+                                    title: "Paleta y color de acento"
+                                    badgeText: Theme.activePalette.label
 
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Posición de la barra"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                        font.weight: Font.Medium
-                                    }
+                                    // Paleta de colores (incluye Dinámica desde el fondo)
+                                    SettingsRow {
+                                        title: "Paleta de colores"
+                                        description: "Elegí un esquema predefinido o extraé los tonos desde tu fondo de pantalla"
+                                        stackContent: true
+                                        hoverable: false
 
-                                    RowLayout {
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
-                                            model: [
-                                                { label: "Arriba", value: "top" },
-                                                { label: "Abajo", value: "bottom" }
-                                            ]
-
-                                            Rectangle {
-                                                id: posBtn
-                                                required property var modelData
-                                                readonly property bool selected: Config.barPosition === posBtn.modelData.value
-
-                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                implicitWidth: Math.round(posLabel.implicitWidth + Math.round(24 * Config.uiScale))
-                                                radius: Theme.radiusSm
-                                                color: posBtn.selected
-                                                    ? Theme.surfaceAccent
-                                                    : (posMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                                border.width: Theme.borderWidth
-                                                border.color: posBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
-
-                                                Behavior on color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-
-                                                Text {
-                                                    id: posLabel
-                                                    anchors.centerIn: parent
-                                                    text: posBtn.modelData.label
-                                                    renderType: Text.NativeRendering
-                                                    color: posBtn.selected ? Theme.textInverse : Theme.textSecondary
-                                                    font.family: Theme.fontFamily
-                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                    font.weight: posBtn.selected ? Font.DemiBold : Font.Normal
-                                                }
-
-                                                MouseArea {
-                                                    id: posMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Config.setBarPosition(posBtn.modelData.value)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Estilo de la barra (Acoplada / Flotante)
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Estilo de barra"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    RowLayout {
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
-                                            model: [
-                                                { label: "Acoplada", value: "docked" },
-                                                { label: "Flotante", value: "floating" }
-                                            ]
-
-                                            Rectangle {
-                                                id: styleBtn
-                                                required property var modelData
-                                                readonly property bool selected: Config.barStyle === styleBtn.modelData.value
-
-                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                implicitWidth: Math.round(styleLabel.implicitWidth + Math.round(22 * Config.uiScale))
-                                                radius: Theme.radiusSm
-                                                color: styleBtn.selected
-                                                    ? Theme.surfaceAccent
-                                                    : (styleMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                                border.width: Theme.borderWidth
-                                                border.color: styleBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
-
-                                                Behavior on color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-
-                                                Text {
-                                                    id: styleLabel
-                                                    anchors.centerIn: parent
-                                                    text: styleBtn.modelData.label
-                                                    renderType: Text.NativeRendering
-                                                    color: styleBtn.selected ? Theme.textInverse : Theme.textSecondary
-                                                    font.family: Theme.fontFamily
-                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                    font.weight: styleBtn.selected ? Font.DemiBold : Font.Normal
-                                                }
-
-                                                MouseArea {
-                                                    id: styleMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Config.setBarStyle(styleBtn.modelData.value)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Margen flotante (solo visible cuando barStyle === "floating")
-                                ColumnLayout {
-                                    visible: Config.barStyle === "floating"
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-
-                                        Text {
+                                        Flow {
                                             Layout.fillWidth: true
-                                            text: "Margen flotante"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            text: `${Config.barFloatingMargin} px`
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        }
-                                    }
-
-                                    ControlSlider {
-                                        Layout.fillWidth: true
-                                        value: root.normalizedFloatingMargin
-                                        onValueEdited: function(newVal) {
-                                            Config.setBarFloatingMargin(root.minFloatingMargin + newVal * root.floatingMarginSpan);
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Escala de interfaz
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Escala de interfaz"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            text: root.formatScale(Config.uiScale) + "×"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        }
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
-                                            model: root.scalePresets
-
-                                            Rectangle {
-                                                id: scaleBtn
-                                                required property real modelData
-                                                readonly property bool selected: root.isScaleSelected(scaleBtn.modelData)
-
-                                                Layout.fillWidth: true
-                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                radius: Theme.radiusSm
-                                                color: scaleBtn.selected
-                                                    ? Theme.surfaceAccent
-                                                    : (scaleMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                                border.width: Theme.borderWidth
-                                                border.color: scaleBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
-
-                                                Behavior on color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: root.formatScale(scaleBtn.modelData)
-                                                    renderType: Text.NativeRendering
-                                                    color: scaleBtn.selected ? Theme.textInverse : Theme.textSecondary
-                                                    font.family: Theme.monoFamily
-                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                    font.weight: scaleBtn.selected ? Font.DemiBold : Font.Normal
-                                                }
-
-                                                MouseArea {
-                                                    id: scaleMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Config.setUiScale(scaleBtn.modelData)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Opacidad de la barra
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Opacidad de la barra"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            text: `${Math.round(Config.barOpacity * 100)}%`
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        }
-                                    }
-
-                                    ControlSlider {
-                                        Layout.fillWidth: true
-                                        value: root.normalizedOpacity
-                                        onValueEdited: function(newVal) {
-                                            Config.setBarOpacity(root.minOpacity + newVal * root.opacitySpan);
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Toggle: Apps en barra
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Apps en barra"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Aplicaciones ancladas y tareas abiertas"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    SettingsSwitch {
-                                        checked: Config.barShowPinnedApps
-                                        onToggled: function(nextValue) { Config.setBarShowPinnedApps(nextValue); }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Acción de clic del medio en barra de tareas (y Dock)
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Clic del medio en barra de tareas"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
-                                            model: [
-                                                { label: "Nueva instancia", value: "new-instance" },
-                                                { label: "Cerrar ventana", value: "close" }
-                                            ]
-
-                                            Rectangle {
-                                                id: midClickBtn
-                                                required property var modelData
-                                                readonly property bool selected: Config.taskbarMiddleClickAction === midClickBtn.modelData.value
-
-                                                Layout.fillWidth: true
-                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                radius: Theme.radiusSm
-                                                color: midClickBtn.selected
-                                                    ? Theme.surfaceAccent
-                                                    : (midClickMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                                border.width: Theme.borderWidth
-                                                border.color: midClickBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
-
-                                                Behavior on color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: midClickBtn.modelData.label
-                                                    renderType: Text.NativeRendering
-                                                    color: midClickBtn.selected ? Theme.textInverse : Theme.textSecondary
-                                                    font.family: Theme.fontFamily
-                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                    font.weight: midClickBtn.selected ? Font.DemiBold : Font.Normal
-                                                }
-
-                                                MouseArea {
-                                                    id: midClickMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Config.setTaskbarMiddleClickAction(midClickBtn.modelData.value)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Toggle: Cápsula de música
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Cápsula de música"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Control MPRIS compacto cuando hay reproducción"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    SettingsSwitch {
-                                        checked: Config.barShowMedia
-                                        onToggled: function(nextValue) { Config.setBarShowMedia(nextValue); }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Toggle: Ecualizador de música
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Ecualizador de música"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: AudioVisualizerService.available
-                                                ? "Onda en vivo con cava solo mientras suena música"
-                                                : "cava no detectado en el sistema"
-                                            renderType: Text.NativeRendering
-                                            color: AudioVisualizerService.available ? Theme.textMuted : Theme.danger
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    SettingsSwitch {
-                                        checked: Config.enableMusicVisualizer
-                                        onToggled: function(nextValue) { Config.setEnableMusicVisualizer(nextValue); }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Toggle: Bandeja del sistema
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Bandeja del sistema"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Iconos de apps en segundo plano y menú contextual"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    SettingsSwitch {
-                                        checked: Config.barShowTray
-                                        onToggled: function(nextValue) { Config.setBarShowTray(nextValue); }
-                                    }
-                                }
-                            }
-                        }
-
-                        // === SECCIÓN: DOCK OPCIONAL ===
-                        Text {
-                            text: "DOCK OPCIONAL"
-                            renderType: Text.NativeRendering
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(dockSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
-                            ColumnLayout {
-                                id: dockSectionCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Dock flotante"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Muestra el dock independiente además de la barra"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    SettingsSwitch {
-                                        checked: Config.enableDock
-                                        onToggled: function(nextValue) { Config.setEnableDock(nextValue); }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-                                    opacity: Config.enableDock ? 1.0 : Theme.mutedOpacity
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Auto-ocultar dock"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: Config.enableDock
-                                                ? "Oculta el dock hasta acercar el cursor al borde"
-                                                : "Activá el dock para usarlo"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    SettingsSwitch {
-                                        checked: Config.dockAutoHide
-                                        onToggled: function(nextValue) { Config.setDockAutoHide(nextValue); }
-                                    }
-                                }
-                            }
-                        }
-
-                        // === SECCIÓN: APARIENCIA ===
-                        Text {
-                            text: "APARIENCIA"
-                            renderType: Text.NativeRendering
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(themeSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
-                            ColumnLayout {
-                                id: themeSectionCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
-
-                                // Selector visual de paleta de colores
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Transparencia de paneles y popups"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            text: `${Math.round(Config.panelOpacity * 100)}%`
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Aplica efecto cristal a popups, tarjetas y overlays"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textMuted
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                        elide: Text.ElideRight
-                                    }
-
-                                    ControlSlider {
-                                        Layout.fillWidth: true
-                                        value: root.normalizedPanelOpacity
-                                        onValueEdited: function(newVal) {
-                                            Config.setPanelOpacity(root.minPanelOpacity + newVal * root.panelOpacitySpan);
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Selector visual de paleta de colores (continuación)
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Paleta de colores"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            text: Theme.activePalette.label
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        }
-                                    }
-
-                                    Flow {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
-                                            model: Theme.colorPresets
-
-                                            Rectangle {
-                                                id: presetBtn
-                                                required property var modelData
-                                                readonly property bool selected: Config.colorPreset === presetBtn.modelData.id
-
-                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                implicitWidth: Math.round(presetRow.implicitWidth + Math.round(18 * Config.uiScale))
-                                                radius: Theme.radiusSm
-                                                color: presetBtn.selected
-                                                    ? Theme.accentSubtle
-                                                    : (presetMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                                border.width: Theme.borderWidth
-                                                border.color: presetBtn.selected
-                                                    ? Theme.accentBorder
-                                                    : (presetMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
-
-                                                Behavior on color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-                                                Behavior on border.color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-
-                                                RowLayout {
-                                                    id: presetRow
-                                                    anchors.centerIn: parent
-                                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                                    // Muestra visual: fondo + acento de la paleta
-                                                    Item {
-                                                        implicitWidth: Math.round((Theme.settingsSwatchSize + 6) * Config.uiScale)
-                                                        implicitHeight: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
-
-                                                        Rectangle {
-                                                            width: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
-                                                            height: width
-                                                            radius: Theme.radiusPill
-                                                            color: presetBtn.modelData.background
-                                                            border.width: Theme.borderWidth
-                                                            border.color: Theme.borderStrong
-                                                            anchors.left: parent.left
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                        }
-
-                                                        Rectangle {
-                                                            width: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
-                                                            height: width
-                                                            radius: Theme.radiusPill
-                                                            color: presetBtn.modelData.accent
-                                                            border.width: Theme.borderWidth
-                                                            border.color: Theme.borderStrong
-                                                            anchors.right: parent.right
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                        }
-                                                    }
-
-                                                    Text {
-                                                        text: presetBtn.modelData.label
-                                                        renderType: Text.NativeRendering
-                                                        color: presetBtn.selected ? Theme.textPrimary : Theme.textSecondary
-                                                        font.family: Theme.fontFamily
-                                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                        font.weight: presetBtn.selected ? Font.DemiBold : Font.Normal
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    id: presetMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        if (presetBtn.modelData.id === "dynamic")
-                                                            WallpaperThemeService.refresh(false);
-                                                        Config.setColorPreset(presetBtn.modelData.id);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Vista previa de la paleta extraída del fondo y botón Reanalizar
-                                    Rectangle {
-                                        visible: Config.colorPreset === "dynamic"
-                                        Layout.fillWidth: true
-                                        implicitHeight: Math.round(dynamicBoxCol.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
-                                        radius: Theme.radiusSm
-                                        color: Theme.glassOverlayBackground
-                                        border.width: Theme.borderWidth
-                                        border.color: Theme.glassBorderSubtle
-
-                                        ColumnLayout {
-                                            id: dynamicBoxCol
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                            anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
                                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
+                                            Repeater {
+                                                model: Theme.colorPresets
+
+                                                Rectangle {
+                                                    id: presetBtn
+                                                    required property var modelData
+                                                    readonly property bool selected: Config.colorPreset === presetBtn.modelData.id
+
+                                                    implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                    implicitWidth: Math.round(presetRow.implicitWidth + Math.round(20 * Config.uiScale))
+                                                    radius: Theme.radiusPill
+                                                    color: presetBtn.selected
+                                                        ? Theme.accentSubtle
+                                                        : (presetMouse.containsMouse ? Theme.surfaceHover : Theme.glassOverlayBackground)
+                                                    border.width: Theme.borderWidth
+                                                    border.color: presetBtn.selected
+                                                        ? Theme.accentBorder
+                                                        : (presetMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
+
+                                                    Behavior on color {
+                                                        ColorAnimation { duration: Theme.animFast }
+                                                    }
+                                                    Behavior on border.color {
+                                                        ColorAnimation { duration: Theme.animFast }
+                                                    }
+
+                                                    RowLayout {
+                                                        id: presetRow
+                                                        anchors.centerIn: parent
+                                                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                                        // Muestra dual: fondo + acento
+                                                        Item {
+                                                            implicitWidth: Math.round((Theme.settingsSwatchSize + 6) * Config.uiScale)
+                                                            implicitHeight: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
+
+                                                            Rectangle {
+                                                                width: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
+                                                                height: width
+                                                                radius: Theme.radiusPill
+                                                                color: presetBtn.modelData.background
+                                                                border.width: Theme.borderWidth
+                                                                border.color: Theme.glassBorderStrong
+                                                                anchors.left: parent.left
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                            }
+
+                                                            Rectangle {
+                                                                width: Math.round((Theme.settingsSwatchSize - 2) * Config.uiScale)
+                                                                height: width
+                                                                radius: Theme.radiusPill
+                                                                color: presetBtn.modelData.accent
+                                                                border.width: Theme.borderWidth
+                                                                border.color: Theme.glassBorderStrong
+                                                                anchors.right: parent.right
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            text: presetBtn.modelData.label
+                                                            renderType: Text.NativeRendering
+                                                            color: presetBtn.selected ? Theme.textPrimary : Theme.textSecondary
+                                                            font.family: Theme.fontFamily
+                                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                            font.weight: presetBtn.selected ? Font.DemiBold : Font.Normal
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: presetMouse
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            if (presetBtn.modelData.id === "dynamic")
+                                                                WallpaperThemeService.refresh(false);
+                                                            Config.setColorPreset(presetBtn.modelData.id);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Vista previa de muestras dinámicas y botón Reanalizar fondo
+                                        Rectangle {
+                                            visible: Config.colorPreset === "dynamic"
+                                            Layout.fillWidth: true
+                                            implicitHeight: Math.round(dynamicBoxRow.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
+                                            radius: Theme.radiusSm
+                                            color: Theme.glassOverlayBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: Theme.glassBorderSubtle
+
                                             RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                                id: dynamicBoxRow
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
+                                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
                                                 ColumnLayout {
                                                     Layout.fillWidth: true
-                                                    spacing: Math.round(2 * Config.uiScale)
+                                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                                                     Text {
                                                         Layout.fillWidth: true
@@ -1184,32 +832,32 @@ PanelWindow {
                                                         elide: Text.ElideRight
                                                     }
 
-                                                    // Muestras de los colores extraídos (fondo, superficie, tarjeta, acento, acento suave, texto)
                                                     RowLayout {
                                                         spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
                                                         Repeater {
                                                             model: [
-                                                                { label: "Fondo", col: WallpaperThemeService.backgroundHex },
-                                                                { label: "Base", col: WallpaperThemeService.surfaceHex },
-                                                                { label: "Tarjeta", col: WallpaperThemeService.surfaceElevatedHex },
-                                                                { label: "Acento", col: WallpaperThemeService.accentHex },
-                                                                { label: "Suave", col: WallpaperThemeService.accentSoftHex },
-                                                                { label: "Texto", col: WallpaperThemeService.textPrimaryHex }
+                                                                WallpaperThemeService.backgroundHex,
+                                                                WallpaperThemeService.surfaceHex,
+                                                                WallpaperThemeService.surfaceElevatedHex,
+                                                                WallpaperThemeService.accentHex,
+                                                                WallpaperThemeService.accentSoftHex,
+                                                                WallpaperThemeService.textPrimaryHex
                                                             ]
 
                                                             Rectangle {
-                                                                required property var modelData
+                                                                required property string modelData
                                                                 implicitWidth: Math.round(Theme.settingsSwatchSize * Config.uiScale)
                                                                 implicitHeight: Math.round(Theme.settingsSwatchSize * Config.uiScale)
                                                                 radius: Theme.radiusPill
-                                                                color: modelData.col
+                                                                color: modelData
                                                                 border.width: Theme.borderWidth
                                                                 border.color: Theme.glassBorderStrong
                                                             }
                                                         }
 
                                                         Text {
+                                                            Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
                                                             text: WallpaperThemeService.accentHex
                                                             renderType: Text.NativeRendering
                                                             color: Theme.textMuted
@@ -1219,320 +867,134 @@ PanelWindow {
                                                     }
                                                 }
 
-                                                Rectangle {
-                                                    implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                    implicitWidth: Math.round(reanalyzeRow.implicitWidth + Math.round(16 * Config.uiScale))
-                                                    radius: Theme.radiusSm
-                                                    color: reanalyzeMouse.containsMouse ? Theme.surfaceHover : Theme.surface
-                                                    border.width: Theme.borderWidth
-                                                    border.color: reanalyzeMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
-                                                    opacity: WallpaperThemeService.analyzing ? Theme.mutedOpacity : 1.0
-
-                                                    RowLayout {
-                                                        id: reanalyzeRow
-                                                        anchors.centerIn: parent
-                                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                                        ControlGlyph {
-                                                            name: "refresh"
-                                                            size: Math.round(11 * Config.uiScale)
-                                                            strokeColor: Theme.textPrimary
-                                                        }
-
-                                                        Text {
-                                                            text: WallpaperThemeService.analyzing ? "..." : "Reanalizar fondo"
-                                                            renderType: Text.NativeRendering
-                                                            color: Theme.textPrimary
-                                                            font.family: Theme.fontFamily
-                                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                            font.weight: Font.Medium
-                                                        }
-                                                    }
-
-                                                    MouseArea {
-                                                        id: reanalyzeMouse
-                                                        anchors.fill: parent
-                                                        enabled: !WallpaperThemeService.analyzing
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: WallpaperThemeService.refresh(true)
-                                                    }
+                                                SettingsButton {
+                                                    iconName: "refresh"
+                                                    text: WallpaperThemeService.analyzing ? "Analizando..." : "Reanalizar fondo"
+                                                    busy: WallpaperThemeService.analyzing
+                                                    onClicked: WallpaperThemeService.refresh(true)
                                                 }
                                             }
                                         }
                                     }
-                                }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
+                                    // Sincronizar color de énfasis de KDE Plasma
+                                    SettingsRow {
+                                        title: "Sincronizar color de énfasis de KDE"
+                                        description: KdeThemeService.hasAccent
+                                            ? `Detectado en KDE: ${KdeThemeService.accentHex} (solo acento)`
+                                            : "No se detectó color de énfasis en kdeglobals"
+                                        descriptionMono: KdeThemeService.hasAccent
+                                        showDivider: false
 
-                                // Sincronizar color de énfasis de KDE (solo pisa el acento)
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(2 * Config.uiScale)
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Sincronizar color de énfasis de KDE"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
+                                        Rectangle {
+                                            visible: KdeThemeService.hasAccent
+                                            implicitWidth: Math.round(Theme.settingsSwatchSize * Config.uiScale)
+                                            implicitHeight: Math.round(Theme.settingsSwatchSize * Config.uiScale)
+                                            radius: Theme.radiusPill
+                                            color: KdeThemeService.accentColor
+                                            border.width: Theme.borderWidth
+                                            border.color: Theme.glassBorderStrong
                                         }
 
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                            Rectangle {
-                                                visible: KdeThemeService.hasAccent
-                                                implicitWidth: Math.round((Theme.settingsSwatchSize - 4) * Config.uiScale)
-                                                implicitHeight: Math.round((Theme.settingsSwatchSize - 4) * Config.uiScale)
-                                                radius: Theme.radiusPill
-                                                color: KdeThemeService.accentColor
-                                                border.width: Theme.borderWidth
-                                                border.color: Theme.borderStrong
+                                        SettingsSwitch {
+                                            checked: Config.syncKdeAccent
+                                            onToggled: function(nextValue) {
+                                                if (nextValue)
+                                                    KdeThemeService.refresh();
+                                                Config.setSyncKdeAccent(nextValue);
                                             }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard {
+                                    title: "Modo Glass y transparencias"
+
+                                    SettingsRow {
+                                        title: "Opacidad de la barra"
+                                        description: "Controla qué tanto se deja ver el fondo detrás de la barra principal"
+
+                                        ControlSlider {
+                                            Layout.preferredWidth: Math.round(Theme.settingsSliderWidth * Config.uiScale)
+                                            value: root.normalizedOpacity
+                                            onValueEdited: function(newVal) {
+                                                Config.setBarOpacity(root.minOpacity + newVal * root.opacitySpan);
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: Math.round(Theme.settingsValueBadgeWidth * Config.uiScale)
+                                            implicitHeight: Math.round(24 * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.settingsBadgeBg
 
                                             Text {
-                                                Layout.fillWidth: true
-                                                text: KdeThemeService.hasAccent
-                                                    ? `Detectado en KDE: ${KdeThemeService.accentHex} (solo acento)`
-                                                    : "No se detectó color de énfasis en kdeglobals"
+                                                anchors.centerIn: parent
+                                                text: `${Math.round(Config.barOpacity * 100)}%`
                                                 renderType: Text.NativeRendering
-                                                color: Theme.textMuted
+                                                color: Theme.textPrimary
                                                 font.family: Theme.monoFamily
                                                 font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                elide: Text.ElideRight
                                             }
                                         }
                                     }
 
-                                    SettingsSwitch {
-                                        checked: Config.syncKdeAccent
-                                        onToggled: function(nextValue) {
-                                            if (nextValue)
-                                                KdeThemeService.refresh();
-                                            Config.setSyncKdeAccent(nextValue);
+                                    SettingsRow {
+                                        title: "Transparencia de paneles y popups"
+                                        description: "Aplica efecto cristal a popups, tarjetas y overlays"
+                                        showDivider: false
+
+                                        ControlSlider {
+                                            Layout.preferredWidth: Math.round(Theme.settingsSliderWidth * Config.uiScale)
+                                            value: root.normalizedPanelOpacity
+                                            onValueEdited: function(newVal) {
+                                                Config.setPanelOpacity(root.minPanelOpacity + newVal * root.panelOpacitySpan);
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: Math.round(Theme.settingsValueBadgeWidth * Config.uiScale)
+                                            implicitHeight: Math.round(24 * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.settingsBadgeBg
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: `${Math.round(Config.panelOpacity * 100)}%`
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            }
                                         }
                                     }
                                 }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
+                                SettingsCard {
+                                    title: "Movimiento y escritorio"
 
-                                // Animaciones de la shell
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                    SettingsRow {
+                                        title: "Animaciones de la shell"
+                                        description: "Velocidad de apertura, cierres y transiciones de estado"
 
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Animaciones de la shell"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
+                                        SettingsSegmented {
                                             model: [
                                                 { label: "Fluida", value: "smooth" },
                                                 { label: "Rápida", value: "snappy" },
-                                                { label: "Desactivadas", value: "none" }
+                                                { label: "Ninguna", value: "none" }
                                             ]
-
-                                            Rectangle {
-                                                id: animBtn
-                                                required property var modelData
-                                                readonly property bool selected: Config.animationPreset === animBtn.modelData.value
-
-                                                Layout.fillWidth: true
-                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                radius: Theme.radiusSm
-                                                color: animBtn.selected
-                                                    ? Theme.surfaceAccent
-                                                    : (animMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                                border.width: Theme.borderWidth
-                                                border.color: animBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
-
-                                                Behavior on color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: animBtn.modelData.label
-                                                    renderType: Text.NativeRendering
-                                                    color: animBtn.selected ? Theme.textInverse : Theme.textSecondary
-                                                    font.family: Theme.fontFamily
-                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                    font.weight: animBtn.selected ? Font.DemiBold : Font.Normal
-                                                }
-
-                                                MouseArea {
-                                                    id: animMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Config.setAnimationPreset(animBtn.modelData.value)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Estilo de menú de sesión (Compacto / Pantalla completa)
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Estilo de menú de sesión"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
-                                            model: [
-                                                { label: "Compacto", value: "compact" },
-                                                { label: "Pantalla completa", value: "fullscreen" }
-                                            ]
-
-                                            Rectangle {
-                                                id: sessStyleBtn
-                                                required property var modelData
-                                                readonly property bool selected: Config.sessionMenuStyle === sessStyleBtn.modelData.value
-
-                                                Layout.fillWidth: true
-                                                implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                                radius: Theme.radiusSm
-                                                color: sessStyleBtn.selected
-                                                    ? Theme.surfaceAccent
-                                                    : (sessStyleMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                                border.width: Theme.borderWidth
-                                                border.color: sessStyleBtn.selected ? Theme.surfaceAccent : Theme.borderSubtle
-
-                                                Behavior on color {
-                                                    ColorAnimation { duration: Theme.animFast }
-                                                }
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: sessStyleBtn.modelData.label
-                                                    renderType: Text.NativeRendering
-                                                    color: sessStyleBtn.selected ? Theme.textInverse : Theme.textSecondary
-                                                    font.family: Theme.fontFamily
-                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                    font.weight: sessStyleBtn.selected ? Font.DemiBold : Font.Normal
-                                                }
-
-                                                MouseArea {
-                                                    id: sessStyleMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: Config.setSessionMenuStyle(sessStyleBtn.modelData.value)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Acceso directo a Efectos de escritorio de KWin
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Efectos de ventanas de KDE"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Animaciones de maximizar, minimizar y compositor"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
+                                            currentValue: Config.animationPreset
+                                            onOptionSelected: function(val) { Config.setAnimationPreset(val); }
                                         }
                                     }
 
-                                    Rectangle {
-                                        implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                        implicitWidth: Math.round(effectsLabel.implicitWidth + Math.round(20 * Config.uiScale))
-                                        radius: Theme.radiusSm
-                                        color: effectsMouse.containsMouse ? Theme.surfaceHover : Theme.surface
-                                        border.width: Theme.borderWidth
-                                        border.color: effectsMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+                                    SettingsRow {
+                                        title: "Efectos de ventanas de KDE"
+                                        description: "Animaciones de maximizar, minimizar y compositor KWin"
+                                        showDivider: false
 
-                                        Behavior on color {
-                                            ColorAnimation { duration: Theme.animFast }
-                                        }
-
-                                        Text {
-                                            id: effectsLabel
-                                            anchors.centerIn: parent
+                                        SettingsButton {
                                             text: "Abrir"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        MouseArea {
-                                            id: effectsMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 root.closeRequested();
                                                 SystemService.openKdeEffects();
@@ -1541,692 +1003,512 @@ PanelWindow {
                                     }
                                 }
                             }
-                        }
 
-                        // === SECCIÓN: OSD, NOTIFICACIONES E ISLA ===
-                        Text {
-                            text: "OSD, NOTIFICACIONES E ISLA"
-                            renderType: Text.NativeRendering
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(extrasSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
+                            // =========================================================
+                            // CATEGORÍA 2: INTERFAZ Y BARRA
+                            // =========================================================
                             ColumnLayout {
-                                id: extrasSectionCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+                                visible: root.activeCategory === "interface"
+                                Layout.fillWidth: true
+                                spacing: Math.round(Theme.spacingLg * Config.uiScale)
 
-                                // OSD en pantalla
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                SettingsCard {
+                                    title: "Barra principal"
 
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
+                                    SettingsRow {
+                                        title: "Posición de la barra"
+                                        description: "Ubicación en el borde superior o inferior de la pantalla"
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "OSD en pantalla"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: Config.enableDynamicIsland
-                                                ? "Mostrado dentro de la Isla Dinámica"
-                                                : "Cartel breve al cambiar volumen, micrófono o Luz nocturna"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
+                                        SettingsSegmented {
+                                            model: [
+                                                { label: "Arriba", value: "top" },
+                                                { label: "Abajo", value: "bottom" }
+                                            ]
+                                            currentValue: Config.barPosition
+                                            onOptionSelected: function(val) { Config.setBarPosition(val); }
                                         }
                                     }
 
-                                    SettingsSwitch {
-                                        checked: Config.enableOsd
-                                        onToggled: function(nextValue) { Config.setEnableOsd(nextValue); }
-                                    }
-                                }
+                                    SettingsRow {
+                                        title: "Estilo de barra"
+                                        description: "Pegada al borde o separada con esquinas redondeadas"
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Notificaciones propias
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(2 * Config.uiScale)
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Notificaciones propias"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
+                                        SettingsSegmented {
+                                            model: [
+                                                { label: "Acoplada", value: "docked" },
+                                                { label: "Flotante", value: "floating" }
+                                            ]
+                                            currentValue: Config.barStyle
+                                            onOptionSelected: function(val) { Config.setBarStyle(val); }
                                         }
+                                    }
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: {
-                                                if (!Config.enableNotifications)
-                                                    return "Desactivadas";
-                                                if (NotificationService.daemonActive)
-                                                    return "Daemon activo en org.freedesktop.Notifications";
-                                                if (NotificationService.conflictOwner.length > 0)
-                                                    return `Bus en uso por ${NotificationService.conflictOwner} (ceder desde Plasma)`;
-                                                if (NotificationService.checkingBus)
-                                                    return "Verificando disponibilidad del bus D-Bus...";
-                                                return "En espera del bus org.freedesktop.Notifications";
+                                    SettingsRow {
+                                        visible: Config.barStyle === "floating"
+                                        title: "Margen flotante"
+                                        description: "Separación entre la barra y el borde del monitor"
+
+                                        ControlSlider {
+                                            Layout.preferredWidth: Math.round(Theme.settingsSliderWidth * Config.uiScale)
+                                            value: root.normalizedFloatingMargin
+                                            onValueEdited: function(newVal) {
+                                                Config.setBarFloatingMargin(root.minFloatingMargin + newVal * root.floatingMarginSpan);
                                             }
-                                            renderType: Text.NativeRendering
-                                            color: (Config.enableNotifications && NotificationService.conflictOwner.length > 0)
-                                                ? Theme.danger
-                                                : Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: Math.round(Theme.settingsValueBadgeWidth * Config.uiScale)
+                                            implicitHeight: Math.round(24 * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.settingsBadgeBg
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: `${Config.barFloatingMargin} px`
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            }
                                         }
                                     }
 
-                                    Rectangle {
-                                        visible: Config.enableNotifications && NotificationService.conflictOwner.length > 0
-                                        implicitWidth: Math.round(26 * Config.uiScale)
-                                        implicitHeight: Math.round(26 * Config.uiScale)
-                                        radius: Theme.radiusSm
-                                        color: notifRetryMouse.containsMouse ? Theme.surfaceHover : Theme.surface
-                                        border.width: Theme.borderWidth
-                                        border.color: Theme.borderSubtle
+                                    SettingsRow {
+                                        title: "Escala de interfaz"
+                                        description: "Multiplicador global para textos, iconos y espaciados"
+                                        showDivider: false
 
-                                        ControlGlyph {
-                                            anchors.centerIn: parent
-                                            name: "refresh"
-                                            size: Math.round(12 * Config.uiScale)
-                                            strokeColor: Theme.textPrimary
+                                        SettingsSegmented {
+                                            model: root.scaleOptions
+                                            currentValue: Config.uiScale
+                                            monoFont: true
+                                            onOptionSelected: function(val) { Config.setUiScale(val); }
                                         }
-
-                                        MouseArea {
-                                            id: notifRetryMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: NotificationService.refreshDaemonStatus()
-                                        }
-                                    }
-
-                                    SettingsSwitch {
-                                        checked: Config.enableNotifications
-                                        onToggled: function(nextValue) { Config.setEnableNotifications(nextValue); }
                                     }
                                 }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
+                                SettingsCard {
+                                    title: "Elementos de la barra"
 
-                                // No molestar
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-                                    opacity: Config.enableNotifications ? 1.0 : Theme.mutedOpacity
+                                    SettingsRow {
+                                        title: "Apps en barra"
+                                        description: "Aplicaciones ancladas y tareas abiertas"
 
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "No molestar"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Silencia los popups y guarda los avisos en el historial"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
+                                        SettingsSwitch {
+                                            checked: Config.barShowPinnedApps
+                                            onToggled: function(nextValue) { Config.setBarShowPinnedApps(nextValue); }
                                         }
                                     }
 
-                                    SettingsSwitch {
-                                        enabled: Config.enableNotifications
-                                        checked: Config.doNotDisturb
-                                        onToggled: function(nextValue) { Config.setDoNotDisturb(nextValue); }
-                                    }
-                                }
+                                    SettingsRow {
+                                        title: "Clic del medio en barra de tareas"
+                                        description: "Acción al presionar la rueda sobre una app o ventana"
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Isla Dinámica opcional
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Isla Dinámica"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Cápsula arriba-centro (luce mejor con la barra abajo)"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
+                                        SettingsSegmented {
+                                            model: [
+                                                { label: "Nueva instancia", value: "new-instance" },
+                                                { label: "Cerrar ventana", value: "close" }
+                                            ]
+                                            currentValue: Config.taskbarMiddleClickAction
+                                            onOptionSelected: function(val) { Config.setTaskbarMiddleClickAction(val); }
                                         }
                                     }
 
-                                    SettingsSwitch {
-                                        checked: Config.enableDynamicIsland
-                                        onToggled: function(nextValue) { Config.setEnableDynamicIsland(nextValue); }
+                                    SettingsRow {
+                                        title: "Bandeja del sistema"
+                                        description: "Iconos de apps en segundo plano y menú contextual"
+                                        showDivider: false
+
+                                        SettingsSwitch {
+                                            checked: Config.barShowTray
+                                            onToggled: function(nextValue) { Config.setBarShowTray(nextValue); }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard {
+                                    title: "Reproductor de música"
+
+                                    SettingsRow {
+                                        title: "Cápsula de música"
+                                        description: "Control MPRIS compacto cuando hay reproducción"
+
+                                        SettingsSwitch {
+                                            checked: Config.barShowMedia
+                                            onToggled: function(nextValue) { Config.setBarShowMedia(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Ecualizador de música"
+                                        description: AudioVisualizerService.available
+                                            ? "Onda en vivo con cava solo mientras suena música"
+                                            : "cava no detectado en el sistema"
+                                        descriptionColor: AudioVisualizerService.available ? Theme.textSecondary : Theme.danger
+
+                                        SettingsSwitch {
+                                            checked: Config.enableMusicVisualizer
+                                            onToggled: function(nextValue) { Config.setEnableMusicVisualizer(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Modo del reproductor"
+                                        description: "Diseño visual del popup al controlar la música"
+                                        showDivider: false
+
+                                        SettingsSegmented {
+                                            model: [
+                                                { label: "Clásico", value: "classic" },
+                                                { label: "Ondas", value: "waves" }
+                                            ]
+                                            currentValue: Config.musicPopupMode
+                                            onOptionSelected: function(val) { Config.setMusicPopupMode(val); }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard {
+                                    title: "Dock, Isla Dinámica y sesión"
+
+                                    SettingsRow {
+                                        title: "Dock flotante"
+                                        description: "Muestra el dock independiente además de la barra"
+
+                                        SettingsSwitch {
+                                            checked: Config.enableDock
+                                            onToggled: function(nextValue) { Config.setEnableDock(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Auto-ocultar dock"
+                                        description: Config.enableDock
+                                            ? "Oculta el dock hasta acercar el cursor al borde"
+                                            : "Activá el dock para configurar esta opción"
+                                        dimmed: !Config.enableDock
+
+                                        SettingsSwitch {
+                                            enabled: Config.enableDock
+                                            checked: Config.dockAutoHide
+                                            onToggled: function(nextValue) { Config.setDockAutoHide(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Isla Dinámica"
+                                        description: "Cápsula arriba-centro (luce mejor con la barra abajo)"
+
+                                        SettingsSwitch {
+                                            checked: Config.enableDynamicIsland
+                                            onToggled: function(nextValue) { Config.setEnableDynamicIsland(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Estilo de menú de sesión"
+                                        description: "Menú desplegable compacto o vista centrada a pantalla completa"
+                                        showDivider: false
+
+                                        SettingsSegmented {
+                                            model: [
+                                                { label: "Compacto", value: "compact" },
+                                                { label: "Pantalla completa", value: "fullscreen" }
+                                            ]
+                                            currentValue: Config.sessionMenuStyle
+                                            onOptionSelected: function(val) { Config.setSessionMenuStyle(val); }
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        // === SECCIÓN: CLIMA ===
-                        Text {
-                            text: "CLIMA EN CALENDARIO"
-                            renderType: Text.NativeRendering
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(weatherSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
+                            // =========================================================
+                            // CATEGORÍA 3: HUB Y CLIMA
+                            // =========================================================
                             ColumnLayout {
-                                id: weatherSectionCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+                                visible: root.activeCategory === "hub"
+                                Layout.fillWidth: true
+                                spacing: Math.round(Theme.spacingLg * Config.uiScale)
 
-                                // Interruptor clima
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                SettingsCard {
+                                    title: "Clima en calendario"
 
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
+                                    SettingsRow {
+                                        title: "Mostrar clima en el calendario"
+                                        description: `Actual: ${Config.weatherCity} (${Config.weatherLat.toFixed(2)}, ${Config.weatherLon.toFixed(2)})`
+                                        descriptionMono: true
+                                        showDivider: Config.enableWeather
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "Mostrar clima en el calendario"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: `Actual: ${Config.weatherCity} (${Config.weatherLat.toFixed(2)}, ${Config.weatherLon.toFixed(2)})`
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
+                                        SettingsSwitch {
+                                            checked: Config.enableWeather
+                                            onToggled: function(nextValue) { Config.setEnableWeather(nextValue); }
                                         }
                                     }
 
-                                    SettingsSwitch {
-                                        checked: Config.enableWeather
-                                        onToggled: function(nextValue) { Config.setEnableWeather(nextValue); }
-                                    }
-                                }
+                                    SettingsRow {
+                                        visible: Config.enableWeather
+                                        title: "Buscar ciudad"
+                                        description: "Consultá Open-Meteo Geocoding para fijar tu ubicación"
+                                        stackContent: true
+                                        hoverable: false
+                                        showDivider: false
 
-                                Rectangle {
-                                    visible: Config.enableWeather
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // Buscador de ciudad (Open-Meteo Geocoding)
-                                ColumnLayout {
-                                    visible: Config.enableWeather
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Buscar ciudad"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Rectangle {
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
-                                            radius: Theme.radiusSm
-                                            color: Theme.glassOverlayBackground
-                                            border.width: Theme.borderWidth
-                                            border.color: weatherCityInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+                                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                                            TextInput {
-                                                id: weatherCityInput
-                                                anchors.fill: parent
-                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                verticalAlignment: TextInput.AlignVCenter
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textPrimary
-                                                selectionColor: Theme.surfaceActive
-                                                selectedTextColor: Theme.textPrimary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                clip: true
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: Theme.glassOverlayBackground
+                                                border.width: Theme.borderWidth
+                                                border.color: weatherCityInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
 
-                                                Keys.onReturnPressed: function(event) {
-                                                    root.weatherSearchSubmitted = true;
-                                                    WeatherService.searchCity(weatherCityInput.text);
-                                                    event.accepted = true;
+                                                TextInput {
+                                                    id: weatherCityInput
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textPrimary
+                                                    selectionColor: Theme.surfaceActive
+                                                    selectedTextColor: Theme.textPrimary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    clip: true
+
+                                                    Keys.onReturnPressed: function(event) {
+                                                        root.weatherSearchSubmitted = true;
+                                                        WeatherService.searchCity(weatherCityInput.text);
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEnterPressed: function(event) {
+                                                        root.weatherSearchSubmitted = true;
+                                                        WeatherService.searchCity(weatherCityInput.text);
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEscapePressed: function(event) {
+                                                        WeatherService.clearSearch();
+                                                        root.weatherSearchSubmitted = false;
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
                                                 }
-                                                Keys.onEnterPressed: function(event) {
-                                                    root.weatherSearchSubmitted = true;
-                                                    WeatherService.searchCity(weatherCityInput.text);
-                                                    event.accepted = true;
-                                                }
-                                                Keys.onEscapePressed: function(event) {
-                                                    WeatherService.clearSearch();
-                                                    root.weatherSearchSubmitted = false;
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
+
+                                                Text {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    visible: weatherCityInput.text.length === 0
+                                                    text: "Ej: Córdoba, Buenos Aires, Madrid..."
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textMuted
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    elide: Text.ElideRight
                                                 }
                                             }
 
-                                            Text {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                verticalAlignment: Text.AlignVCenter
-                                                visible: weatherCityInput.text.length === 0
-                                                text: "Ej: Córdoba, Buenos Aires, Madrid..."
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textMuted
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
-                                            implicitWidth: Math.round(searchCityLabel.implicitWidth + Math.round(20 * Config.uiScale))
-                                            radius: Theme.radiusSm
-                                            color: searchCityMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
-                                            border.width: Theme.borderWidth
-                                            border.color: searchCityMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
-
-                                            Text {
-                                                id: searchCityLabel
-                                                anchors.centerIn: parent
-                                                text: WeatherService.searching ? "..." : "Buscar"
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textPrimary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                font.weight: Font.Medium
-                                            }
-
-                                            MouseArea {
-                                                id: searchCityMouse
-                                                anchors.fill: parent
-                                                enabled: !WeatherService.searching
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
+                                            SettingsButton {
+                                                text: WeatherService.searching ? "Buscando..." : "Buscar"
+                                                busy: WeatherService.searching
                                                 onClicked: {
                                                     root.weatherSearchSubmitted = true;
                                                     WeatherService.searchCity(weatherCityInput.text);
                                                 }
                                             }
                                         }
-                                    }
-
-                                    Text {
-                                        visible: root.weatherSearchSubmitted && !WeatherService.searching && (WeatherService.searchError || WeatherService.searchResults.length === 0)
-                                        Layout.fillWidth: true
-                                        text: WeatherService.searchError
-                                            ? "No se pudo consultar la API de geocodificación."
-                                            : "No se encontraron ciudades con ese nombre."
-                                        renderType: Text.NativeRendering
-                                        color: WeatherService.searchError ? Theme.danger : Theme.textMuted
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                    }
-
-                                    ColumnLayout {
-                                        visible: WeatherService.searchResults.length > 0
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Repeater {
-                                            model: WeatherService.searchResults
-
-                                            Rectangle {
-                                                id: cityRow
-                                                required property var modelData
-                                                Layout.fillWidth: true
-                                                implicitHeight: Math.round(cityRowCol.implicitHeight + Math.round(Theme.spacingXs * Config.uiScale) * 2)
-                                                radius: Theme.radiusSm
-                                                color: cityRowMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
-                                                border.width: Theme.borderWidth
-                                                border.color: cityRowMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
-
-                                                ColumnLayout {
-                                                    id: cityRowCol
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                    anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                    anchors.topMargin: Math.round(Theme.spacingXs * Config.uiScale)
-                                                    anchors.bottomMargin: Math.round(Theme.spacingXs * Config.uiScale)
-                                                    spacing: 1
-
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        text: cityRow.modelData.name
-                                                        renderType: Text.NativeRendering
-                                                        color: Theme.textPrimary
-                                                        font.family: Theme.fontFamily
-                                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                        font.weight: Font.Medium
-                                                        elide: Text.ElideRight
-                                                    }
-
-                                                    Text {
-                                                        visible: cityRow.modelData.subtitle.length > 0
-                                                        Layout.fillWidth: true
-                                                        text: cityRow.modelData.subtitle
-                                                        renderType: Text.NativeRendering
-                                                        color: Theme.textMuted
-                                                        font.family: Theme.fontFamily
-                                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                        elide: Text.ElideRight
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    id: cityRowMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        Config.setWeatherLocation(
-                                                            cityRow.modelData.name,
-                                                            cityRow.modelData.latitude,
-                                                            cityRow.modelData.longitude
-                                                        );
-                                                        weatherCityInput.text = "";
-                                                        root.weatherSearchSubmitted = false;
-                                                        WeatherService.clearSearch();
-                                                        card.forceActiveFocus();
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // === SECCIÓN: EVENTOS iCAL ===
-                        Text {
-                            text: "EVENTOS DEL CALENDARIO (iCAL)"
-                            renderType: Text.NativeRendering
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(icalSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
-                            ColumnLayout {
-                                id: icalSectionCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
-
-                                // Interruptor de eventos iCal
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 0
 
                                         Text {
+                                            visible: root.weatherSearchSubmitted && !WeatherService.searching && (WeatherService.searchError || WeatherService.searchResults.length === 0)
                                             Layout.fillWidth: true
-                                            text: "Mostrar eventos en el Hub Central"
+                                            text: WeatherService.searchError
+                                                ? "No se pudo consultar la API de geocodificación."
+                                                : "No se encontraron ciudades con ese nombre."
                                             renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: {
-                                                if (!Config.enableCalendarEvents)
-                                                    return "Desactivado";
-                                                if (!CalendarEventsService.hasUrl)
-                                                    return "Sin URL .ics configurada";
-                                                if (CalendarEventsService.loading)
-                                                    return "Actualizando eventos...";
-                                                if (CalendarEventsService.error)
-                                                    return CalendarEventsService.errorMessage || "Error al cargar el feed";
-                                                if (CalendarEventsService.lastUpdatedText.length > 0)
-                                                    return `${CalendarEventsService.eventCount} evento(s) · Actualizado ${CalendarEventsService.lastUpdatedText}`;
-                                                return "Feed configurado";
-                                            }
-                                            renderType: Text.NativeRendering
-                                            color: (Config.enableCalendarEvents && CalendarEventsService.error)
-                                                ? Theme.danger
-                                                : Theme.textMuted
+                                            color: WeatherService.searchError ? Theme.danger : Theme.textMuted
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            elide: Text.ElideRight
                                         }
-                                    }
 
-                                    SettingsSwitch {
-                                        checked: Config.enableCalendarEvents
-                                        onToggled: function(nextValue) { Config.setEnableCalendarEvents(nextValue); }
-                                    }
-                                }
-
-                                Rectangle {
-                                    visible: Config.enableCalendarEvents
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                // URL de suscripción iCal (.ics) + botón probar/refrescar
-                                ColumnLayout {
-                                    visible: Config.enableCalendarEvents
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "URL de suscripción .ics (Google Calendar, etc.)"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Rectangle {
+                                        ColumnLayout {
+                                            visible: WeatherService.searchResults.length > 0
                                             Layout.fillWidth: true
-                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
-                                            radius: Theme.radiusSm
-                                            color: Theme.glassOverlayBackground
-                                            border.width: Theme.borderWidth
-                                            border.color: icalUrlInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
-                                            TextInput {
-                                                id: icalUrlInput
-                                                anchors.fill: parent
-                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                verticalAlignment: TextInput.AlignVCenter
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textPrimary
-                                                selectionColor: Theme.surfaceActive
-                                                selectedTextColor: Theme.textPrimary
-                                                font.family: Theme.monoFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                clip: true
-                                                onTextChanged: root.icalDraftUrl = text
+                                            Repeater {
+                                                model: WeatherService.searchResults
 
-                                                Keys.onReturnPressed: function(event) {
-                                                    Config.setIcalUrl(icalUrlInput.text);
-                                                    if (String(icalUrlInput.text || "").trim().length > 0)
-                                                        CalendarEventsService.refresh();
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
-                                                }
-                                                Keys.onEnterPressed: function(event) {
-                                                    Config.setIcalUrl(icalUrlInput.text);
-                                                    if (String(icalUrlInput.text || "").trim().length > 0)
-                                                        CalendarEventsService.refresh();
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
-                                                }
-                                                Keys.onEscapePressed: function(event) {
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
-                                                }
-                                            }
+                                                Rectangle {
+                                                    id: cityRow
+                                                    required property var modelData
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: Math.round(cityRowCol.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                                                    radius: Theme.radiusSm
+                                                    color: cityRowMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
+                                                    border.width: Theme.borderWidth
+                                                    border.color: cityRowMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
 
-                                            Text {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                verticalAlignment: Text.AlignVCenter
-                                                visible: icalUrlInput.text.length === 0
-                                                text: "https://calendar.google.com/.../basic.ics"
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textMuted
-                                                font.family: Theme.monoFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                elide: Text.ElideRight
+                                                    ColumnLayout {
+                                                        id: cityRowCol
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        anchors.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                        anchors.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                                        spacing: 1
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: cityRow.modelData.name
+                                                            renderType: Text.NativeRendering
+                                                            color: Theme.textPrimary
+                                                            font.family: Theme.fontFamily
+                                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                            font.weight: Font.Medium
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Text {
+                                                            visible: cityRow.modelData.subtitle.length > 0
+                                                            Layout.fillWidth: true
+                                                            text: cityRow.modelData.subtitle
+                                                            renderType: Text.NativeRendering
+                                                            color: Theme.textMuted
+                                                            font.family: Theme.fontFamily
+                                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: cityRowMouse
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            Config.setWeatherLocation(
+                                                                cityRow.modelData.name,
+                                                                cityRow.modelData.latitude,
+                                                                cityRow.modelData.longitude
+                                                            );
+                                                            weatherCityInput.text = "";
+                                                            root.weatherSearchSubmitted = false;
+                                                            WeatherService.clearSearch();
+                                                            card.forceActiveFocus();
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
+                                    }
+                                }
 
-                                        Rectangle {
-                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
-                                            implicitWidth: Math.round(icalTestLabel.implicitWidth + Math.round(18 * Config.uiScale))
-                                            radius: Theme.radiusSm
-                                            color: icalTestMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
-                                            border.width: Theme.borderWidth
-                                            border.color: icalTestMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
-                                            opacity: CalendarEventsService.loading ? Theme.mutedOpacity : 1.0
+                                SettingsCard {
+                                    title: "Eventos del calendario (iCal)"
 
-                                            Text {
-                                                id: icalTestLabel
-                                                anchors.centerIn: parent
-                                                text: CalendarEventsService.loading ? "..." : "Probar"
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textPrimary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                font.weight: Font.Medium
+                                    SettingsRow {
+                                        title: "Mostrar eventos en el Hub Central"
+                                        description: {
+                                            if (!Config.enableCalendarEvents)
+                                                return "Desactivado";
+                                            if (!CalendarEventsService.hasUrl)
+                                                return "Sin URL .ics configurada";
+                                            if (CalendarEventsService.loading)
+                                                return "Actualizando eventos...";
+                                            if (CalendarEventsService.error)
+                                                return CalendarEventsService.errorMessage || "Error al cargar el feed";
+                                            if (CalendarEventsService.lastUpdatedText.length > 0)
+                                                return `${CalendarEventsService.eventCount} evento(s) · Actualizado ${CalendarEventsService.lastUpdatedText}`;
+                                            return "Feed configurado";
+                                        }
+                                        descriptionColor: (Config.enableCalendarEvents && CalendarEventsService.error)
+                                            ? Theme.danger
+                                            : Theme.textSecondary
+                                        showDivider: Config.enableCalendarEvents
+
+                                        SettingsSwitch {
+                                            checked: Config.enableCalendarEvents
+                                            onToggled: function(nextValue) { Config.setEnableCalendarEvents(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        visible: Config.enableCalendarEvents
+                                        title: "URL de suscripción .ics"
+                                        description: "Pegá la dirección pública o secreta en formato iCal (Google Calendar, etc.). Se actualiza cada 30 min."
+                                        stackContent: true
+                                        hoverable: false
+                                        showDivider: false
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: Theme.glassOverlayBackground
+                                                border.width: Theme.borderWidth
+                                                border.color: icalUrlInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
+
+                                                TextInput {
+                                                    id: icalUrlInput
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textPrimary
+                                                    selectionColor: Theme.surfaceActive
+                                                    selectedTextColor: Theme.textPrimary
+                                                    font.family: Theme.monoFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    clip: true
+                                                    onTextChanged: root.icalDraftUrl = text
+
+                                                    Keys.onReturnPressed: function(event) {
+                                                        Config.setIcalUrl(icalUrlInput.text);
+                                                        if (String(icalUrlInput.text || "").trim().length > 0)
+                                                            CalendarEventsService.refresh();
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEnterPressed: function(event) {
+                                                        Config.setIcalUrl(icalUrlInput.text);
+                                                        if (String(icalUrlInput.text || "").trim().length > 0)
+                                                            CalendarEventsService.refresh();
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEscapePressed: function(event) {
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
+                                                }
+
+                                                Text {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    visible: icalUrlInput.text.length === 0
+                                                    text: "https://calendar.google.com/.../basic.ics"
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textMuted
+                                                    font.family: Theme.monoFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    elide: Text.ElideRight
+                                                }
                                             }
 
-                                            MouseArea {
-                                                id: icalTestMouse
-                                                anchors.fill: parent
-                                                enabled: !CalendarEventsService.loading
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
+                                            SettingsButton {
+                                                text: CalendarEventsService.loading ? "Probando..." : "Probar"
+                                                busy: CalendarEventsService.loading
                                                 onClicked: {
                                                     const trimmed = String(icalUrlInput.text || "").trim();
                                                     if (trimmed !== Config.icalUrl)
@@ -2238,400 +1520,428 @@ PanelWindow {
                                             }
                                         }
                                     }
+                                }
 
-                                    Text {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.Wrap
-                                        text: "Pegá la dirección pública o secreta en formato iCal. Se refresca automáticamente cada 30 minutos; dejalo vacío para desactivar las consultas."
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textMuted
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                                SettingsCard {
+                                    title: "Notificaciones y OSD"
+
+                                    SettingsRow {
+                                        title: "OSD en pantalla"
+                                        description: Config.enableDynamicIsland
+                                            ? "Mostrado dentro de la Isla Dinámica"
+                                            : "Cartel breve al cambiar volumen, micrófono o Luz nocturna"
+
+                                        SettingsSwitch {
+                                            checked: Config.enableOsd
+                                            onToggled: function(nextValue) { Config.setEnableOsd(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Notificaciones propias"
+                                        description: {
+                                            if (!Config.enableNotifications)
+                                                return "Desactivadas";
+                                            if (NotificationService.daemonActive)
+                                                return "Daemon activo en org.freedesktop.Notifications";
+                                            if (NotificationService.conflictOwner.length > 0)
+                                                return `Bus en uso por ${NotificationService.conflictOwner} (ceder desde Plasma)`;
+                                            if (NotificationService.checkingBus)
+                                                return "Verificando disponibilidad del bus D-Bus...";
+                                            return "En espera del bus org.freedesktop.Notifications";
+                                        }
+                                        descriptionColor: (Config.enableNotifications && NotificationService.conflictOwner.length > 0)
+                                            ? Theme.danger
+                                            : Theme.textSecondary
+
+                                        SettingsButton {
+                                            visible: Config.enableNotifications && NotificationService.conflictOwner.length > 0
+                                            buttonHeight: Math.round(28 * Config.uiScale)
+                                            iconName: "refresh"
+                                            text: "Reintentar"
+                                            onClicked: NotificationService.refreshDaemonStatus()
+                                        }
+
+                                        SettingsSwitch {
+                                            checked: Config.enableNotifications
+                                            onToggled: function(nextValue) { Config.setEnableNotifications(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "No molestar"
+                                        description: "Silencia los popups y guarda los avisos en el historial"
+                                        dimmed: !Config.enableNotifications
+                                        showDivider: false
+
+                                        SettingsSwitch {
+                                            enabled: Config.enableNotifications
+                                            checked: Config.doNotDisturb
+                                            onToggled: function(nextValue) { Config.setDoNotDisturb(nextValue); }
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        // === SECCIÓN: OBS STUDIO (WEBSOCKET) ===
-                        Text {
-                            text: "OBS STUDIO (WEBSOCKET)"
-                            renderType: Text.NativeRendering
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(obsSectionCol.implicitHeight + Math.round(Theme.spacingMd * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
+                            // =========================================================
+                            // CATEGORÍA 4: INTEGRACIONES Y FONDOS
+                            // =========================================================
                             ColumnLayout {
-                                id: obsSectionCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+                                visible: root.activeCategory === "integrations"
+                                Layout.fillWidth: true
+                                spacing: Math.round(Theme.spacingLg * Config.uiScale)
 
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                                SettingsCard {
+                                    title: "OBS Studio (WebSocket)"
 
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(2 * Config.uiScale)
+                                    SettingsRow {
+                                        title: "Control directo de OBS Studio"
+                                        description: ObsService.statusText + (ObsService.connected && ObsService.isActive
+                                            ? (" · " + (ObsService.paused ? "En pausa " : "Grabando ") + ObsService.elapsedText)
+                                            : "")
+                                        descriptionColor: ObsService.authError ? Theme.danger : Theme.textSecondary
+                                        showDivider: Config.enableObsControl
 
-                                        Text {
+                                        Rectangle {
+                                            implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
+                                            implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
+                                            radius: Theme.radiusPill
+                                            color: {
+                                                if (!Config.enableObsControl)
+                                                    return Theme.textMuted;
+                                                if (ObsService.authError)
+                                                    return Theme.danger;
+                                                if (ObsService.connected)
+                                                    return Theme.obsConnectedColor;
+                                                return Theme.textMuted;
+                                            }
+                                        }
+
+                                        SettingsSwitch {
+                                            checked: Config.enableObsControl
+                                            onToggled: function(nextValue) { Config.setEnableObsControl(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        visible: Config.enableObsControl
+                                        title: "Conexión WebSocket v5"
+                                        description: `Endpoint local ws://${Config.obsHost}:${Config.obsPort}. Reconexión automática silenciosa cada 6 s.`
+                                        descriptionMono: false
+                                        stackContent: true
+                                        hoverable: false
+                                        showDivider: false
+
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            text: "Control directo de OBS Studio"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
-                                            font.weight: Font.Medium
+                                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                            ColumnLayout {
+                                                Layout.preferredWidth: Math.round(Theme.obsPortInputWidth * Config.uiScale + 14 * Config.uiScale)
+                                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                                Text {
+                                                    text: "Puerto"
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    font.weight: Font.Medium
+                                                }
+
+                                                Rectangle {
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                    radius: Theme.radiusSm
+                                                    color: Theme.glassOverlayBackground
+                                                    border.width: Theme.borderWidth
+                                                    border.color: obsPortInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
+
+                                                    TextInput {
+                                                        id: obsPortInput
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        verticalAlignment: TextInput.AlignVCenter
+                                                        renderType: Text.NativeRendering
+                                                        color: Theme.textPrimary
+                                                        selectionColor: Theme.surfaceActive
+                                                        selectedTextColor: Theme.textPrimary
+                                                        font.family: Theme.monoFamily
+                                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                        clip: true
+                                                        text: String(Config.obsPort)
+                                                        inputMethodHints: Qt.ImhDigitsOnly
+                                                        onTextChanged: root.obsDraftPort = text
+                                                        onEditingFinished: Config.setObsPort(Number(obsPortInput.text))
+                                                        Keys.onReturnPressed: function(event) {
+                                                            Config.setObsPort(Number(obsPortInput.text));
+                                                            Config.setObsPassword(obsPasswordInput.text);
+                                                            ObsService.syncConfig();
+                                                            card.forceActiveFocus();
+                                                            event.accepted = true;
+                                                        }
+                                                        Keys.onEnterPressed: function(event) {
+                                                            Config.setObsPort(Number(obsPortInput.text));
+                                                            Config.setObsPassword(obsPasswordInput.text);
+                                                            ObsService.syncConfig();
+                                                            card.forceActiveFocus();
+                                                            event.accepted = true;
+                                                        }
+                                                        Keys.onEscapePressed: function(event) {
+                                                            card.forceActiveFocus();
+                                                            event.accepted = true;
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                                Text {
+                                                    text: "Contraseña WebSocket"
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    font.weight: Font.Medium
+                                                }
+
+                                                Rectangle {
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                    radius: Theme.radiusSm
+                                                    color: Theme.glassOverlayBackground
+                                                    border.width: Theme.borderWidth
+                                                    border.color: obsPasswordInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
+
+                                                    TextInput {
+                                                        id: obsPasswordInput
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        verticalAlignment: TextInput.AlignVCenter
+                                                        renderType: Text.NativeRendering
+                                                        echoMode: TextInput.Password
+                                                        color: Theme.textPrimary
+                                                        selectionColor: Theme.surfaceActive
+                                                        selectedTextColor: Theme.textPrimary
+                                                        font.family: Theme.monoFamily
+                                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                        clip: true
+                                                        text: Config.obsPassword
+                                                        onTextChanged: root.obsDraftPassword = text
+                                                        onEditingFinished: Config.setObsPassword(obsPasswordInput.text)
+                                                        Keys.onReturnPressed: function(event) {
+                                                            Config.setObsPort(Number(obsPortInput.text));
+                                                            Config.setObsPassword(obsPasswordInput.text);
+                                                            ObsService.syncConfig();
+                                                            card.forceActiveFocus();
+                                                            event.accepted = true;
+                                                        }
+                                                        Keys.onEnterPressed: function(event) {
+                                                            Config.setObsPort(Number(obsPortInput.text));
+                                                            Config.setObsPassword(obsPasswordInput.text);
+                                                            ObsService.syncConfig();
+                                                            card.forceActiveFocus();
+                                                            event.accepted = true;
+                                                        }
+                                                        Keys.onEscapePressed: function(event) {
+                                                            card.forceActiveFocus();
+                                                            event.accepted = true;
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        verticalAlignment: Text.AlignVCenter
+                                                        visible: obsPasswordInput.text.length === 0
+                                                        text: "Sin contraseña"
+                                                        renderType: Text.NativeRendering
+                                                        color: Theme.textMuted
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsButton {
+                                                Layout.alignment: Qt.AlignBottom
+                                                text: "Aplicar"
+                                                primary: true
+                                                onClicked: {
+                                                    Config.setObsPort(Number(obsPortInput.text));
+                                                    Config.setObsPassword(obsPasswordInput.text);
+                                                    ObsService.syncConfig();
+                                                    card.forceActiveFocus();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard {
+                                    title: "Selector de fondos"
+
+                                    SettingsRow {
+                                        title: "Selector rápido de fondos"
+                                        description: Config.enableWallpaperPicker
+                                            ? (WallpaperPickerService.items.length > 0
+                                                ? `${WallpaperPickerService.items.length} fondo(s) detectado(s) para Plasma 6`
+                                                : "Habilitado · disponible desde el Centro de Control o IPC")
+                                            : "Desactivado"
+                                        showDivider: Config.enableWallpaperPicker
+
+                                        SettingsSwitch {
+                                            checked: Config.enableWallpaperPicker
+                                            onToggled: function(nextValue) { Config.setEnableWallpaperPicker(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        visible: Config.enableWallpaperPicker
+                                        title: "Carpetas analizadas"
+                                        description: "Directorios donde se buscan videos e imágenes para fondos"
+                                        stackContent: true
+                                        hoverable: false
+                                        showDivider: false
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                            Repeater {
+                                                model: Config.wallpaperDirectories
+
+                                                Rectangle {
+                                                    id: wallDirItem
+                                                    required property string modelData
+
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                    radius: Theme.radiusSm
+                                                    color: Theme.glassOverlayBackground
+                                                    border.width: Theme.borderWidth
+                                                    border.color: Theme.glassBorderSubtle
+
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                        anchors.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                                        ControlGlyph {
+                                                            name: "wallpaper"
+                                                            size: Math.round(12 * Config.uiScale)
+                                                            strokeColor: Theme.textMuted
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: wallDirItem.modelData
+                                                            renderType: Text.NativeRendering
+                                                            color: Theme.textPrimary
+                                                            font.family: Theme.monoFamily
+                                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                            elide: Text.ElideMiddle
+                                                        }
+
+                                                        Rectangle {
+                                                            implicitWidth: Math.round(24 * Config.uiScale)
+                                                            implicitHeight: Math.round(24 * Config.uiScale)
+                                                            radius: Theme.radiusSm
+                                                            color: removeDirMouse.containsMouse ? Theme.dangerSurface : Theme.transparent
+
+                                                            ControlGlyph {
+                                                                anchors.centerIn: parent
+                                                                name: "close"
+                                                                size: Math.round(10 * Config.uiScale)
+                                                                strokeColor: removeDirMouse.containsMouse ? Theme.danger : Theme.textMuted
+                                                            }
+
+                                                            MouseArea {
+                                                                id: removeDirMouse
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: root.removeWallpaperDirectory(wallDirItem.modelData)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
 
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
+                                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                                             Rectangle {
-                                                implicitWidth: Math.round(Theme.obsDotSize * Config.uiScale)
-                                                implicitHeight: Math.round(Theme.obsDotSize * Config.uiScale)
-                                                radius: Theme.radiusPill
-                                                color: {
-                                                    if (!Config.enableObsControl)
-                                                        return Theme.textMuted;
-                                                    if (ObsService.authError)
-                                                        return Theme.danger;
-                                                    if (ObsService.connected)
-                                                        return Theme.obsConnectedColor;
-                                                    return Theme.textMuted;
-                                                }
-                                            }
-
-                                            Text {
                                                 Layout.fillWidth: true
-                                                text: ObsService.statusText + (ObsService.connected && ObsService.isActive
-                                                    ? (" · " + (ObsService.paused ? "En pausa " : "Grabando ") + ObsService.elapsedText)
-                                                    : "")
-                                                renderType: Text.NativeRendering
-                                                color: ObsService.authError ? Theme.danger : Theme.textMuted
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                    }
+                                                implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: Theme.glassOverlayBackground
+                                                border.width: Theme.borderWidth
+                                                border.color: wallpaperDirInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
 
-                                    SettingsSwitch {
-                                        checked: Config.enableObsControl
-                                        onToggled: function(nextValue) { Config.setEnableObsControl(nextValue); }
-                                    }
-                                }
+                                                TextInput {
+                                                    id: wallpaperDirInput
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textPrimary
+                                                    selectionColor: Theme.surfaceActive
+                                                    selectedTextColor: Theme.textPrimary
+                                                    font.family: Theme.monoFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    clip: true
 
-                                Rectangle {
-                                    visible: Config.enableObsControl
-                                    Layout.fillWidth: true
-                                    implicitHeight: Theme.borderWidth
-                                    color: Theme.divider
-                                }
-
-                                RowLayout {
-                                    visible: Config.enableObsControl
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                    ColumnLayout {
-                                        Layout.preferredWidth: Math.round(Theme.obsPortInputWidth * Config.uiScale)
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Text {
-                                            text: "Puerto"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
-                                            radius: Theme.radiusSm
-                                            color: Theme.glassOverlayBackground
-                                            border.width: Theme.borderWidth
-                                            border.color: obsPortInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
-
-                                            TextInput {
-                                                id: obsPortInput
-                                                anchors.fill: parent
-                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                verticalAlignment: TextInput.AlignVCenter
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textPrimary
-                                                selectionColor: Theme.surfaceActive
-                                                selectedTextColor: Theme.textPrimary
-                                                font.family: Theme.monoFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                clip: true
-                                                text: String(Config.obsPort)
-                                                inputMethodHints: Qt.ImhDigitsOnly
-                                                onTextChanged: root.obsDraftPort = text
-                                                onEditingFinished: Config.setObsPort(Number(obsPortInput.text))
-                                                Keys.onReturnPressed: function(event) {
-                                                    Config.setObsPort(Number(obsPortInput.text));
-                                                    Config.setObsPassword(obsPasswordInput.text);
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
+                                                    Keys.onReturnPressed: function(event) {
+                                                        root.addWallpaperDirectory(wallpaperDirInput.text);
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEnterPressed: function(event) {
+                                                        root.addWallpaperDirectory(wallpaperDirInput.text);
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEscapePressed: function(event) {
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
                                                 }
-                                                Keys.onEnterPressed: function(event) {
-                                                    Config.setObsPort(Number(obsPortInput.text));
-                                                    Config.setObsPassword(obsPasswordInput.text);
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
-                                                }
-                                                Keys.onEscapePressed: function(event) {
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
-                                                }
-                                            }
-                                        }
-                                    }
 
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                        Text {
-                                            text: "Contraseña WebSocket"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textSecondary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
-                                            radius: Theme.radiusSm
-                                            color: Theme.glassOverlayBackground
-                                            border.width: Theme.borderWidth
-                                            border.color: obsPasswordInput.activeFocus ? Theme.glassBorderStrong : Theme.glassBorderSubtle
-
-                                            TextInput {
-                                                id: obsPasswordInput
-                                                anchors.fill: parent
-                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                verticalAlignment: TextInput.AlignVCenter
-                                                renderType: Text.NativeRendering
-                                                echoMode: TextInput.Password
-                                                color: Theme.textPrimary
-                                                selectionColor: Theme.surfaceActive
-                                                selectedTextColor: Theme.textPrimary
-                                                font.family: Theme.monoFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                clip: true
-                                                text: Config.obsPassword
-                                                onTextChanged: root.obsDraftPassword = text
-                                                onEditingFinished: Config.setObsPassword(obsPasswordInput.text)
-                                                Keys.onReturnPressed: function(event) {
-                                                    Config.setObsPort(Number(obsPortInput.text));
-                                                    Config.setObsPassword(obsPasswordInput.text);
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
-                                                }
-                                                Keys.onEnterPressed: function(event) {
-                                                    Config.setObsPort(Number(obsPortInput.text));
-                                                    Config.setObsPassword(obsPasswordInput.text);
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
-                                                }
-                                                Keys.onEscapePressed: function(event) {
-                                                    card.forceActiveFocus();
-                                                    event.accepted = true;
+                                                Text {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    visible: wallpaperDirInput.text.length === 0
+                                                    text: "~/Imágenes/fondos"
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textMuted
+                                                    font.family: Theme.monoFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    elide: Text.ElideRight
                                                 }
                                             }
 
-                                            Text {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                                verticalAlignment: Text.AlignVCenter
-                                                visible: obsPasswordInput.text.length === 0
-                                                text: "Sin contraseña"
-                                                renderType: Text.NativeRendering
-                                                color: Theme.textMuted
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                                elide: Text.ElideRight
+                                            SettingsButton {
+                                                text: "Agregar"
+                                                onClicked: root.addWallpaperDirectory(wallpaperDirInput.text)
                                             }
-                                        }
-                                    }
 
-                                    Rectangle {
-                                        Layout.alignment: Qt.AlignBottom
-                                        implicitHeight: Math.round(Theme.weatherInputHeight * Config.uiScale)
-                                        implicitWidth: Math.round(obsApplyLabel.implicitWidth + Math.round(18 * Config.uiScale))
-                                        radius: Theme.radiusSm
-                                        color: obsApplyMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
-                                        border.width: Theme.borderWidth
-                                        border.color: obsApplyMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
-
-                                        Text {
-                                            id: obsApplyLabel
-                                            anchors.centerIn: parent
-                                            text: "Aplicar"
-                                            renderType: Text.NativeRendering
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                            font.weight: Font.Medium
-                                        }
-
-                                        MouseArea {
-                                            id: obsApplyMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                Config.setObsPort(Number(obsPortInput.text));
-                                                Config.setObsPassword(obsPasswordInput.text);
-                                                ObsService.syncConfig();
-                                                card.forceActiveFocus();
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    visible: Config.enableObsControl
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.Wrap
-                                    text: `Conexión local ws://${Config.obsHost}:${Config.obsPort}. Reconexión automática silenciosa cada 6 s cuando OBS está cerrado.`
-                                    renderType: Text.NativeRendering
-                                    color: Theme.textMuted
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
-                                }
-                            }
-                        }
-
-                        // === RESTABLECER ===
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(resetRow.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
-                            radius: Theme.radiusMd
-                            color: root.confirmingReset ? Theme.dangerSurface : Theme.glassCardBackground
-                            border.width: Theme.borderWidth
-                            border.color: root.confirmingReset ? Theme.dangerBorder : Theme.glassBorderSubtle
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-                            Behavior on border.color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-
-                            RowLayout {
-                                id: resetRow
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
-                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
-                                    text: root.confirmingReset
-                                        ? "¿Restaurar todos los valores por defecto?"
-                                        : "Restaurar valores por defecto"
-                                    renderType: Text.NativeRendering
-                                    color: root.confirmingReset ? Theme.danger : Theme.textSecondary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                    font.weight: root.confirmingReset ? Font.DemiBold : Font.Normal
-                                    elide: Text.ElideRight
-                                }
-
-                                Rectangle {
-                                    visible: root.confirmingReset
-                                    implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                    implicitWidth: Math.round(cancelResetLabel.implicitWidth + Math.round(20 * Config.uiScale))
-                                    radius: Theme.radiusSm
-                                    color: cancelResetMouse.containsMouse ? Theme.surfaceHover : Theme.surface
-                                    border.width: Theme.borderWidth
-                                    border.color: Theme.borderSubtle
-
-                                    Text {
-                                        id: cancelResetLabel
-                                        anchors.centerIn: parent
-                                        text: "Cancelar"
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                    }
-
-                                    MouseArea {
-                                        id: cancelResetMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.confirmingReset = false
-                                    }
-                                }
-
-                                Rectangle {
-                                    implicitHeight: Math.round(Theme.settingsSegmentHeight * Config.uiScale)
-                                    implicitWidth: Math.round(resetBtnLabel.implicitWidth + Math.round(20 * Config.uiScale))
-                                    radius: Theme.radiusSm
-                                    color: root.confirmingReset
-                                        ? Theme.danger
-                                        : (resetBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                                    border.width: Theme.borderWidth
-                                    border.color: root.confirmingReset
-                                        ? Theme.danger
-                                        : (resetBtnMouse.containsMouse ? Theme.borderStrong : Theme.borderSubtle)
-
-                                    Text {
-                                        id: resetBtnLabel
-                                        anchors.centerIn: parent
-                                        text: root.confirmingReset ? "Confirmar" : "Restaurar"
-                                        renderType: Text.NativeRendering
-                                        color: root.confirmingReset ? Theme.background : Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        font.weight: root.confirmingReset ? Font.DemiBold : Font.Normal
-                                    }
-
-                                    MouseArea {
-                                        id: resetBtnMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (root.confirmingReset) {
-                                                Config.resetToDefaults();
-                                                root.icalDraftUrl = Config.icalUrl;
-                                                icalUrlInput.text = Config.icalUrl;
-                                                root.obsDraftPort = String(Config.obsPort);
-                                                obsPortInput.text = String(Config.obsPort);
-                                                root.obsDraftPassword = Config.obsPassword;
-                                                obsPasswordInput.text = Config.obsPassword;
-                                                root.confirmingReset = false;
-                                            } else {
-                                                root.confirmingReset = true;
+                                            SettingsButton {
+                                                iconName: "refresh"
+                                                text: WallpaperPickerService.scanning ? "Escaneando..." : "Reescanear"
+                                                busy: WallpaperPickerService.scanning
+                                                onClicked: WallpaperPickerService.refresh()
                                             }
                                         }
                                     }
@@ -2639,20 +1949,21 @@ PanelWindow {
                             }
                         }
                     }
-                }
 
-                // Indicador sutil de desplazamiento cuando no entra todo en pantalla
-                Rectangle {
-                    visible: settingsFlick.contentHeight > settingsFlick.height
-                    anchors.right: parent.right
-                    width: Math.round(Theme.settingsScrollBarWidth * Config.uiScale)
-                    radius: Theme.radiusPill
-                    color: Theme.borderStrong
-                    y: Math.round((settingsFlick.contentY / Math.max(1, settingsFlick.contentHeight)) * settingsFlick.height)
-                    height: Math.round(Math.max(
-                        Math.round(28 * Config.uiScale),
-                        (settingsFlick.height / Math.max(1, settingsFlick.contentHeight)) * settingsFlick.height
-                    ))
+                    // Indicador sutil de desplazamiento cuando el contenido excede la altura
+                    Rectangle {
+                        visible: settingsFlick.contentHeight > settingsFlick.height
+                        anchors.right: parent.right
+                        anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        width: Math.round(Theme.settingsScrollBarWidth * Config.uiScale)
+                        radius: Theme.radiusPill
+                        color: Theme.borderStrong
+                        y: Math.round((settingsFlick.contentY / Math.max(1, settingsFlick.contentHeight)) * settingsFlick.height)
+                        height: Math.round(Math.max(
+                            Math.round(28 * Config.uiScale),
+                            (settingsFlick.height / Math.max(1, settingsFlick.contentHeight)) * settingsFlick.height
+                        ))
+                    }
                 }
             }
         }

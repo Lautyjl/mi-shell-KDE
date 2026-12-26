@@ -276,16 +276,44 @@ Singleton {
     readonly property int trayMenuIconSize: 16
     readonly property int trayMenuCheckSize: 14
 
-    // Panel de configuración visual (Fase 5)
-    readonly property int settingsWidth: 460
-    readonly property int settingsMaxHeight: 720
-    readonly property int settingsRowHeight: 42
+    // Panel de configuración visual (v1.0.1: ventana centrada de 2 columnas con categorías y tarjetas)
+    readonly property int settingsWidth: 820
+    readonly property int settingsHeight: 580
+    readonly property int settingsMaxWidthLimit: 840
+    readonly property int settingsMaxHeight: 600
+    readonly property int settingsMinWidth: 520
+    readonly property int settingsMinHeight: 400
+    readonly property int settingsSidebarWidth: 224
+    readonly property int settingsHeaderHeight: 64
+    readonly property int settingsNavItemHeight: 38
+    readonly property int settingsIndicatorWidth: 3
+    readonly property int settingsIndicatorHeight: 20
+    readonly property int settingsIconBadgeSize: 32
+    readonly property int settingsTitleSize: 18
+    readonly property int settingsRowHeight: 48
+    readonly property int settingsRowPaddingH: 16
+    readonly property int settingsRowPaddingV: 12
+    readonly property int settingsInputHeight: 32
     readonly property int settingsSwitchWidth: 38
     readonly property int settingsSwitchHeight: 22
     readonly property int settingsSwitchThumbSize: 16
     readonly property int settingsSegmentHeight: 30
+    readonly property int settingsSegmentPadding: 3
+    readonly property int settingsSliderWidth: 168
+    readonly property int settingsValueBadgeWidth: 46
     readonly property int settingsSwatchSize: 16
     readonly property int settingsScrollBarWidth: 4
+    readonly property real settingsBackdropOpacity: 0.56
+    readonly property color settingsBackdrop: Qt.rgba(background.r, background.g, background.b, settingsBackdropOpacity)
+    readonly property color settingsSidebarBackground: Qt.rgba(
+        background.r,
+        background.g,
+        background.b,
+        Math.min(0.96, Math.max(0.58, panelOpacity * 0.86))
+    )
+    readonly property color settingsRowHover: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.05)
+    readonly property color settingsSegmentTrackBg: Qt.rgba(background.r, background.g, background.b, 0.42)
+    readonly property color settingsBadgeBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.08)
 
     // OSD en pantalla (Fase 8)
     readonly property int osdWidth: 252
