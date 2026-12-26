@@ -496,91 +496,169 @@ Singleton {
         root.refreshUserDesktops();
     }
 
-    function _resolveCategoryId(categoriesArr) {
-        if (!Array.isArray(categoriesArr) || categoriesArr.length === 0)
-            return "utility";
-        const map = {
-            "Network": "internet",
-            "WebBrowser": "internet",
-            "Email": "internet",
-            "InstantMessaging": "internet",
-            "Chat": "internet",
-            "FileTransfer": "internet",
-            "Game": "games",
-            "Development": "development",
-            "IDE": "development",
-            "Debugger": "development",
-            "RevisionControl": "development",
-            "AudioVideo": "multimedia",
-            "Audio": "multimedia",
-            "Video": "multimedia",
-            "Music": "multimedia",
-            "Player": "multimedia",
-            "Office": "office",
-            "WordProcessor": "office",
-            "Spreadsheet": "office",
-            "Presentation": "office",
-            "Calendar": "office",
-            "Graphics": "graphics",
-            "Photography": "graphics",
-            "2DGraphics": "graphics",
-            "3DGraphics": "graphics",
-            "VectorGraphics": "graphics",
-            "RasterGraphics": "graphics",
-            "System": "system",
-            "Settings": "system",
-            "DesktopSettings": "system",
-            "HardwareSettings": "system",
-            "Monitor": "system",
-            "PackageManager": "system",
-            "Utility": "utility",
-            "Accessibility": "utility",
-            "Education": "utility",
-            "Science": "utility",
-            "Archiving": "utility",
-            "Compression": "utility"
-        };
-        for (let i = 0; i < categoriesArr.length; i++) {
-            const cat = String(categoriesArr[i] || "").trim();
-            if (map[cat])
-                return map[cat];
+    function _normalizeStringList(raw) {
+        if (!raw)
+            return [];
+        const out = [];
+        if (typeof raw === "string") {
+            const parts = raw.split(";");
+            for (let i = 0; i < parts.length; i++) {
+                const s = String(parts[i] || "").trim();
+                if (s.length > 0)
+                    out.push(s);
+            }
+            return out;
         }
-        return "utility";
+        if (Array.isArray(raw) || (typeof raw === "object" && typeof raw.length === "number")) {
+            for (let i = 0; i < raw.length; i++) {
+                const item = String(raw[i] || "").trim();
+                if (item.length === 0)
+                    continue;
+                if (item.indexOf(";") !== -1) {
+                    const sub = item.split(";");
+                    for (let k = 0; k < sub.length; k++) {
+                        const s = String(sub[k] || "").trim();
+                        if (s.length > 0)
+                            out.push(s);
+                    }
+                } else {
+                    out.push(item);
+                }
+            }
+        }
+        return out;
     }
 
-    function _resolvePrimaryCategory(categoriesArr) {
-        if (!Array.isArray(categoriesArr) || categoriesArr.length === 0)
+    function _resolveCategoryId(categoriesRaw) {
+        const categoriesArr = root._normalizeStringList(categoriesRaw);
+        if (categoriesArr.length === 0)
+            return "utility";
+        const map = {
+            "network": "internet",
+            "webbrowser": "internet",
+            "email": "internet",
+            "instantmessaging": "internet",
+            "chat": "internet",
+            "filetransfer": "internet",
+            "remoteaccess": "internet",
+            "p2p": "internet",
+            "game": "games",
+            "development": "development",
+            "ide": "development",
+            "debugger": "development",
+            "revisioncontrol": "development",
+            "audiovideo": "multimedia",
+            "audio": "multimedia",
+            "video": "multimedia",
+            "music": "multimedia",
+            "player": "multimedia",
+            "office": "office",
+            "wordprocessor": "office",
+            "spreadsheet": "office",
+            "presentation": "office",
+            "calendar": "office",
+            "contactmanagement": "office",
+            "graphics": "graphics",
+            "photography": "graphics",
+            "2dgraphics": "graphics",
+            "3dgraphics": "graphics",
+            "vectorgraphics": "graphics",
+            "rastergraphics": "graphics",
+            "system": "system",
+            "settings": "system",
+            "desktopsettings": "system",
+            "hardwaresettings": "system",
+            "monitor": "system",
+            "packagemanager": "system",
+            "terminalemulator": "system",
+            "utility": "utility",
+            "accessibility": "utility",
+            "education": "utility",
+            "science": "utility",
+            "archiving": "utility",
+            "compression": "utility",
+            "texteditor": "utility"
+        };
+        let fallbackUtility = false;
+        for (let i = 0; i < categoriesArr.length; i++) {
+            const cat = String(categoriesArr[i] || "").trim().toLowerCase();
+            if (cat.length === 0)
+                continue;
+            const mapped = map[cat];
+            if (mapped === "utility")
+                fallbackUtility = true;
+            else if (mapped)
+                return mapped;
+        }
+        return fallbackUtility ? "utility" : "utility";
+    }
+
+    function _resolvePrimaryCategory(categoriesRaw) {
+        const categoriesArr = root._normalizeStringList(categoriesRaw);
+        if (categoriesArr.length === 0)
             return "";
         const map = {
-            "Development": "Desarrollo",
-            "IDE": "Desarrollo",
-            "Network": "Internet",
-            "WebBrowser": "Internet",
-            "Email": "Internet",
-            "InstantMessaging": "Comunicación",
-            "Office": "Oficina",
-            "AudioVideo": "Multimedia",
-            "Audio": "Multimedia",
-            "Video": "Multimedia",
-            "Music": "Multimedia",
-            "Player": "Multimedia",
-            "Graphics": "Gráficos",
-            "Photography": "Gráficos",
-            "Game": "Juegos",
-            "System": "Sistema",
-            "Settings": "Preferencias",
-            "DesktopSettings": "Preferencias",
-            "Education": "Educación",
-            "Science": "Ciencia",
-            "Utility": "Utilidades",
-            "Accessibility": "Accesibilidad"
+            "development": "Desarrollo",
+            "ide": "Desarrollo",
+            "debugger": "Desarrollo",
+            "revisioncontrol": "Desarrollo",
+            "network": "Internet",
+            "webbrowser": "Internet",
+            "email": "Internet",
+            "instantmessaging": "Comunicación",
+            "chat": "Comunicación",
+            "filetransfer": "Internet",
+            "remoteaccess": "Internet",
+            "p2p": "Internet",
+            "office": "Oficina",
+            "wordprocessor": "Oficina",
+            "spreadsheet": "Oficina",
+            "presentation": "Oficina",
+            "calendar": "Oficina",
+            "contactmanagement": "Oficina",
+            "audiovideo": "Multimedia",
+            "audio": "Multimedia",
+            "video": "Multimedia",
+            "music": "Multimedia",
+            "player": "Multimedia",
+            "graphics": "Gráficos",
+            "photography": "Gráficos",
+            "2dgraphics": "Gráficos",
+            "3dgraphics": "Gráficos",
+            "vectorgraphics": "Gráficos",
+            "rastergraphics": "Gráficos",
+            "game": "Juegos",
+            "system": "Sistema",
+            "terminalemulator": "Sistema",
+            "packagemanager": "Sistema",
+            "monitor": "Sistema",
+            "settings": "Preferencias",
+            "desktopsettings": "Preferencias",
+            "hardwaresettings": "Preferencias",
+            "education": "Educación",
+            "science": "Ciencia",
+            "utility": "Utilidades",
+            "accessibility": "Accesibilidad",
+            "archiving": "Utilidades",
+            "compression": "Utilidades",
+            "texteditor": "Utilidades"
         };
+        let fallback = "";
         for (let i = 0; i < categoriesArr.length; i++) {
-            const cat = String(categoriesArr[i] || "").trim();
-            if (map[cat])
-                return map[cat];
+            const cat = String(categoriesArr[i] || "").trim().toLowerCase();
+            if (cat.length === 0)
+                continue;
+            const mapped = map[cat];
+            if (!mapped)
+                continue;
+            if (mapped === "Utilidades" || mapped === "Educación" || mapped === "Ciencia" || mapped === "Accesibilidad") {
+                if (fallback.length === 0)
+                    fallback = mapped;
+            } else {
+                return mapped;
+            }
         }
-        return "";
+        return fallback;
     }
 
     function _buildAppObject(data) {
@@ -591,8 +669,8 @@ Singleton {
         const execString = String(data.execString || "").trim();
         const workingDirectory = String(data.workingDirectory || "").trim();
         const startupClass = String(data.startupClass || "").trim();
-        const keywordsArr = data.keywords || [];
-        const categoriesArr = data.categories || [];
+        const keywordsArr = root._normalizeStringList(data.keywords);
+        const categoriesArr = root._normalizeStringList(data.categories);
         const subtitle = comment.length > 0 ? comment : genericName;
         const isAppImage = root._isAppImageExec(execString);
         const execBasename = root._extractExecBasename(execString);
@@ -661,6 +739,11 @@ Singleton {
             const directIconFile = (u && u.iconFile) ? u.iconFile : "";
             const runInTerminal = Boolean(entry.runInTerminal || (u && u.runInTerminal));
 
+            const entryKeywords = root._normalizeStringList(entry.keywords);
+            const entryCategories = root._normalizeStringList(entry.categories);
+            const finalKeywords = entryKeywords.length > 0 ? entryKeywords : (u ? u.keywords : []);
+            const finalCategories = entryCategories.length > 0 ? entryCategories : (u ? u.categories : []);
+
             list.push(root._buildAppObject({
                 entry: entry,
                 id: id,
@@ -670,8 +753,8 @@ Singleton {
                 execString: execString,
                 workingDirectory: workingDirectory,
                 startupClass: startupClass,
-                keywords: entry.keywords || (u ? u.keywords : []),
-                categories: entry.categories || (u ? u.categories : []),
+                keywords: finalKeywords,
+                categories: finalCategories,
                 iconSource: root._resolveIcon(iconName, directIconFile),
                 isFlatpak: root._isFlatpakEntry(execString, entry.command || []),
                 runInTerminal: runInTerminal

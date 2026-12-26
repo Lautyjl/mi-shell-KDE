@@ -56,22 +56,26 @@ Item {
         wallpaperGrid.positionViewAtIndex(next, GridView.Contain);
     }
 
-    GridView {
-        id: wallpaperGrid
+    ColumnLayout {
         anchors.fill: parent
-        anchors.bottomMargin: root.selectedWallpaperItem
-            ? (root.previewHeight + Math.round(Theme.spacingSm * Config.uiScale))
-            : 0
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.columns))
-        cellHeight: {
-            const cw = Math.max(Math.round(120 * Config.uiScale), cellWidth - root.cardGap);
-            const thumbH = Math.round(cw * 9 / 16);
-            return thumbH + root.cardFooterHeight + root.cardGap;
-        }
-        cacheBuffer: cellHeight * 2
-        model: root.model
+        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+        GridView {
+            id: wallpaperGrid
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            cellWidth: Math.max(1, Math.floor(Math.max(1, width) / Math.max(1, root.columns)))
+            cellHeight: {
+                const cw = Math.max(Math.round(120 * Config.uiScale), cellWidth - root.cardGap);
+                const thumbH = Math.round(cw * 9 / 16);
+                return Math.max(1, thumbH + root.cardFooterHeight + root.cardGap);
+            }
+            cacheBuffer: cellHeight * 2
+            model: root.model
 
         delegate: Item {
             id: wallSlot
@@ -248,81 +252,95 @@ Item {
         }
     }
 
-    // Vista previa inferior del fondo seleccionado
-    Rectangle {
-        visible: root.selectedWallpaperItem !== null
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: root.previewHeight
-        radius: Theme.radiusMd
-        color: Theme.launcherDetailBg
-        border.width: Theme.borderWidth
-        border.color: Theme.launcherDivider
+        // Vista previa inferior del fondo seleccionado (alto fijo)
+        Rectangle {
+            visible: root.selectedWallpaperItem !== null
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: root.previewHeight
+            Layout.minimumHeight: root.previewHeight
+            Layout.maximumHeight: root.previewHeight
+            implicitHeight: root.previewHeight
+            clip: true
+            radius: Theme.radiusMd
+            color: Theme.launcherDetailBg
+            border.width: Theme.borderWidth
+            border.color: Theme.launcherDivider
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
-            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
-            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-            LauncherGlyph {
-                name: "wallpaper"
-                size: Math.round(Theme.iconSize * Config.uiScale)
-                strokeColor: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
-                    ? Theme.surfaceAccent
-                    : Theme.textSecondary
-            }
-
-            Text {
-                Layout.fillWidth: true
-                text: root.selectedWallpaperItem ? root.selectedWallpaperItem.name : ""
-                renderType: Text.NativeRendering
-                color: Theme.textPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-            }
-
-            Text {
-                visible: root.selectedWallpaperItem !== null
-                text: (root.selectedWallpaperItem && root.selectedWallpaperItem.type === "video")
-                    ? "Video"
-                    : "Imagen"
-                renderType: Text.NativeRendering
-                color: Theme.textMuted
-                font.family: Theme.monoFamily
-                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-            }
-
-            Rectangle {
-                implicitHeight: Math.round(22 * Config.uiScale)
-                implicitWidth: Math.round(wpStatusText.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
-                radius: Theme.radiusPill
-                color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
-                    ? Theme.accentSubtle
-                    : Theme.launcherKeycapBg
-                border.width: Theme.borderWidth
-                border.color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
-                    ? Theme.accentBorder
-                    : Theme.launcherDivider
-
-                Text {
-                    id: wpStatusText
-                    anchors.centerIn: parent
-                    text: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
-                        ? "Activo"
-                        : "Enter aplicar"
-                    renderType: Text.NativeRendering
-                    color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
+                LauncherGlyph {
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    name: "wallpaper"
+                    size: Math.round(Theme.iconSize * Config.uiScale)
+                    strokeColor: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
                         ? Theme.surfaceAccent
                         : Theme.textSecondary
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: root.selectedWallpaperItem ? root.selectedWallpaperItem.name : ""
+                    renderType: Text.NativeRendering
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+
+                Text {
+                    visible: root.selectedWallpaperItem !== null
+                    Layout.fillWidth: false
+                    text: (root.selectedWallpaperItem && root.selectedWallpaperItem.type === "video")
+                        ? "Video"
+                        : "Imagen"
+                    renderType: Text.NativeRendering
+                    color: Theme.textMuted
                     font.family: Theme.monoFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                    font.weight: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
-                        ? Font.DemiBold
-                        : Font.Normal
+                }
+
+                Rectangle {
+                    readonly property int pillH: Math.round(22 * Config.uiScale)
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    Layout.preferredHeight: pillH
+                    Layout.maximumHeight: pillH
+                    implicitHeight: pillH
+                    implicitWidth: Math.round(wpStatusText.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
+                    radius: Math.round(height / 2)
+                    color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
+                        ? Theme.accentSubtle
+                        : Theme.launcherKeycapBg
+                    border.width: Theme.borderWidth
+                    border.color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
+                        ? Theme.accentBorder
+                        : Theme.launcherDivider
+
+                    Text {
+                        id: wpStatusText
+                        anchors.centerIn: parent
+                        text: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
+                            ? "Activo"
+                            : "Enter aplicar"
+                        renderType: Text.NativeRendering
+                        color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
+                            ? Theme.surfaceAccent
+                            : Theme.textSecondary
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                        font.weight: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
+                            ? Font.DemiBold
+                            : Font.Normal
+                    }
                 }
             }
         }

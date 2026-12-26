@@ -61,18 +61,22 @@ Item {
         emojiGrid.positionViewAtIndex(next, GridView.Contain);
     }
 
-    GridView {
-        id: emojiGrid
+    ColumnLayout {
         anchors.fill: parent
-        anchors.bottomMargin: root.selectedEmojiItem
-            ? (root.previewHeight + Math.round(Theme.spacingSm * Config.uiScale))
-            : 0
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.columns))
-        cellHeight: Math.round(Theme.launcherEmojiCellSize * Config.uiScale)
-        cacheBuffer: cellHeight * 4
-        model: root.model
+        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+        GridView {
+            id: emojiGrid
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            cellWidth: Math.max(1, Math.floor(Math.max(1, width) / Math.max(1, root.columns)))
+            cellHeight: Math.max(1, Math.round(Theme.launcherEmojiCellSize * Config.uiScale))
+            cacheBuffer: cellHeight * 4
+            model: root.model
 
         delegate: Item {
             id: emojiCell
@@ -126,57 +130,69 @@ Item {
         }
     }
 
-    // Vista previa inferior del emoji seleccionado
-    Rectangle {
-        visible: root.selectedEmojiItem !== null
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: root.previewHeight
-        radius: Theme.radiusMd
-        color: Theme.launcherDetailBg
-        border.width: Theme.borderWidth
-        border.color: Theme.launcherDivider
+        // Vista previa inferior del emoji seleccionado (alto fijo)
+        Rectangle {
+            visible: root.selectedEmojiItem !== null
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: root.previewHeight
+            Layout.minimumHeight: root.previewHeight
+            Layout.maximumHeight: root.previewHeight
+            implicitHeight: root.previewHeight
+            clip: true
+            radius: Theme.radiusMd
+            color: Theme.launcherDetailBg
+            border.width: Theme.borderWidth
+            border.color: Theme.launcherDivider
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
-            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
-            spacing: Math.round(Theme.spacingMd * Config.uiScale)
-
-            Text {
-                text: (root.selectedEmojiItem && root.selectedEmojiItem.e) ? String(root.selectedEmojiItem.e) : ""
-                font.pixelSize: Math.round((Theme.fontSizeTitle + 8) * Config.uiScale)
-                renderType: Text.NativeRendering
-            }
-
-            Text {
-                Layout.fillWidth: true
-                text: (root.selectedEmojiItem && root.selectedEmojiItem.n) ? String(root.selectedEmojiItem.n) : ""
-                renderType: Text.NativeRendering
-                color: Theme.textPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-            }
-
-            Rectangle {
-                implicitHeight: Math.round(22 * Config.uiScale)
-                implicitWidth: Math.round(wlCopyBadge.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
-                radius: Theme.radiusPill
-                color: Theme.launcherKeycapBg
-                border.width: Theme.borderWidth
-                border.color: Theme.launcherDivider
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
                 Text {
-                    id: wlCopyBadge
-                    anchors.centerIn: parent
-                    text: "Enter · copiar"
+                    Layout.fillWidth: false
+                    text: (root.selectedEmojiItem && root.selectedEmojiItem.e) ? String(root.selectedEmojiItem.e) : ""
+                    font.pixelSize: Math.round((Theme.fontSizeTitle + 8) * Config.uiScale)
                     renderType: Text.NativeRendering
-                    color: Theme.textSecondary
-                    font.family: Theme.monoFamily
-                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: (root.selectedEmojiItem && root.selectedEmojiItem.n) ? String(root.selectedEmojiItem.n) : ""
+                    renderType: Text.NativeRendering
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+
+                Rectangle {
+                    readonly property int pillH: Math.round(22 * Config.uiScale)
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    Layout.preferredHeight: pillH
+                    Layout.maximumHeight: pillH
+                    implicitHeight: pillH
+                    implicitWidth: Math.round(wlCopyBadge.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
+                    radius: Math.round(height / 2)
+                    color: Theme.launcherKeycapBg
+                    border.width: Theme.borderWidth
+                    border.color: Theme.launcherDivider
+
+                    Text {
+                        id: wlCopyBadge
+                        anchors.centerIn: parent
+                        text: "Enter · copiar"
+                        renderType: Text.NativeRendering
+                        color: Theme.textSecondary
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    }
                 }
             }
         }

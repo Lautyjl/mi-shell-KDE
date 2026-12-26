@@ -204,13 +204,13 @@ Singleton {
     readonly property int launcherCardHeight: 560
     readonly property int launcherCardRadius: 22
     readonly property int launcherCardPadding: 16
-    readonly property real launcherCardOpacity: 0.95
+    readonly property real launcherCardOpacity: 0.98
     readonly property color launcherCardBg: Config.colorPreset === "dynamic"
         ? Qt.rgba(
             surface.r * 0.62 + background.r * 0.38,
             surface.g * 0.62 + background.g * 0.38,
             surface.b * 0.62 + background.b * 0.38,
-            0.96
+            launcherCardOpacity
         )
         : Qt.rgba(surface.r, surface.g, surface.b, launcherCardOpacity)
     readonly property color launcherCardBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.14)
@@ -243,8 +243,11 @@ Singleton {
     readonly property real launcherTileHoverScale: 1.03
 
     readonly property int launcherHeaderHeight: 38
-    readonly property int launcherCategoryRailWidth: 54
-    readonly property int launcherCategoryButtonSize: 38
+    readonly property int launcherFilterBarHeight: 36
+    readonly property int launcherFilterPillHeight: 28
+    readonly property int launcherSectionHeaderHeight: 22
+    readonly property int launcherCategoryRailWidth: 52
+    readonly property int launcherCategoryButtonSize: 36
     readonly property int launcherCategoryIconSize: 17
     readonly property int launcherAlphaRailWidth: 24
     readonly property int launcherAlphaItemHeight: 17
@@ -265,6 +268,10 @@ Singleton {
     readonly property real launcherListWidthRatio: 0.48
     readonly property int launcherListRowHeight: 50
     readonly property int launcherListIconSize: 30
+    readonly property int launcherDetailPanelWidth: 268
+    readonly property int launcherDetailPanelMinWidth: 250
+    readonly property int launcherDetailPanelMaxWidth: 280
+    readonly property int launcherDetailPadding: 16
     readonly property int launcherDetailPlateSize: 92
     readonly property int launcherDetailIconSize: 64
     readonly property int launcherDetailPlateRadius: 20

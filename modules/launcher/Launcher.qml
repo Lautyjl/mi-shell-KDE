@@ -634,7 +634,12 @@ PanelWindow {
             // CABECERA UNIFICADA EN 1 SOLA FILA (Buscador + Toggle + Pestañas)
             // =================================================================
             RowLayout {
+                readonly property int headerH: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
                 Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: headerH
+                Layout.maximumHeight: headerH
                 Layout.leftMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
                 Layout.rightMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
                 Layout.topMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
@@ -643,9 +648,14 @@ PanelWindow {
 
                 // 1) Buscador tipo píldora a la izquierda
                 Rectangle {
+                    readonly property int searchH: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
                     Layout.fillWidth: true
-                    implicitHeight: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
-                    radius: Theme.radiusPill
+                    Layout.fillHeight: false
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: searchH
+                    Layout.maximumHeight: searchH
+                    implicitHeight: searchH
+                    radius: Math.round(height / 2)
                     color: searchInput.activeFocus ? Theme.launcherSearchFocusBg : Theme.launcherSearchBg
                     border.width: Theme.borderWidth
                     border.color: searchInput.activeFocus ? Theme.accentBorder : Theme.launcherDivider
@@ -789,10 +799,15 @@ PanelWindow {
 
                         // Botón × para limpiar búsqueda
                         Rectangle {
+                            readonly property int btnSize: Math.round(Theme.launcherClearSearchSize * Config.uiScale)
                             visible: searchInput.text.length > 0
-                            implicitWidth: Math.round(Theme.launcherClearSearchSize * Config.uiScale)
-                            implicitHeight: Math.round(Theme.launcherClearSearchSize * Config.uiScale)
-                            radius: Theme.radiusPill
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.preferredWidth: btnSize
+                            Layout.preferredHeight: btnSize
+                            implicitWidth: btnSize
+                            implicitHeight: btnSize
+                            radius: Math.round(height / 2)
                             color: clearSearchMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherKeycapBg
 
                             LauncherGlyph {
@@ -816,9 +831,14 @@ PanelWindow {
 
                         // Chip discreto Esc
                         Rectangle {
-                            implicitHeight: Math.round(22 * Config.uiScale)
+                            readonly property int chipH: Math.round(22 * Config.uiScale)
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.preferredHeight: chipH
+                            Layout.maximumHeight: chipH
+                            implicitHeight: chipH
                             implicitWidth: Math.round(escLabel.implicitWidth + Math.round(12 * Config.uiScale))
-                            radius: Theme.radiusPill
+                            radius: Math.round(height / 2)
                             color: Theme.launcherChipBg
                             border.width: Theme.borderWidth
                             border.color: Theme.launcherChipBorder
@@ -839,9 +859,16 @@ PanelWindow {
                 // 2) Botón compacto de alternancia Cuadrícula / Lista
                 Rectangle {
                     id: layoutToggleBtn
-                    implicitWidth: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
-                    implicitHeight: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
-                    radius: Theme.radiusPill
+                    readonly property int toggleSize: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    Layout.preferredWidth: toggleSize
+                    Layout.preferredHeight: toggleSize
+                    Layout.minimumWidth: toggleSize
+                    Layout.maximumWidth: toggleSize
+                    implicitWidth: toggleSize
+                    implicitHeight: toggleSize
+                    radius: Math.round(height / 2)
                     color: layoutToggleMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherTabTrackBg
                     border.width: Theme.borderWidth
                     border.color: layoutToggleMouse.containsMouse ? Theme.accentBorder : Theme.launcherDivider
@@ -871,9 +898,14 @@ PanelWindow {
 
                 // 3) Pestañas tipo píldora a la derecha en la misma fila
                 Rectangle {
-                    implicitHeight: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    readonly property int tabsTrackH: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    Layout.preferredHeight: tabsTrackH
+                    Layout.maximumHeight: tabsTrackH
+                    implicitHeight: tabsTrackH
                     implicitWidth: Math.round(tabsRow.implicitWidth + Math.round(Theme.settingsSegmentPadding * 2 * Config.uiScale))
-                    radius: Theme.radiusPill
+                    radius: Math.round(height / 2)
                     color: Theme.launcherTabTrackBg
                     border.width: Theme.borderWidth
                     border.color: Theme.launcherDivider
@@ -890,10 +922,15 @@ PanelWindow {
                                 id: tabBtn
                                 required property var modelData
                                 readonly property bool isActive: root.activeTab === modelData.id
+                                readonly property int tabH: Math.round((Theme.launcherHeaderHeight - Theme.settingsSegmentPadding * 2) * Config.uiScale)
 
-                                implicitHeight: Math.round((Theme.launcherHeaderHeight - Theme.settingsSegmentPadding * 2) * Config.uiScale)
+                                Layout.fillWidth: false
+                                Layout.fillHeight: false
+                                Layout.preferredHeight: tabH
+                                Layout.maximumHeight: tabH
+                                implicitHeight: tabH
                                 implicitWidth: Math.round(tabInnerRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-                                radius: Theme.radiusPill
+                                radius: Math.round(height / 2)
                                 color: tabBtn.isActive
                                     ? Theme.surfaceAccent
                                     : (tabMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
@@ -943,6 +980,9 @@ PanelWindow {
             // Divisor horizontal fino
             Rectangle {
                 Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.preferredHeight: Theme.borderWidth
+                Layout.maximumHeight: Theme.borderWidth
                 implicitHeight: Theme.borderWidth
                 color: Theme.launcherDivider
             }
@@ -953,14 +993,21 @@ PanelWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: 0
                 spacing: 0
 
-                // --- COLUMNA IZQUIERDA: Rail vertical de categorías (~54 px, solo en Apps) ---
+                // --- COLUMNA IZQUIERDA: Rail vertical de categorías (52 px, solo en Apps) ---
                 Rectangle {
                     id: categoryRail
+                    readonly property int railW: Math.round(Theme.launcherCategoryRailWidth * Config.uiScale)
                     visible: root.showCategoryRail
-                    Layout.preferredWidth: Math.round(Theme.launcherCategoryRailWidth * Config.uiScale)
+                    Layout.preferredWidth: railW
+                    Layout.minimumWidth: railW
+                    Layout.maximumWidth: railW
+                    Layout.fillWidth: false
                     Layout.fillHeight: true
+                    clip: true
                     color: Theme.launcherRailBg
 
                     // Borde vertical derecho fino
@@ -981,7 +1028,7 @@ PanelWindow {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
 
-                        ColumnLayout {
+                        Column {
                             id: catCol
                             width: parent.width
                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
@@ -993,11 +1040,12 @@ PanelWindow {
                                     id: catRailBtn
                                     required property var modelData
                                     readonly property bool isActive: root.activeCategory === modelData.id
+                                    readonly property int btnSize: Math.round(Theme.launcherCategoryButtonSize * Config.uiScale)
 
-                                    Layout.alignment: Qt.AlignHCenter
-                                    implicitWidth: Math.round(Theme.launcherCategoryButtonSize * Config.uiScale)
-                                    implicitHeight: Math.round(Theme.launcherCategoryButtonSize * Config.uiScale)
-                                    radius: Theme.radiusPill
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: btnSize
+                                    height: btnSize
+                                    radius: Math.round(height / 2)
                                     color: catRailBtn.isActive
                                         ? Theme.surfaceAccent
                                         : (catRailMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
@@ -1043,6 +1091,9 @@ PanelWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 0
+                    clip: true
                     Layout.leftMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
                     Layout.rightMargin: root.showAlphaRail
                         ? Math.round(Theme.spacingXs * Config.uiScale)
@@ -1053,8 +1104,14 @@ PanelWindow {
 
                     // Sub-barra contextual: Portapapeles
                     RowLayout {
+                        readonly property int barH: Math.round(Theme.launcherFilterBarHeight * Config.uiScale)
                         visible: root.activeTab === "clipboard" && ClipboardService.count > 0
                         Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: barH
+                        Layout.maximumHeight: barH
+                        implicitHeight: barH
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                         Text {
@@ -1067,12 +1124,21 @@ PanelWindow {
                             font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                         }
 
-                        Item { Layout.fillWidth: true }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                        }
 
                         Rectangle {
-                            implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                            readonly property int pillH: Math.round(Theme.launcherFilterPillHeight * Config.uiScale)
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: pillH
+                            Layout.maximumHeight: pillH
+                            implicitHeight: pillH
                             implicitWidth: Math.round(clearRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-                            radius: Theme.radiusPill
+                            radius: Math.round(height / 2)
                             color: root.confirmClearClipboard
                                 ? Theme.dangerSurface
                                 : (clearMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherChipBg)
@@ -1120,9 +1186,14 @@ PanelWindow {
 
                     // Sub-barra contextual: Categorías de Emojis
                     Item {
+                        readonly property int barH: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
                         visible: root.activeTab === "emojis" && searchInput.text.length === 0
                         Layout.fillWidth: true
-                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: barH
+                        Layout.maximumHeight: barH
+                        implicitHeight: barH
 
                         Flickable {
                             anchors.fill: parent
@@ -1143,10 +1214,15 @@ PanelWindow {
                                         id: catPill
                                         required property var modelData
                                         readonly property bool isActive: root.emojiCategory === modelData.id
+                                        readonly property int pillH: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
 
-                                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                                        Layout.fillWidth: false
+                                        Layout.fillHeight: false
+                                        Layout.preferredHeight: pillH
+                                        Layout.maximumHeight: pillH
+                                        implicitHeight: pillH
                                         implicitWidth: Math.round(catText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-                                        radius: Theme.radiusPill
+                                        radius: Math.round(height / 2)
                                         color: catPill.isActive
                                             ? Theme.surfaceAccent
                                             : (catMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherChipBg)
@@ -1177,17 +1253,29 @@ PanelWindow {
                         }
                     }
 
-                    // Sub-barra contextual: Filtros de Fondos + Reescanear
+                    // Sub-barra contextual: Filtros de Fondos + Reescanear (alto fijo)
                     RowLayout {
+                        readonly property int barH: Math.round(Theme.launcherFilterBarHeight * Config.uiScale)
                         visible: root.activeTab === "wallpapers"
                         Layout.fillWidth: true
-                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale) + Math.round(Theme.settingsSegmentPadding * 2 * Config.uiScale)
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: barH
+                        Layout.minimumHeight: barH
+                        Layout.maximumHeight: barH
+                        implicitHeight: barH
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                         Rectangle {
-                            Layout.fillHeight: true
+                            readonly property int trackH: Math.round(Theme.launcherFilterBarHeight * Config.uiScale)
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: trackH
+                            Layout.maximumHeight: trackH
+                            implicitHeight: trackH
                             implicitWidth: Math.round(wpFilterRow.implicitWidth + Math.round(Theme.settingsSegmentPadding * 2 * Config.uiScale))
-                            radius: Theme.radiusPill
+                            radius: Math.round(height / 2)
                             color: Theme.launcherTabTrackBg
                             border.width: Theme.borderWidth
                             border.color: Theme.launcherDivider
@@ -1204,10 +1292,15 @@ PanelWindow {
                                         id: wpFilterBtn
                                         required property var modelData
                                         readonly property bool isActive: root.wallpaperFilter === modelData.id
+                                        readonly property int btnH: Math.round(Theme.launcherFilterPillHeight * Config.uiScale)
 
-                                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                                        Layout.fillWidth: false
+                                        Layout.fillHeight: false
+                                        Layout.preferredHeight: btnH
+                                        Layout.maximumHeight: btnH
+                                        implicitHeight: btnH
                                         implicitWidth: Math.round(wpFilterText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-                                        radius: Theme.radiusPill
+                                        radius: Math.round(height / 2)
                                         color: wpFilterBtn.isActive
                                             ? Theme.surfaceAccent
                                             : (wpFilterMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
@@ -1237,10 +1330,16 @@ PanelWindow {
                             }
                         }
 
-                        Item { Layout.fillWidth: true }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                        }
 
                         Text {
                             visible: WallpaperPickerService.scannedDirs.length > 0
+                            Layout.fillHeight: false
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.minimumWidth: 0
                             Layout.maximumWidth: Math.round(stage.width * 0.34)
                             text: WallpaperPickerService.scannedDirs.join(" · ")
                             renderType: Text.NativeRendering
@@ -1251,9 +1350,15 @@ PanelWindow {
                         }
 
                         Rectangle {
-                            Layout.fillHeight: true
+                            readonly property int rescanH: Math.round(Theme.launcherFilterBarHeight * Config.uiScale)
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: rescanH
+                            Layout.maximumHeight: rescanH
+                            implicitHeight: rescanH
                             implicitWidth: Math.round(rescanRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-                            radius: Theme.radiusPill
+                            radius: Math.round(height / 2)
                             opacity: WallpaperPickerService.scanning ? Theme.mutedOpacity : 1.0
                             color: rescanMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherChipBg
                             border.width: Theme.borderWidth
@@ -1296,9 +1401,13 @@ PanelWindow {
 
                     // Error discreto en Fondos
                     Rectangle {
+                        readonly property int errH: Math.round(wpErrLabel.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
                         visible: root.activeTab === "wallpapers" && WallpaperPickerService.errorMessage.length > 0
                         Layout.fillWidth: true
-                        implicitHeight: Math.round(wpErrLabel.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                        Layout.fillHeight: false
+                        Layout.preferredHeight: errH
+                        Layout.maximumHeight: errH
+                        implicitHeight: errH
                         radius: Theme.radiusSm
                         color: Theme.dangerSurface
                         border.width: Theme.borderWidth
@@ -1325,6 +1434,9 @@ PanelWindow {
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: 0
+                        clip: true
 
                         // 1) Apps — Modo Cuadrícula (5 col + Fijadas/Recientes)
                         Loader {
@@ -1463,9 +1575,14 @@ PanelWindow {
                 // --- COLUMNA DERECHA: Índice alfabético A–Z (~24 px, solo Apps Cuadrícula) ---
                 Item {
                     id: alphaRail
+                    readonly property int railW: Math.round(Theme.launcherAlphaRailWidth * Config.uiScale)
                     visible: root.showAlphaRail
-                    Layout.preferredWidth: Math.round(Theme.launcherAlphaRailWidth * Config.uiScale)
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: railW
+                    Layout.minimumWidth: railW
+                    Layout.maximumWidth: railW
                     Layout.fillHeight: true
+                    clip: true
                     Layout.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
                     Layout.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
                     Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
@@ -1532,7 +1649,7 @@ PanelWindow {
             y: Math.round(root.hoveredCategoryY - height / 2)
             height: Math.round(Theme.launcherTooltipHeight * Config.uiScale)
             width: Math.round(catTooltipText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-            radius: Theme.radiusPill
+            radius: Math.round(height / 2)
             color: Theme.launcherTooltipBg
             border.width: Theme.borderWidth
             border.color: Theme.launcherChipBorder
@@ -1552,13 +1669,15 @@ PanelWindow {
 
         // Aviso flotante discreto (ej. "Copiado", "Fondo aplicado")
         Rectangle {
+            readonly property int noticeH: Math.round(28 * Config.uiScale)
             visible: root.activeNotice.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Math.round(Theme.spacingLg * Config.uiScale)
-            implicitHeight: Math.round(28 * Config.uiScale)
+            implicitHeight: noticeH
             implicitWidth: Math.round(noticeRow.implicitWidth + Math.round(Theme.spacingLg * 2 * Config.uiScale))
-            radius: Theme.radiusPill
+            height: noticeH
+            radius: Math.round(height / 2)
             color: Theme.launcherMenuBg
             border.width: Theme.borderWidth
             border.color: Theme.accentBorder

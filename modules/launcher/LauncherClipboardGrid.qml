@@ -55,15 +55,22 @@ Item {
         return list[idx];
     }
 
-    GridView {
-        id: clipGrid
+    ColumnLayout {
         anchors.fill: parent
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.columns))
-        cellHeight: Math.round(Theme.launcherClipboardCellHeight * Config.uiScale)
-        cacheBuffer: cellHeight * 4
-        model: root.model
+        spacing: 0
+
+        GridView {
+            id: clipGrid
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            cellWidth: Math.max(1, Math.floor(Math.max(1, width) / Math.max(1, root.columns)))
+            cellHeight: Math.max(1, Math.round(Theme.launcherClipboardCellHeight * Config.uiScale))
+            cacheBuffer: cellHeight * 4
+            model: root.model
 
         delegate: Item {
             id: clipSlot
@@ -130,13 +137,23 @@ Item {
                     spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                     RowLayout {
+                        readonly property int cardHeaderH: Math.round(28 * Config.uiScale)
                         Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: cardHeaderH
+                        Layout.maximumHeight: cardHeaderH
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                         Rectangle {
-                            implicitHeight: Math.round(20 * Config.uiScale)
+                            readonly property int pillH: Math.round(20 * Config.uiScale)
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.preferredHeight: pillH
+                            Layout.maximumHeight: pillH
+                            implicitHeight: pillH
                             implicitWidth: Math.round(idxLabel.implicitWidth + Math.round(12 * Config.uiScale))
-                            radius: Theme.radiusPill
+                            radius: Math.round(height / 2)
                             color: clipSlot.isSelected ? Theme.accentSubtle : Theme.launcherKeycapBg
                             border.width: Theme.borderWidth
                             border.color: clipSlot.isSelected ? Theme.accentBorder : Theme.launcherDivider
@@ -201,6 +218,8 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: 0
                         verticalAlignment: Text.AlignTop
                         text: (clipSlot.modelData && clipSlot.modelData.text) ? String(clipSlot.modelData.text) : ""
                         renderType: Text.NativeRendering
@@ -214,5 +233,6 @@ Item {
                 }
             }
         }
+    }
     }
 }

@@ -183,10 +183,17 @@ Item {
         ColumnLayout {
             visible: root.showTopBand
             Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.minimumWidth: 0
             spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
             RowLayout {
+                readonly property int bandHeaderH: Math.round(18 * Config.uiScale)
                 Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: bandHeaderH
+                Layout.maximumHeight: bandHeaderH
                 Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
                 Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
                 spacing: Math.round(Theme.spacingXs * Config.uiScale)
@@ -216,7 +223,12 @@ Item {
             }
 
             RowLayout {
+                readonly property int pinnedH: Math.round(Theme.launcherPinnedRowHeight * Config.uiScale)
                 Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: pinnedH
+                Layout.maximumHeight: pinnedH
                 spacing: Math.round(Theme.launcherGridCardGap * Config.uiScale)
 
                 Repeater {
@@ -228,10 +240,15 @@ Item {
                         required property int index
                         readonly property bool isFocused: root.focusedTopIndex === topSlot.index
                         readonly property bool isHovered: topMouse.containsMouse
+                        readonly property int slotH: Math.round(Theme.launcherPinnedRowHeight * Config.uiScale)
 
                         Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
                         Layout.preferredWidth: 0
-                        implicitHeight: Math.round(Theme.launcherPinnedRowHeight * Config.uiScale)
+                        Layout.preferredHeight: slotH
+                        Layout.maximumHeight: slotH
+                        implicitHeight: slotH
 
                         Rectangle {
                             anchors.fill: parent
@@ -350,8 +367,13 @@ Item {
 
         // Encabezado discreto "Todas las aplicaciones" (+ enlace sutil si hay apps ocultas)
         RowLayout {
+            readonly property int headerH: Math.round(Theme.launcherSectionHeaderHeight * Config.uiScale)
             visible: root.model.length > 0 || root.hiddenCount > 0
             Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: headerH
+            Layout.maximumHeight: headerH
             Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
             Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
@@ -374,10 +396,15 @@ Item {
             }
 
             Rectangle {
+                readonly property int pillH: Math.round(20 * Config.uiScale)
                 visible: root.hiddenCount > 0
-                implicitHeight: Math.round(20 * Config.uiScale)
+                Layout.fillWidth: false
+                Layout.fillHeight: false
+                Layout.preferredHeight: pillH
+                Layout.maximumHeight: pillH
+                implicitHeight: pillH
                 implicitWidth: Math.round(hiddenToggleRow.implicitWidth + Math.round(12 * Config.uiScale))
-                radius: Theme.radiusPill
+                radius: Math.round(height / 2)
                 color: root.showHiddenApps
                     ? Theme.launcherTileSelectedBg
                     : (hiddenToggleMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
@@ -421,10 +448,12 @@ Item {
             id: appGrid
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.columns))
-            cellHeight: Math.round(Theme.launcherGridCellHeight * Config.uiScale)
+            cellWidth: Math.max(1, Math.floor(Math.max(1, width) / Math.max(1, root.columns)))
+            cellHeight: Math.max(1, Math.round(Theme.launcherGridCellHeight * Config.uiScale))
             cacheBuffer: cellHeight * 3
             model: root.model
 

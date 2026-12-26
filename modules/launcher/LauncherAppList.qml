@@ -19,6 +19,8 @@ Item {
     signal toggleShowHiddenRequested()
 
     readonly property int hiddenCount: (Config.hiddenApps || []).length
+    readonly property int detailPadding: Math.round(Theme.launcherDetailPadding * Config.uiScale)
+    readonly property int detailButtonHeight: Math.round(Theme.launcherDetailButtonHeight * Config.uiScale)
 
     readonly property var currentApp: {
         if (!root.model || root.model.length === 0)
@@ -60,32 +62,47 @@ Item {
         anchors.fill: parent
         spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
-        // Panel izquierdo: Lista vertical escaneable
+        // Panel izquierdo: Lista vertical escaneable con ancho flexible acotado
         ColumnLayout {
-            Layout.preferredWidth: Math.round(root.width * Theme.launcherListWidthRatio)
+            Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 1
+            clip: true
             spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
             RowLayout {
                 visible: root.hiddenCount > 0
                 Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: Math.round(Theme.launcherSectionHeaderHeight * Config.uiScale)
+                Layout.maximumHeight: Math.round(Theme.launcherSectionHeaderHeight * Config.uiScale)
                 Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
                 Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
                 spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                 Text {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.model.length === 1 ? "1 aplicación" : `${root.model.length} aplicaciones`
                     renderType: Text.NativeRendering
                     color: Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    elide: Text.ElideRight
                 }
 
                 Rectangle {
-                    implicitHeight: Math.round(20 * Config.uiScale)
+                    readonly property int pillH: Math.round(20 * Config.uiScale)
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    Layout.preferredHeight: pillH
+                    Layout.maximumHeight: pillH
+                    Layout.preferredWidth: Math.round(listHiddenRow.implicitWidth + Math.round(12 * Config.uiScale))
+                    implicitHeight: pillH
                     implicitWidth: Math.round(listHiddenRow.implicitWidth + Math.round(12 * Config.uiScale))
-                    radius: Theme.radiusPill
+                    radius: Math.round(height / 2)
                     color: root.showHiddenApps
                         ? Theme.launcherTileSelectedBg
                         : (listHiddenMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
@@ -126,6 +143,8 @@ Item {
                 id: listView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: 0
                 clip: true
                 spacing: Math.round(2 * Config.uiScale)
                 boundsBehavior: Flickable.StopAtBounds
@@ -144,6 +163,7 @@ Item {
                     width: listView.width
                     height: Math.round(Theme.launcherListRowHeight * Config.uiScale)
                     radius: Theme.radiusMd
+                    clip: true
                     opacity: rowItem.isHidden ? Theme.mutedOpacity : 1.0
                     color: rowItem.isSelected
                         ? Theme.launcherTileSelectedBg
@@ -166,7 +186,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.round(Theme.launcherIndicatorWidth * Config.uiScale)
                         height: Math.round(Theme.launcherIndicatorHeight * Config.uiScale)
-                        radius: Theme.radiusPill
+                        radius: Math.round(width / 2)
                         color: Theme.surfaceAccent
                     }
 
@@ -177,8 +197,13 @@ Item {
                         spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
                         Item {
-                            implicitWidth: Math.round(Theme.launcherListIconSize * Config.uiScale)
-                            implicitHeight: Math.round(Theme.launcherListIconSize * Config.uiScale)
+                            readonly property int iconBoxSize: Math.round(Theme.launcherListIconSize * Config.uiScale)
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.preferredWidth: iconBoxSize
+                            Layout.preferredHeight: iconBoxSize
+                            implicitWidth: iconBoxSize
+                            implicitHeight: iconBoxSize
 
                             IconImage {
                                 anchors.fill: parent
@@ -211,10 +236,12 @@ Item {
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: Math.round(1 * Config.uiScale)
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: (rowItem.modelData && rowItem.modelData.name) ? String(rowItem.modelData.name) : ""
                                 renderType: Text.NativeRendering
                                 color: rowItem.isSelected ? Theme.textPrimary : Theme.textSecondary
@@ -227,6 +254,7 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 visible: text.length > 0
                                 text: (rowItem.modelData && rowItem.modelData.primaryCategory) ? String(rowItem.modelData.primaryCategory) : ""
                                 renderType: Text.NativeRendering
@@ -240,6 +268,8 @@ Item {
 
                         LauncherGlyph {
                             visible: rowItem.isPinned
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
                             name: "pin"
                             filled: true
                             size: Math.round(11 * Config.uiScale)
@@ -272,318 +302,374 @@ Item {
 
         // Divisor vertical fino
         Rectangle {
+            Layout.fillWidth: false
             Layout.fillHeight: true
+            Layout.preferredWidth: Theme.borderWidth
+            Layout.minimumWidth: Theme.borderWidth
+            Layout.maximumWidth: Theme.borderWidth
             Layout.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
             Layout.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
             implicitWidth: Theme.borderWidth
             color: Theme.launcherDivider
         }
 
-        // Panel derecho: Detalle de la app seleccionada + acciones directas
+        // Panel derecho: Ancho fijo protegido para detalle y acciones
         Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            id: detailPanel
             visible: root.currentApp !== null
+            Layout.preferredWidth: Math.round(Theme.launcherDetailPanelWidth * Config.uiScale)
+            Layout.minimumWidth: Math.round(Theme.launcherDetailPanelMinWidth * Config.uiScale)
+            Layout.maximumWidth: Math.round(Theme.launcherDetailPanelMaxWidth * Config.uiScale)
+            Layout.fillWidth: false
+            Layout.fillHeight: true
+            clip: true
             radius: Theme.radiusLg
             color: Theme.launcherDetailBg
             border.width: Theme.borderWidth
             border.color: Theme.launcherDivider
 
-            ColumnLayout {
-                anchors.centerIn: parent
-                width: Math.max(Math.round(180 * Config.uiScale), parent.width - Math.round(Theme.spacingLg * 3 * Config.uiScale))
-                spacing: Math.round(Theme.spacingMd * Config.uiScale)
+            Item {
+                anchors.fill: parent
+                anchors.margins: root.detailPadding
+                clip: true
 
-                // Placa suave con ícono grande
-                Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    implicitWidth: Math.round(Theme.launcherDetailPlateSize * Config.uiScale)
-                    implicitHeight: Math.round(Theme.launcherDetailPlateSize * Config.uiScale)
-                    radius: Theme.launcherDetailPlateRadius
-                    color: Theme.launcherIconPlateBg
-                    border.width: Theme.borderWidth
-                    border.color: Theme.launcherIconPlateBorder
+                ColumnLayout {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
-                    IconImage {
-                        anchors.centerIn: parent
-                        width: Math.round(Theme.launcherDetailIconSize * Config.uiScale)
-                        height: Math.round(Theme.launcherDetailIconSize * Config.uiScale)
-                        visible: Boolean(root.currentApp && root.currentApp.iconSource && root.currentApp.iconSource.length > 0)
-                        source: (root.currentApp && root.currentApp.iconSource) ? String(root.currentApp.iconSource) : ""
-                        asynchronous: true
-                        mipmap: true
-                        backer.cache: true
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: !root.currentApp || !root.currentApp.iconSource || root.currentApp.iconSource.length === 0
-                        text: (root.currentApp && root.currentApp.initial) ? String(root.currentApp.initial) : ""
-                        renderType: Text.NativeRendering
-                        color: Theme.surfaceAccent
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Math.round((Theme.fontSizeTitle + 16) * Config.uiScale)
-                        font.weight: Font.DemiBold
-                    }
-                }
-
-                // Nombre de la aplicación
-                Text {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: (root.currentApp && root.currentApp.name) ? String(root.currentApp.name) : ""
-                    renderType: Text.NativeRendering
-                    color: Theme.textPrimary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Math.round((Theme.fontSizeTitle + 4) * Config.uiScale)
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
-                }
-
-                // Badges de categoría y formato
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
+                    // Placa suave con ícono grande
                     Rectangle {
-                        visible: Boolean(root.currentApp && root.currentApp.primaryCategory && root.currentApp.primaryCategory.length > 0)
-                        implicitHeight: Math.round(22 * Config.uiScale)
-                        implicitWidth: Math.round(detCatText.implicitWidth + Math.round(14 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: Theme.launcherChipBg
+                        readonly property int plateSize: Math.round(Theme.launcherDetailPlateSize * Config.uiScale)
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.preferredWidth: plateSize
+                        Layout.preferredHeight: plateSize
+                        implicitWidth: plateSize
+                        implicitHeight: plateSize
+                        radius: Theme.launcherDetailPlateRadius
+                        color: Theme.launcherIconPlateBg
                         border.width: Theme.borderWidth
-                        border.color: Theme.launcherChipBorder
+                        border.color: Theme.launcherIconPlateBorder
 
-                        Text {
-                            id: detCatText
+                        IconImage {
                             anchors.centerIn: parent
-                            text: (root.currentApp && root.currentApp.primaryCategory) ? String(root.currentApp.primaryCategory) : ""
-                            renderType: Text.NativeRendering
-                            color: Theme.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            width: Math.round(Theme.launcherDetailIconSize * Config.uiScale)
+                            height: Math.round(Theme.launcherDetailIconSize * Config.uiScale)
+                            visible: Boolean(root.currentApp && root.currentApp.iconSource && root.currentApp.iconSource.length > 0)
+                            source: (root.currentApp && root.currentApp.iconSource) ? String(root.currentApp.iconSource) : ""
+                            asynchronous: true
+                            mipmap: true
+                            backer.cache: true
                         }
-                    }
-
-                    Rectangle {
-                        visible: Boolean(root.currentApp && root.currentApp.isFlatpak)
-                        implicitHeight: Math.round(22 * Config.uiScale)
-                        implicitWidth: Math.round(detFlatpakText.implicitWidth + Math.round(14 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: Theme.accentSubtle
-                        border.width: Theme.borderWidth
-                        border.color: Theme.accentBorder
 
                         Text {
-                            id: detFlatpakText
                             anchors.centerIn: parent
-                            text: "Flatpak"
+                            visible: !root.currentApp || !root.currentApp.iconSource || root.currentApp.iconSource.length === 0
+                            text: (root.currentApp && root.currentApp.initial) ? String(root.currentApp.initial) : ""
                             renderType: Text.NativeRendering
                             color: Theme.surfaceAccent
-                            font.family: Theme.monoFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
-                        }
-                    }
-
-                    Rectangle {
-                        visible: Boolean(root.currentApp && root.currentApp.isAppImage)
-                        implicitHeight: Math.round(22 * Config.uiScale)
-                        implicitWidth: Math.round(detAiText.implicitWidth + Math.round(14 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: Theme.launcherChipBg
-                        border.width: Theme.borderWidth
-                        border.color: Theme.launcherChipBorder
-
-                        Text {
-                            id: detAiText
-                            anchors.centerIn: parent
-                            text: "AppImage"
-                            renderType: Text.NativeRendering
-                            color: Theme.textSecondary
-                            font.family: Theme.monoFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                        }
-                    }
-
-                    Rectangle {
-                        visible: root.currentIsHidden
-                        implicitHeight: Math.round(22 * Config.uiScale)
-                        implicitWidth: Math.round(detHiddenText.implicitWidth + Math.round(14 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: Theme.dangerSurface
-                        border.width: Theme.borderWidth
-                        border.color: Theme.dangerBorder
-
-                        Text {
-                            id: detHiddenText
-                            anchors.centerIn: parent
-                            text: "Oculta"
-                            renderType: Text.NativeRendering
-                            color: Theme.danger
                             font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.pixelSize: Math.round((Theme.fontSizeTitle + 16) * Config.uiScale)
                             font.weight: Font.DemiBold
                         }
                     }
-                }
 
-                // Descripción completa
-                Text {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: (root.currentApp && root.currentApp.subtitle && root.currentApp.subtitle.length > 0)
-                        ? String(root.currentApp.subtitle)
-                        : "Aplicación del sistema"
-                    renderType: Text.NativeRendering
-                    color: Theme.textSecondary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                }
+                    // Nombre de la aplicación
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        horizontalAlignment: Text.AlignHCenter
+                        text: (root.currentApp && root.currentApp.name) ? String(root.currentApp.name) : ""
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round((Theme.fontSizeTitle + 3) * Config.uiScale)
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
 
-                // Botones de acción directos: Abrir + Fijar/Desfijar
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                    // Badges de categoría y formato (auto-wrap si hay varios)
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        implicitHeight: badgesFlow.implicitHeight
+                        Layout.preferredHeight: badgesFlow.implicitHeight
 
-                    // Abrir (color acento)
-                    Rectangle {
-                        implicitHeight: Math.round(Theme.launcherDetailButtonHeight * Config.uiScale)
-                        implicitWidth: Math.round(openBtnRow.implicitWidth + Math.round(28 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: openBtnMouse.containsMouse
-                            ? Theme.accentSoft
-                            : Theme.surfaceAccent
-
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-
-                        RowLayout {
-                            id: openBtnRow
-                            anchors.centerIn: parent
+                        Flow {
+                            id: badgesFlow
+                            width: parent.width
                             spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                            layoutDirection: Qt.LeftToRight
 
-                            LauncherGlyph {
-                                name: "launch"
-                                filled: true
-                                size: Math.round(11 * Config.uiScale)
-                                strokeColor: Theme.textInverse
+                            Rectangle {
+                                readonly property int badgeH: Math.round(22 * Config.uiScale)
+                                visible: Boolean(root.currentApp && root.currentApp.primaryCategory && root.currentApp.primaryCategory.length > 0)
+                                height: badgeH
+                                width: Math.min(parent.parent.width, Math.round(detCatText.implicitWidth + Math.round(14 * Config.uiScale)))
+                                radius: Math.round(height / 2)
+                                color: Theme.launcherChipBg
+                                border.width: Theme.borderWidth
+                                border.color: Theme.launcherChipBorder
+
+                                Text {
+                                    id: detCatText
+                                    anchors.centerIn: parent
+                                    width: Math.min(parent.width - Math.round(10 * Config.uiScale), implicitWidth)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: (root.currentApp && root.currentApp.primaryCategory) ? String(root.currentApp.primaryCategory) : ""
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textSecondary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    elide: Text.ElideRight
+                                }
                             }
 
-                            Text {
-                                text: "Abrir"
-                                renderType: Text.NativeRendering
-                                color: Theme.textInverse
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                font.weight: Font.DemiBold
-                            }
-                        }
+                            Rectangle {
+                                readonly property int badgeH: Math.round(22 * Config.uiScale)
+                                visible: Boolean(root.currentApp && root.currentApp.isFlatpak)
+                                height: badgeH
+                                width: Math.round(detFlatpakText.implicitWidth + Math.round(14 * Config.uiScale))
+                                radius: Math.round(height / 2)
+                                color: Theme.accentSubtle
+                                border.width: Theme.borderWidth
+                                border.color: Theme.accentBorder
 
-                        MouseArea {
-                            id: openBtnMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.itemActivated(root.currentApp)
+                                Text {
+                                    id: detFlatpakText
+                                    anchors.centerIn: parent
+                                    text: "Flatpak"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.surfaceAccent
+                                    font.family: Theme.monoFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+
+                            Rectangle {
+                                readonly property int badgeH: Math.round(22 * Config.uiScale)
+                                visible: Boolean(root.currentApp && root.currentApp.isAppImage)
+                                height: badgeH
+                                width: Math.round(detAiText.implicitWidth + Math.round(14 * Config.uiScale))
+                                radius: Math.round(height / 2)
+                                color: Theme.launcherChipBg
+                                border.width: Theme.borderWidth
+                                border.color: Theme.launcherChipBorder
+
+                                Text {
+                                    id: detAiText
+                                    anchors.centerIn: parent
+                                    text: "AppImage"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textSecondary
+                                    font.family: Theme.monoFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                }
+                            }
+
+                            Rectangle {
+                                readonly property int badgeH: Math.round(22 * Config.uiScale)
+                                visible: root.currentIsHidden
+                                height: badgeH
+                                width: Math.round(detHiddenText.implicitWidth + Math.round(14 * Config.uiScale))
+                                radius: Math.round(height / 2)
+                                color: Theme.dangerSurface
+                                border.width: Theme.borderWidth
+                                border.color: Theme.dangerBorder
+
+                                Text {
+                                    id: detHiddenText
+                                    anchors.centerIn: parent
+                                    text: "Oculta"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.danger
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.DemiBold
+                                }
+                            }
                         }
                     }
 
-                    // Fijar / Desfijar
-                    Rectangle {
-                        implicitHeight: Math.round(Theme.launcherDetailButtonHeight * Config.uiScale)
-                        implicitWidth: Math.round(pinBtnRow.implicitWidth + Math.round(22 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: pinBtnMouse.containsMouse
-                            ? Theme.launcherTileHoverBg
-                            : (root.currentIsPinned ? Theme.launcherTileSelectedBg : Theme.launcherChipBg)
-                        border.width: Theme.borderWidth
-                        border.color: root.currentIsPinned
-                            ? Theme.launcherTileSelectedBorder
-                            : Theme.launcherChipBorder
+                    // Descripción completa
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        horizontalAlignment: Text.AlignHCenter
+                        text: (root.currentApp && root.currentApp.subtitle && root.currentApp.subtitle.length > 0)
+                            ? String(root.currentApp.subtitle)
+                            : "Aplicación del sistema"
+                        renderType: Text.NativeRendering
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 4
+                        elide: Text.ElideRight
+                    }
 
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
+                    // Botones de acción principales (Abrir + Fijar/Desfijar)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: root.detailButtonHeight
+                        Layout.maximumHeight: root.detailButtonHeight
+                        Layout.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                        // Abrir (color acento)
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: false
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: root.detailButtonHeight
+                            Layout.maximumHeight: root.detailButtonHeight
+                            implicitHeight: root.detailButtonHeight
+                            radius: Math.round(height / 2)
+                            color: openBtnMouse.containsMouse
+                                ? Theme.accentSoft
+                                : Theme.surfaceAccent
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
+
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                LauncherGlyph {
+                                    name: "launch"
+                                    filled: true
+                                    size: Math.round(11 * Config.uiScale)
+                                    strokeColor: Theme.textInverse
+                                }
+
+                                Text {
+                                    text: "Abrir"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textInverse
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: openBtnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.itemActivated(root.currentApp)
+                            }
                         }
 
+                        // Fijar / Desfijar
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: false
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: root.detailButtonHeight
+                            Layout.maximumHeight: root.detailButtonHeight
+                            implicitHeight: root.detailButtonHeight
+                            radius: Math.round(height / 2)
+                            color: pinBtnMouse.containsMouse
+                                ? Theme.launcherTileHoverBg
+                                : (root.currentIsPinned ? Theme.launcherTileSelectedBg : Theme.launcherChipBg)
+                            border.width: Theme.borderWidth
+                            border.color: root.currentIsPinned
+                                ? Theme.launcherTileSelectedBorder
+                                : Theme.launcherChipBorder
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
+
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                LauncherGlyph {
+                                    name: "pin"
+                                    filled: root.currentIsPinned
+                                    size: Math.round(12 * Config.uiScale)
+                                    strokeColor: root.currentIsPinned ? Theme.surfaceAccent : Theme.textSecondary
+                                }
+
+                                Text {
+                                    text: root.currentIsPinned ? "Desfijar" : "Fijar"
+                                    renderType: Text.NativeRendering
+                                    color: root.currentIsPinned ? Theme.surfaceAccent : Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: pinBtnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.currentApp)
+                                        root.pinToggled(root.currentApp.id);
+                                }
+                            }
+                        }
+                    }
+
+                    // Acción secundaria: Ocultar / Mostrar
+                    Rectangle {
+                        readonly property int hideBtnH: Math.round(28 * Config.uiScale)
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: hideBtnH
+                        Layout.maximumHeight: hideBtnH
+                        implicitHeight: hideBtnH
+                        radius: Math.round(height / 2)
+                        color: hideBtnMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent
+
                         RowLayout {
-                            id: pinBtnRow
                             anchors.centerIn: parent
-                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
                             LauncherGlyph {
-                                name: "pin"
-                                filled: root.currentIsPinned
-                                size: Math.round(12 * Config.uiScale)
-                                strokeColor: root.currentIsPinned ? Theme.surfaceAccent : Theme.textSecondary
+                                name: root.currentIsHidden ? "eye" : "eye_off"
+                                size: Math.round(11 * Config.uiScale)
+                                strokeColor: hideBtnMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
                             }
 
                             Text {
-                                text: root.currentIsPinned ? "Desfijar" : "Fijar"
+                                text: root.currentIsHidden ? "Mostrar" : "Ocultar"
                                 renderType: Text.NativeRendering
-                                color: root.currentIsPinned ? Theme.surfaceAccent : Theme.textPrimary
+                                color: hideBtnMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
                                 font.family: Theme.fontFamily
-                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                font.weight: Font.Medium
+                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                elide: Text.ElideRight
                             }
                         }
 
                         MouseArea {
-                            id: pinBtnMouse
+                            id: hideBtnMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (root.currentApp)
-                                    root.pinToggled(root.currentApp.id);
+                                    root.hideToggled(root.currentApp.id);
                             }
-                        }
-                    }
-                }
-
-                // Acción secundaria discreta: Ocultar / Mostrar
-                Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    implicitHeight: Math.round(26 * Config.uiScale)
-                    implicitWidth: Math.round(hideBtnRow.implicitWidth + Math.round(16 * Config.uiScale))
-                    radius: Theme.radiusPill
-                    color: hideBtnMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent
-
-                    RowLayout {
-                        id: hideBtnRow
-                        anchors.centerIn: parent
-                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                        LauncherGlyph {
-                            name: root.currentIsHidden ? "eye" : "eye_off"
-                            size: Math.round(11 * Config.uiScale)
-                            strokeColor: hideBtnMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
-                        }
-
-                        Text {
-                            text: root.currentIsHidden ? "Mostrar en la lista" : "Ocultar aplicación"
-                            renderType: Text.NativeRendering
-                            color: hideBtnMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                        }
-                    }
-
-                    MouseArea {
-                        id: hideBtnMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (root.currentApp)
-                                root.hideToggled(root.currentApp.id);
                         }
                     }
                 }
