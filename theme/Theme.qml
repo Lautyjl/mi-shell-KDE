@@ -221,18 +221,102 @@ Singleton {
     readonly property int launcherWallpaperGridColumns: 3
     readonly property int launcherWallpaperCardSpacing: 10
     readonly property int launcherWallpaperCardFooterHeight: 28
-    readonly property color launcherBackdrop: Qt.rgba(background.r, background.g, background.b, 0.56)
-    readonly property color launcherTabTrackBg: Qt.rgba(background.r, background.g, background.b, 0.44)
-    readonly property color launcherShadowRing: Qt.rgba(background.r, background.g, background.b, 0.36)
-    readonly property color launcherRowHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.055)
+    readonly property color launcherSurfaceBg: Qt.rgba(
+        surface.r,
+        surface.g,
+        surface.b,
+        Math.min(0.98, Math.max(0.86, panelOpacity + 0.12))
+    )
+    readonly property color launcherBackdrop: Qt.rgba(background.r, background.g, background.b, 0.64)
+    readonly property color launcherTabTrackBg: Qt.rgba(background.r, background.g, background.b, 0.48)
+    readonly property color launcherShadowRing: Qt.rgba(background.r, background.g, background.b, 0.42)
+    readonly property color launcherRowHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.06)
     readonly property color launcherSearchBg: Qt.rgba(
         surfaceElevated.r,
         surfaceElevated.g,
         surfaceElevated.b,
-        Math.min(0.96, Math.max(0.58, panelOpacity * 0.90))
+        Math.min(0.98, Math.max(0.76, panelOpacity + 0.04))
     )
-    readonly property color launcherKeycapBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.08)
-    readonly property color launcherFooterBg: Qt.rgba(background.r, background.g, background.b, 0.28)
+    readonly property color launcherKeycapBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.085)
+    readonly property color launcherFooterBg: Qt.rgba(background.r, background.g, background.b, 0.34)
+    readonly property color launcherBadgeBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.07)
+
+    // Launcher modo Pantalla completa (v1.2.0)
+    readonly property real launcherFullscreenBackdropOpacity: 0.88
+    readonly property color launcherFullscreenBackdrop: Qt.rgba(
+        background.r,
+        background.g,
+        background.b,
+        launcherFullscreenBackdropOpacity
+    )
+    readonly property color launcherFullscreenHaloColor: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.095)
+    readonly property color launcherFullscreenHaloMidColor: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.032)
+    readonly property color launcherFullscreenSearchBg: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        0.90
+    )
+    readonly property color launcherFullscreenIconPlateBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.055)
+    readonly property color launcherFullscreenIconPlateBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.095)
+    readonly property color launcherFullscreenTileHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.07)
+    readonly property color launcherFullscreenTileSelectedBg: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        0.94
+    )
+    readonly property color launcherFullscreenPinnedBg: Qt.rgba(
+        surface.r,
+        surface.g,
+        surface.b,
+        0.52
+    )
+    readonly property color launcherFullscreenDetailBarBg: Qt.rgba(
+        surfaceElevated.r,
+        surfaceElevated.g,
+        surfaceElevated.b,
+        0.68
+    )
+    readonly property color launcherFullscreenSeparator: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
+    readonly property int launcherFullscreenStageMaxWidth: 1180
+    readonly property int launcherFullscreenStageMarginV: 42
+    readonly property int launcherFullscreenSearchWidth: 620
+    readonly property int launcherFullscreenSearchHeight: 52
+    readonly property int launcherFullscreenSearchFontSize: 16
+    readonly property int launcherFullscreenTabTrackWidth: 500
+    readonly property int launcherFullscreenTabTrackHeight: 38
+    readonly property int launcherFullscreenTabItemHeight: 30
+    readonly property int launcherFullscreenAppColumns: 6
+    readonly property int launcherFullscreenAppColumnsCompact: 5
+    readonly property int launcherFullscreenAppWideThreshold: 920
+    readonly property int launcherFullscreenAppIconSize: 56
+    readonly property int launcherFullscreenAppPlateSize: 78
+    readonly property int launcherFullscreenAppPlateRadius: 18
+    readonly property int launcherFullscreenAppCellHeight: 134
+    readonly property int launcherFullscreenAppCardRadius: 14
+    readonly property int launcherFullscreenAppCardGap: 10
+    readonly property real launcherFullscreenAppCardHoverScale: 1.04
+    readonly property int launcherFullscreenAppCardAnimMs: animationsEnabled ? 120 : 0
+    readonly property int launcherFullscreenPinnedIconSize: 38
+    readonly property int launcherFullscreenPinnedPlateSize: 54
+    readonly property int launcherFullscreenPinnedCellWidth: 104
+    readonly property int launcherFullscreenPinnedCellHeight: 88
+    readonly property int launcherFullscreenClipboardColumns: 2
+    readonly property int launcherFullscreenClipboardCellHeight: 114
+    readonly property int launcherFullscreenClipboardCardGap: 12
+    readonly property int launcherFullscreenEmojiColumnsMin: 10
+    readonly property int launcherFullscreenEmojiColumnsMax: 12
+    readonly property int launcherFullscreenEmojiCellSize: 58
+    readonly property int launcherFullscreenEmojiFontSize: 28
+    readonly property int launcherFullscreenEmojiPreviewHeight: 48
+    readonly property int launcherFullscreenWallpaperColumns: 4
+    readonly property int launcherFullscreenWallpaperCardSpacing: 14
+    readonly property int launcherFullscreenWallpaperCardFooterHeight: 34
+    readonly property int launcherFullscreenWallpaperPreviewHeight: 44
+    readonly property int launcherFullscreenDetailBarHeight: 44
+    readonly property int launcherFullscreenOpenAnimMs: animationsEnabled ? 150 : 0
+    readonly property int launcherFullscreenCloseAnimMs: animationsEnabled ? 110 : 0
     readonly property int dockButtonSize: 46
     readonly property int dockIconSize: 34
     readonly property int dockPadding: 6
