@@ -33,6 +33,8 @@ Singleton {
     property int thumbsGenerated: 0
     property bool _pendingRescan: false
 
+    signal wallpaperApplied(string path, string name)
+
     readonly property string _scanScript: [
         "import hashlib, json, os, re, shutil, subprocess, sys, urllib.parse",
         "",
@@ -373,8 +375,9 @@ Singleton {
         interval: 650
         repeat: false
         onTriggered: {
-            // Reanaliza el fondo recién aplicado para actualizar la paleta "dynamic" al instante
-            WallpaperThemeService.refresh(true);
+            // Reanaliza el fondo recién aplicado solo si la paleta "dynamic" está activa
+            if (Config.colorPreset === "dynamic")
+                WallpaperThemeService.refresh(true);
         }
     }
 
@@ -397,15 +400,32 @@ Singleton {
         scanProcess.running = true;
     }
 
-    function filter(typeFilter) {
+    function _normalizeText(raw) {
+        return String(raw || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .trim();
+    }
+
+    function filter(typeFilter, query) {
         const mode = String(typeFilter || "all");
+        const q = root._normalizeText(query);
         const list = root.items || [];
-        if (mode === "all")
+        if (mode === "all" && q.length === 0)
             return list;
         const out = [];
         for (let i = 0; i < list.length; i++) {
-            if (list[i].type === mode)
-                out.push(list[i]);
+            const it = list[i];
+            if (mode !== "all" && it.type !== mode)
+                continue;
+            if (q.length > 0) {
+                const hayName = root._normalizeText(it.name);
+                const hayFile = root._normalizeText(it.fileName);
+                if (hayName.indexOf(q) === -1 && hayFile.indexOf(q) === -1)
+                    continue;
+            }
+            out.push(it);
         }
         return out;
     }
@@ -486,8 +506,18 @@ Singleton {
             root.currentType = String(data.type || "");
             root._updateActiveFlags(root.currentPath);
             root.errorMessage = "";
+            let appliedName = "";
+            const list = root.items || [];
+            for (let i = 0; i < list.length; i++) {
+                if (list[i].path === root.currentPath) {
+                    appliedName = String(list[i].name || list[i].fileName || "");
+                    break;
+                }
+            }
+            root.wallpaperApplied(root.currentPath, appliedName);
             // Actualiza inmediatamente la paleta dinámica (si está activa)
-            themeSyncTimer.restart();
+            if (Config.colorPreset === "dynamic")
+                themeSyncTimer.restart();
         } catch (err) {
             root.errorMessage = "Respuesta inválida al aplicar el fondo.";
         }
