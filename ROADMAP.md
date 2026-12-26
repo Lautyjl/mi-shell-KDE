@@ -126,3 +126,20 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
   - Detecta automáticamente la carpeta activa de `luisbocanegra.smart.video.wallpaper.reborn` junto con `Config.wallpaperDirectories`, con filtros **Todos / Videos / Imágenes**.
   - Miniaturas `320×180` cacheadas en `~/.cache/mi-shell-KDE/wallpaper-thumbs/` (`ffmpeg` para videos solo la primera vez, Pillow para imágenes, carga asíncrona y 0% CPU en reposo).
   - Aplicación vía `qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript` respetando el formato exacto de `VideoUrls` (v2.18.0) para videos y `org.kde.image` para imágenes, disparando `WallpaperThemeService.refresh(true)` al instante para actualizar la paleta `"dynamic"`.
+
+## Rediseño de Configuración — `v1.0.1` (Completada)
+- **Panel de Configuración centrado (`modules/settings/`):** ventana de 2 columnas con barra lateral de categorías (*Apariencia*, *Interfaz y Barra*, *Hub y Clima*, *Integraciones y Fondos*), tarjetas cristalinas (`SettingsCard.qml`, `SettingsRow.qml`, `SettingsButton.qml`, `SettingsSegmented.qml`), indicadores de acento y confirmación de reseteo en 2 pasos.
+
+## Launcher pulido y Selector de Fondos unificado — `v1.1.0` (Completada)
+- **4.ª pestaña Fondos en el Launcher (`Launcher.qml` + `LauncherGlyph.qml` + `WallpaperPickerService.qml`):**
+  - Integración completa del selector de fondos junto a **Apps**, **Portapapeles** y **Emojis** (`Tab` / `Shift+Tab` ciclan entre las 4 pestañas) reutilizando `WallpaperPickerService.qml` sin duplicar escaneos ni cachés.
+  - Búsqueda en tiempo real por nombre de archivo (`WallpaperPickerService.filter(typeFilter, query)` insensible a mayúsculas y tildes), filtros compactos (`Todos` / `Videos` / `Imágenes`) y botón **Reescanear**.
+  - Grilla 16:9 con carga asíncrona (`asynchronous: true`), badges `VIDEO`/`IMG`, borde e insignia `Activo`, navegación completa por teclado (`↑↓←→`, `Re Pág`/`Av Pág`, `Enter`), vista previa inferior, aviso discreto `Fondo aplicado` sin cerrar la ventana y actualización de `WallpaperThemeService` solo cuando la paleta `"dynamic"` está activa.
+- **Unificación de IPC y menos ventanas en RAM (`shell.qml` + `ControlCenter.qml`):**
+  - Retirada la instancia duplicada de `WallpaperPicker` de `shell.qml`.
+  - Añadido `launcher openWallpapers`; el botón **Fondos** de `ControlCenter.qml` y el IPC `wallpaper toggle` / `open` / `close` redirigen directo a la pestaña **Fondos** del Launcher.
+- **Pulido visual coherente con `Settings.qml` (`theme/Theme.qml` + `Launcher.qml`):**
+  - Tarjeta más espaciosa que se adapta con fluidez a la grilla de Fondos, halo exterior sutil, brillo interior superior (`glassInnerHighlight`), barra de búsqueda protagonista con botón `×` de limpieza y selector segmentado tipo píldora para las 4 pestañas.
+  - Filas de Apps con mejor respiro e indicador vertical de acento, ítems de Portapapeles estilo tarjeta, barra de categorías limpia en Emojis y pie de ayuda contextual con atajos.
+  - Preservado el antirrebote de `Meta` (`_lastMetaCloseMs` / `_openedAtMs`), cancelación en combos (`Meta+L`, etc.) y blindaje `Variants` de Wayland.
+  - Auditado con `0` colores/fuentes hardcodeados en `modules/launcher/`, `31/31` textos con `Text.NativeRendering`, `0` errores/warnings QML y consumo de memoria estable (~130 MB cgroup con todas las pestañas ejercitadas).
