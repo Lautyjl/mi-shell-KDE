@@ -392,12 +392,11 @@ Singleton {
     readonly property int settingsScrollBarWidth: 4
     readonly property real settingsBackdropOpacity: 0.56
     readonly property color settingsBackdrop: Qt.rgba(background.r, background.g, background.b, settingsBackdropOpacity)
-    readonly property color settingsSidebarBackground: Qt.rgba(
-        background.r,
-        background.g,
-        background.b,
-        Math.min(0.96, Math.max(0.58, panelOpacity * 0.86))
-    )
+    readonly property color settingsCardBg: launcherCardBg
+    readonly property color settingsCardBorder: launcherCardBorder
+    readonly property color settingsCardInnerTop: launcherCardInnerTop
+    readonly property color settingsSectionBg: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.97)
+    readonly property color settingsSidebarBackground: launcherRailBg
     readonly property color settingsRowHover: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.05)
     readonly property color settingsSegmentTrackBg: Qt.rgba(background.r, background.g, background.b, 0.42)
     readonly property color settingsBadgeBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.08)
@@ -539,6 +538,11 @@ Singleton {
     readonly property int hubToggleHeight: 58
     readonly property int hubActionRowHeight: 40
     readonly property int hubDeviceRowHeight: 34
+    readonly property int hubAudioCardPadding: 12
+    readonly property int hubAudioHeaderHeight: 28
+    readonly property int hubValueBadgeWidth: 42
+    readonly property int hubQuickActionHeight: 46
+    readonly property int hubObsBarHeight: 56
     readonly property int hubObsCardButtonHeight: 28
     readonly property int hubEmptyIconSize: 26
     readonly property int hubShadowPadOuterX: 14
