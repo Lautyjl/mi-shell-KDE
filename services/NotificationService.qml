@@ -338,6 +338,16 @@ Singleton {
         root.timerTick = root.timerTick + 1;
     }
 
+    function popupRemainingMs(entryId) {
+        const st = root._popupTimers[entryId];
+        if (!st || st.totalMs <= 0)
+            return 0;
+        if (st.paused)
+            return Math.max(0, Math.round(st.remainingMs));
+        const sinceLastTick = root._lastTickMs > 0 ? Math.max(0, Date.now() - root._lastTickMs) : 0;
+        return Math.max(0, Math.round(st.remainingMs - sinceLastTick));
+    }
+
     function popupProgress(entryId) {
         const _tick = root.timerTick;
         const st = root._popupTimers[entryId];

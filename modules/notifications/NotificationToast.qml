@@ -16,12 +16,40 @@ Rectangle {
     readonly property int baseTimeoutMs: Number(root.notificationData.timeoutMs || 0)
     readonly property bool autoExpire: root.baseTimeoutMs > 0
     readonly property bool hasActions: Array.isArray(root.notificationData.actions) && root.notificationData.actions.length > 0
-    readonly property real progress: NotificationService.popupProgress(root.entryId)
-    readonly property bool isPaused: hoverHandler.hovered || NotificationService.popupIsHovered(root.entryId)
+    readonly property bool isPaused: hoverHandler.hovered
+    readonly property string progressKey: [
+        root.entryId,
+        root.baseTimeoutMs,
+        String(root.notificationData.timestamp || 0),
+        String(root.notificationData.summary || ""),
+        String(root.notificationData.body || "")
+    ].join("|")
 
     property int _lastEntryId: -1
     property bool _wasHovered: false
+    property bool _progressPendingStart: false
     property real enterProgress: 0.0
+
+    function _syncProgressAnimation() {
+        progressAnim.stop();
+        root._progressPendingStart = false;
+        if (!root.autoExpire || root.baseTimeoutMs <= 0) {
+            progressScale.xScale = 0.0;
+            return;
+        }
+        const remaining = NotificationService.popupRemainingMs(root.entryId);
+        const startRatio = Math.max(0.0, Math.min(1.0, remaining / root.baseTimeoutMs));
+        progressScale.xScale = startRatio;
+        if (remaining > 0) {
+            progressAnim.from = startRatio;
+            progressAnim.to = 0.0;
+            progressAnim.duration = Math.max(1, remaining);
+            if (root.isPaused)
+                root._progressPendingStart = true;
+            else
+                progressAnim.start();
+        }
+    }
 
     Component.onCompleted: {
         root._lastEntryId = root.entryId;
@@ -30,9 +58,11 @@ Rectangle {
             root._wasHovered = true;
             NotificationService.setPopupHovered(root.entryId, true);
         }
+        root._syncProgressAnimation();
     }
 
     Component.onDestruction: {
+        progressAnim.stop();
         if (root._wasHovered && root._lastEntryId >= 0)
             NotificationService.setPopupHovered(root._lastEntryId, false);
     }
@@ -44,6 +74,22 @@ Rectangle {
         root._wasHovered = hoverHandler.hovered;
         if (hoverHandler.hovered)
             NotificationService.setPopupHovered(root.entryId, true);
+    }
+
+    onProgressKeyChanged: {
+        root._syncProgressAnimation();
+    }
+
+    onIsPausedChanged: {
+        if (root.isPaused) {
+            if (progressAnim.running && !progressAnim.paused)
+                progressAnim.pause();
+        } else if (root._progressPendingStart && root.autoExpire) {
+            root._progressPendingStart = false;
+            progressAnim.start();
+        } else if (progressAnim.paused) {
+            progressAnim.resume();
+        }
     }
 
     Behavior on enterProgress {
@@ -282,12 +328,26 @@ Rectangle {
         color: Theme.glassTrackBackground
 
         Rectangle {
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            width: Math.round(parent.width * root.progress)
+            id: progressFill
+            anchors.fill: parent
             color: root.isCritical ? Theme.danger : Theme.surfaceAccent
             opacity: root.isPaused ? Theme.mutedOpacity : 0.72
+            transform: Scale {
+                id: progressScale
+                origin.x: 0
+                origin.y: 0
+                xScale: 1.0
+            }
+
+            NumberAnimation {
+                id: progressAnim
+                target: progressScale
+                property: "xScale"
+                from: 1.0
+                to: 0.0
+                duration: Math.max(1, root.baseTimeoutMs)
+                easing.type: Easing.Linear
+            }
         }
     }
 }

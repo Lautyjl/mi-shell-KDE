@@ -25,8 +25,10 @@ PanelWindow {
     property int selectedIndex: 0
     property bool confirmClearClipboard: false
     property double _openedAtMs: 0
+    property double _lastMetaCloseMs: 0
     property bool _metaOnlyPressed: false
     readonly property int _metaGraceMs: 180
+    readonly property int _metaCloseCooldownMs: 350
 
     readonly property var results: {
         const q = searchInput ? searchInput.text : "";
@@ -75,6 +77,10 @@ PanelWindow {
         return false;
     }
 
+    function _isInMetaCloseCooldown() {
+        return root._lastMetaCloseMs > 0 && (Date.now() - root._lastMetaCloseMs) < root._metaCloseCooldownMs;
+    }
+
     function _handleMetaKeyRelease(event) {
         if (!root.open) {
             root._metaOnlyPressed = false;
@@ -85,6 +91,7 @@ PanelWindow {
         const shouldClose = root._metaOnlyPressed && (Date.now() - root._openedAtMs >= root._metaGraceMs);
         root._metaOnlyPressed = false;
         if (shouldClose) {
+            root._lastMetaCloseMs = Date.now();
             root.close();
             event.accepted = true;
             return true;
@@ -94,6 +101,8 @@ PanelWindow {
 
     function openWithTab(tabName) {
         if (!root.targetScreen)
+            return;
+        if (!root.open && root._isInMetaCloseCooldown())
             return;
         root.activeTab = (tabName === "clipboard") ? "clipboard" : "apps";
         root.confirmClearClipboard = false;
@@ -126,10 +135,13 @@ PanelWindow {
     }
 
     function toggle() {
-        if (root.open)
+        if (root.open) {
             root.close();
-        else
-            root.openLauncher();
+            return;
+        }
+        if (root._isInMetaCloseCooldown())
+            return;
+        root.openLauncher();
     }
 
     function switchTab(tabName) {
