@@ -56,11 +56,28 @@ Canvas {
             break;
 
         case "apps":
+        case "grid":
             ctx.beginPath();
             ctx.roundedRect(2.2, 2.2, 4.6, 4.6, 1.2, 1.2);
             ctx.roundedRect(9.2, 2.2, 4.6, 4.6, 1.2, 1.2);
             ctx.roundedRect(2.2, 9.2, 4.6, 4.6, 1.2, 1.2);
             ctx.roundedRect(9.2, 9.2, 4.6, 4.6, 1.2, 1.2);
+            ctx.stroke();
+            break;
+
+        case "list":
+            ctx.beginPath();
+            ctx.arc(3.0, 4.0, 0.9, 0, Math.PI * 2);
+            ctx.arc(3.0, 8.0, 0.9, 0, Math.PI * 2);
+            ctx.arc(3.0, 12.0, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(6.0, 4.0);
+            ctx.lineTo(13.6, 4.0);
+            ctx.moveTo(6.0, 8.0);
+            ctx.lineTo(13.6, 8.0);
+            ctx.moveTo(6.0, 12.0);
+            ctx.lineTo(11.4, 12.0);
             ctx.stroke();
             break;
 
@@ -172,33 +189,161 @@ Canvas {
             ctx.stroke();
             break;
 
-        case "expand":
+        case "launch":
             ctx.beginPath();
-            ctx.moveTo(9.4, 2.8);
-            ctx.lineTo(13.2, 2.8);
-            ctx.lineTo(13.2, 6.6);
-            ctx.moveTo(13.0, 3.0);
-            ctx.lineTo(9.0, 7.0);
-            ctx.moveTo(6.6, 13.2);
-            ctx.lineTo(2.8, 13.2);
-            ctx.lineTo(2.8, 9.4);
-            ctx.moveTo(3.0, 13.0);
-            ctx.lineTo(7.0, 9.0);
+            ctx.moveTo(4.2, 3.2);
+            ctx.lineTo(12.8, 8.0);
+            ctx.lineTo(4.2, 12.8);
+            ctx.closePath();
+            if (root.filled)
+                ctx.fill();
+            else
+                ctx.stroke();
+            break;
+
+        case "eye":
+            ctx.beginPath();
+            ctx.moveTo(1.8, 8.0);
+            ctx.quadraticCurveTo(8.0, 2.2, 14.2, 8.0);
+            ctx.quadraticCurveTo(8.0, 13.8, 1.8, 8.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 2.1, 0, Math.PI * 2);
             ctx.stroke();
             break;
 
-        case "collapse":
+        case "eye_off":
             ctx.beginPath();
-            ctx.moveTo(13.2, 2.8);
-            ctx.lineTo(9.2, 6.8);
-            ctx.moveTo(9.2, 3.2);
-            ctx.lineTo(9.2, 6.8);
-            ctx.lineTo(12.8, 6.8);
-            ctx.moveTo(2.8, 13.2);
-            ctx.lineTo(6.8, 9.2);
-            ctx.moveTo(6.8, 12.8);
-            ctx.lineTo(6.8, 9.2);
-            ctx.lineTo(3.2, 9.2);
+            ctx.moveTo(1.8, 8.0);
+            ctx.quadraticCurveTo(8.0, 2.2, 14.2, 8.0);
+            ctx.quadraticCurveTo(8.0, 13.8, 1.8, 8.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.8, 2.8);
+            ctx.lineTo(13.2, 13.2);
+            ctx.stroke();
+            break;
+
+        case "clock":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 5.6, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8.0, 4.6);
+            ctx.lineTo(8.0, 8.2);
+            ctx.lineTo(10.6, 9.8);
+            ctx.stroke();
+            break;
+
+        // Glifos del rail vertical de categorías
+        case "cat_internet":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 5.6, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(5.3, 2.4, 5.4, 11.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.6, 6.2);
+            ctx.lineTo(13.4, 6.2);
+            ctx.moveTo(2.6, 9.8);
+            ctx.lineTo(13.4, 9.8);
+            ctx.stroke();
+            break;
+
+        case "cat_games":
+            ctx.beginPath();
+            ctx.roundedRect(1.8, 4.2, 12.4, 7.6, 3.2, 3.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(5.2, 6.6);
+            ctx.lineTo(5.2, 9.4);
+            ctx.moveTo(3.8, 8.0);
+            ctx.lineTo(6.6, 8.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(10.4, 7.2, 0.7, 0, Math.PI * 2);
+            ctx.arc(11.9, 8.8, 0.7, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+
+        case "cat_dev":
+            ctx.beginPath();
+            ctx.moveTo(5.6, 4.4);
+            ctx.lineTo(2.2, 8.0);
+            ctx.lineTo(5.6, 11.6);
+            ctx.moveTo(10.4, 4.4);
+            ctx.lineTo(13.8, 8.0);
+            ctx.lineTo(10.4, 11.6);
+            ctx.moveTo(9.0, 3.2);
+            ctx.lineTo(7.0, 12.8);
+            ctx.stroke();
+            break;
+
+        case "cat_media":
+            ctx.beginPath();
+            ctx.roundedRect(2.0, 3.0, 12.0, 10.0, 2.2, 2.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(6.6, 5.6);
+            ctx.lineTo(10.8, 8.0);
+            ctx.lineTo(6.6, 10.4);
+            ctx.closePath();
+            ctx.stroke();
+            break;
+
+        case "cat_office":
+            ctx.beginPath();
+            ctx.roundedRect(3.2, 2.2, 9.6, 11.6, 1.5, 1.5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(5.6, 5.6);
+            ctx.lineTo(10.4, 5.6);
+            ctx.moveTo(5.6, 8.2);
+            ctx.lineTo(10.4, 8.2);
+            ctx.moveTo(5.6, 10.8);
+            ctx.lineTo(8.8, 10.8);
+            ctx.stroke();
+            break;
+
+        case "cat_graphics":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 5.6, Math.PI * 0.35, Math.PI * 1.95, false);
+            ctx.quadraticCurveTo(9.6, 8.8, 9.4, 13.0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(5.6, 5.8, 0.85, 0, Math.PI * 2);
+            ctx.arc(9.2, 5.2, 0.85, 0, Math.PI * 2);
+            ctx.arc(5.2, 9.4, 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+
+        case "cat_system":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 2.2, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 4.6, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let i = 0; i < 8; i++) {
+                const a = (Math.PI * 2 * i) / 8;
+                ctx.beginPath();
+                ctx.moveTo(8.0 + Math.cos(a) * 4.6, 8.0 + Math.sin(a) * 4.6);
+                ctx.lineTo(8.0 + Math.cos(a) * 6.2, 8.0 + Math.sin(a) * 6.2);
+                ctx.stroke();
+            }
+            break;
+
+        case "cat_utility":
+            ctx.beginPath();
+            ctx.moveTo(8.0, 2.2);
+            ctx.lineTo(13.6, 8.0);
+            ctx.lineTo(8.0, 13.8);
+            ctx.lineTo(2.4, 8.0);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 1.5, 0, Math.PI * 2);
             ctx.stroke();
             break;
         }

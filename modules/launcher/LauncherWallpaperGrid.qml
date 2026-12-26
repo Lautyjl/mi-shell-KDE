@@ -9,24 +9,14 @@ Item {
 
     property var model: []
     property int selectedIndex: 0
-    property bool fullscreen: false
 
     signal indexHovered(int index)
     signal itemActivated(var item)
 
-    readonly property int columns: root.fullscreen
-        ? Theme.launcherFullscreenWallpaperColumns
-        : Math.max(2, Theme.launcherWallpaperGridColumns)
-
-    readonly property int cardGap: Math.round(
-        (root.fullscreen ? Theme.launcherFullscreenWallpaperCardSpacing : Theme.launcherWallpaperCardSpacing) * Config.uiScale
-    )
-    readonly property int cardFooterHeight: Math.round(
-        (root.fullscreen ? Theme.launcherFullscreenWallpaperCardFooterHeight : Theme.launcherWallpaperCardFooterHeight) * Config.uiScale
-    )
-    readonly property int previewHeight: Math.round(
-        (root.fullscreen ? Theme.launcherFullscreenWallpaperPreviewHeight : Theme.launcherWallpaperPreviewHeight) * Config.uiScale
-    )
+    readonly property int columns: Theme.launcherWallpaperGridColumns
+    readonly property int cardGap: Math.round(Theme.launcherWallpaperCardSpacing * Config.uiScale)
+    readonly property int cardFooterHeight: Math.round(Theme.launcherWallpaperCardFooterHeight * Config.uiScale)
+    readonly property int previewHeight: Math.round(Theme.launcherWallpaperPreviewHeight * Config.uiScale)
 
     readonly property var selectedWallpaperItem: {
         if (!root.model || root.model.length === 0)
@@ -37,11 +27,6 @@ Item {
 
     function resetScroll() {
         wallpaperGrid.positionViewAtBeginning();
-    }
-
-    function positionAtIndex(idx) {
-        if (idx >= 0 && idx < wallpaperGrid.count)
-            wallpaperGrid.positionViewAtIndex(idx, GridView.Contain);
     }
 
     function moveVertical(step) {
@@ -81,7 +66,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.columns))
         cellHeight: {
-            const cw = Math.max(Math.round(100 * Config.uiScale), cellWidth - root.cardGap);
+            const cw = Math.max(Math.round(120 * Config.uiScale), cellWidth - root.cardGap);
             const thumbH = Math.round(cw * 9 / 16);
             return thumbH + root.cardFooterHeight + root.cardGap;
         }
@@ -104,13 +89,13 @@ Item {
                 id: wallCard
                 anchors.fill: parent
                 anchors.margins: Math.round(root.cardGap / 2)
-                radius: root.fullscreen ? Theme.radiusLg : Theme.radiusMd
+                radius: Theme.radiusMd
                 clip: true
-                scale: (root.fullscreen && Theme.animationsEnabled && (wallSlot.isSelected || wallSlot.isHovered))
-                    ? 1.03
+                scale: (Theme.animationsEnabled && (wallSlot.isSelected || wallSlot.isHovered))
+                    ? 1.02
                     : 1.0
                 z: (wallSlot.isSelected || wallSlot.isHovered) ? 2 : 0
-                color: Theme.glassCardBackground
+                color: Theme.launcherDetailBg
                 border.width: (wallSlot.isActive || wallSlot.isSelected)
                     ? Math.round(2 * Config.uiScale)
                     : Theme.borderWidth
@@ -119,12 +104,12 @@ Item {
                         return Theme.surfaceAccent;
                     if (wallSlot.isSelected || wallSlot.isHovered)
                         return Theme.accentBorder;
-                    return Theme.glassBorderSubtle;
+                    return Theme.launcherDivider;
                 }
 
                 Behavior on scale {
                     NumberAnimation {
-                        duration: Theme.launcherFullscreenAppCardAnimMs
+                        duration: Theme.launcherTileAnimMs
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -133,7 +118,6 @@ Item {
                     anchors.fill: parent
                     spacing: 0
 
-                    // Miniatura 16:9 con carga asíncrona
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -141,7 +125,7 @@ Item {
 
                         Rectangle {
                             anchors.fill: parent
-                            color: Theme.glassOverlayBackground
+                            color: Theme.launcherRailBg
                         }
 
                         Image {
@@ -175,7 +159,7 @@ Item {
                             radius: Theme.radiusSm
                             color: Theme.wallpaperBadgeBg
                             border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
+                            border.color: Theme.launcherDivider
 
                             Text {
                                 id: typeBadgeText
@@ -226,13 +210,12 @@ Item {
                         }
                     }
 
-                    // Pie de tarjeta con nombre
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: root.cardFooterHeight
                         color: (wallSlot.isSelected || wallSlot.isHovered)
-                            ? Theme.glassCardHoverBackground
-                            : Theme.glassCardBackground
+                            ? Theme.launcherTileHoverBg
+                            : Theme.launcherDetailBg
 
                         Text {
                             anchors.fill: parent
@@ -243,7 +226,7 @@ Item {
                             renderType: Text.NativeRendering
                             color: (wallSlot.isActive || wallSlot.isSelected) ? Theme.textPrimary : Theme.textSecondary
                             font.family: Theme.fontFamily
-                            font.pixelSize: Math.round((root.fullscreen ? Theme.fontSizeSm : Theme.fontSizeXs) * Config.uiScale)
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                             font.weight: (wallSlot.isActive || wallSlot.isSelected) ? Font.DemiBold : Font.Normal
                             elide: Text.ElideRight
                         }
@@ -272,15 +255,15 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: root.previewHeight
-        radius: root.fullscreen ? Theme.radiusLg : Theme.radiusMd
-        color: root.fullscreen ? Theme.launcherFullscreenDetailBarBg : Theme.glassCardBackground
+        radius: Theme.radiusMd
+        color: Theme.launcherDetailBg
         border.width: Theme.borderWidth
-        border.color: Theme.glassBorderSubtle
+        border.color: Theme.launcherDivider
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Math.round((root.fullscreen ? Theme.spacingLg : Theme.spacingMd) * Config.uiScale)
-            anchors.rightMargin: Math.round((root.fullscreen ? Theme.spacingLg : Theme.spacingMd) * Config.uiScale)
+            anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+            anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
             LauncherGlyph {
@@ -297,7 +280,7 @@ Item {
                 renderType: Text.NativeRendering
                 color: Theme.textPrimary
                 font.family: Theme.fontFamily
-                font.pixelSize: Math.round((root.fullscreen ? Theme.fontSizeMd : Theme.fontSizeSm) * Config.uiScale)
+                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
                 font.weight: Font.Medium
                 elide: Text.ElideRight
             }
@@ -314,16 +297,16 @@ Item {
             }
 
             Rectangle {
-                implicitHeight: Math.round((root.fullscreen ? 24 : 20) * Config.uiScale)
+                implicitHeight: Math.round(22 * Config.uiScale)
                 implicitWidth: Math.round(wpStatusText.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
                 radius: Theme.radiusPill
                 color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
                     ? Theme.accentSubtle
                     : Theme.launcherKeycapBg
-                border.width: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
-                    ? Theme.borderWidth
-                    : 0
-                border.color: Theme.accentBorder
+                border.width: Theme.borderWidth
+                border.color: (root.selectedWallpaperItem && root.selectedWallpaperItem.isActive)
+                    ? Theme.accentBorder
+                    : Theme.launcherDivider
 
                 Text {
                     id: wpStatusText

@@ -1,8 +1,8 @@
 module launcher
 Launcher 1.0 Launcher.qml
 LauncherGlyph 1.0 LauncherGlyph.qml
-LauncherCompactList 1.0 LauncherCompactList.qml
 LauncherAppGrid 1.0 LauncherAppGrid.qml
+LauncherAppList 1.0 LauncherAppList.qml
 LauncherClipboardGrid 1.0 LauncherClipboardGrid.qml
 LauncherEmojiGrid 1.0 LauncherEmojiGrid.qml
 LauncherWallpaperGrid 1.0 LauncherWallpaperGrid.qml

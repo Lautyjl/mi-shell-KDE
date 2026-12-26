@@ -14,41 +14,58 @@ PanelWindow {
     property bool open: false
     property real openProgress: root.open ? 1.0 : 0.0
 
-    readonly property bool isFullscreen: Config.launcherLayout === "fullscreen"
+    readonly property bool isGridLayout: Config.launcherLayout === "grid"
     readonly property bool isActiveSurface: root.open || root.openProgress > 0.001
 
     Behavior on openProgress {
         NumberAnimation {
-            duration: root.isFullscreen
-                ? (root.open ? Theme.launcherFullscreenOpenAnimMs : Theme.launcherFullscreenCloseAnimMs)
-                : (root.open ? Theme.animNormal : Theme.animFast)
+            duration: root.open ? Theme.launcherOpenAnimMs : Theme.launcherCloseAnimMs
             easing.type: Easing.OutCubic
         }
     }
 
-    // "apps" | "clipboard" | "emojis" | "wallpapers"
+    // "apps" | "emojis" | "clipboard" | "wallpapers"
     property string activeTab: "apps"
+    property string activeCategory: "all"
+    property bool showHiddenApps: false
     property string emojiCategory: "all"
     property string wallpaperFilter: "all"
     property string copiedEmojiNotice: ""
     property string wallpaperNotice: ""
     property int selectedIndex: 0
     property bool confirmClearClipboard: false
+
+    // Menú contextual de clic derecho sobre apps
+    property bool contextMenuOpen: false
+    property var contextMenuApp: null
+    property real contextMenuX: 0
+    property real contextMenuY: 0
+
+    // Tooltip discreto para el rail de categorías
+    property string hoveredCategoryLabel: ""
+    property real hoveredCategoryY: 0
+
+    // Antirrebote de tecla Meta
     property double _openedAtMs: 0
     property double _lastMetaCloseMs: 0
     property bool _metaOnlyPressed: false
     readonly property int _metaGraceMs: 180
     readonly property int _metaCloseCooldownMs: 350
 
+    readonly property var _alphabet: [
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"
+    ]
+
     readonly property var _tabOrder: Config.enableWallpaperPicker
-        ? ["apps", "clipboard", "emojis", "wallpapers"]
-        : ["apps", "clipboard", "emojis"]
+        ? ["apps", "emojis", "clipboard", "wallpapers"]
+        : ["apps", "emojis", "clipboard"]
 
     readonly property var _tabItems: {
         const base = [
             { id: "apps", label: "Apps", icon: "apps" },
-            { id: "clipboard", label: "Portapapeles", icon: "clipboard" },
-            { id: "emojis", label: "Emojis", icon: "emoji" }
+            { id: "emojis", label: "Emojis", icon: "emoji" },
+            { id: "clipboard", label: "Portapapeles", icon: "clipboard" }
         ];
         if (Config.enableWallpaperPicker)
             base.push({ id: "wallpapers", label: "Fondos", icon: "wallpaper" });
@@ -71,18 +88,10 @@ PanelWindow {
             return EmojiData.filter(q, root.emojiCategory, Config.recentEmojis);
         if (root.activeTab === "wallpapers")
             return WallpaperPickerService.filter(root.wallpaperFilter, q);
-        return AppsService.search(q);
-    }
-
-    readonly property var selectedAppDetail: {
-        if (!root.isFullscreen || root.activeTab !== "apps")
-            return null;
-        if (appGridLoader.item && appGridLoader.item.currentApp)
-            return appGridLoader.item.currentApp;
-        if (!root.results || root.results.length === 0)
-            return null;
-        const idx = Math.max(0, Math.min(root.results.length - 1, root.selectedIndex));
-        return root.results[idx];
+        // Dependencia reactiva explícita de hiddenApps
+        const _hiddenDep = Config.hiddenApps;
+        void _hiddenDep;
+        return AppsService.filter(q, root.activeCategory, root.showHiddenApps);
     }
 
     readonly property string activeNotice: {
@@ -93,35 +102,33 @@ PanelWindow {
         return "";
     }
 
-    readonly property int compactCardWidth: {
-        const baseW = root.activeTab === "wallpapers"
-            ? Theme.launcherWallpaperWidth
-            : Theme.launcherWidth;
-        return Math.min(
-            Math.round(baseW * Config.uiScale),
-            Math.max(Math.round(320 * Config.uiScale), root.width - Math.round(Theme.barMarginHorizontal * 4 * Config.uiScale))
-        );
-    }
+    readonly property bool showCategoryRail: root.activeTab === "apps"
+    readonly property bool showAlphaRail: root.activeTab === "apps"
+        && root.isGridLayout
+        && (!searchInput || searchInput.text.length === 0)
+        && root.results.length > 0
 
-    readonly property int compactCardHeight: {
-        const baseH = root.activeTab === "wallpapers"
-            ? Theme.launcherWallpaperHeight
-            : Theme.launcherHeight;
-        return Math.min(
-            Math.round(baseH * Config.uiScale),
-            Math.max(Math.round(280 * Config.uiScale), root.height - Math.round(Theme.barMarginVertical * 8 * Config.uiScale))
-        );
-    }
-
-    readonly property int fullscreenStageWidth: Math.min(
-        Math.round(Theme.launcherFullscreenStageMaxWidth * Config.uiScale),
-        Math.max(Math.round(360 * Config.uiScale), Math.round(root.width * 0.84))
+    readonly property int cardWidth: Math.min(
+        Math.round(Theme.launcherCardWidth * Config.uiScale),
+        Math.max(Math.round(360 * Config.uiScale), root.width - Math.round(Theme.spacingLg * 2 * Config.uiScale))
     )
 
-    readonly property int fullscreenStageHeight: Math.max(
-        Math.round(340 * Config.uiScale),
-        root.height - Math.round(Theme.launcherFullscreenStageMarginV * Config.uiScale) * 2
+    readonly property int cardHeight: Math.min(
+        Math.round(Theme.launcherCardHeight * Config.uiScale),
+        Math.max(Math.round(340 * Config.uiScale), root.height - Math.round(Theme.spacingLg * 2 * Config.uiScale))
     )
+
+    readonly property var _availableLetters: {
+        if (root.showAlphaRail && appGridLoader.item && appGridLoader.item.availableLetters)
+            return appGridLoader.item.availableLetters;
+        return ({});
+    }
+
+    readonly property string _activeLetter: {
+        if (root.showAlphaRail && appGridLoader.item && appGridLoader.item.activeLetter)
+            return String(appGridLoader.item.activeLetter);
+        return "";
+    }
 
     Connections {
         target: Config
@@ -130,12 +137,17 @@ PanelWindow {
                 root.switchTab("apps");
         }
         function onLauncherLayoutChanged() {
+            root.closeContextMenu();
             if (root.open) {
                 Qt.callLater(function() {
                     root._resetScrollPositions();
                     searchInput.forceActiveFocus();
                 });
             }
+        }
+        function onHiddenAppsChanged() {
+            if ((Config.hiddenApps || []).length === 0 && root.showHiddenApps)
+                root.showHiddenApps = false;
         }
     }
 
@@ -223,28 +235,16 @@ PanelWindow {
         return false;
     }
 
-    function _handleLayoutShortcut(event) {
-        const isCtrlM = event.key === Qt.Key_M && (event.modifiers & Qt.ControlModifier) !== 0 && !event.isAutoRepeat;
-        const isF11 = event.key === Qt.Key_F11 && !event.isAutoRepeat;
-        if (isCtrlM || isF11) {
-            root.toggleLayout();
-            event.accepted = true;
-            return true;
-        }
-        return false;
-    }
-
     function _activeViewItem() {
         if (root.activeTab === "emojis")
             return emojiGridLoader.item;
+        if (root.activeTab === "clipboard")
+            return clipboardGridLoader.item;
         if (root.activeTab === "wallpapers")
             return wallpaperGridLoader.item;
-        if (root.isFullscreen) {
-            if (root.activeTab === "clipboard")
-                return clipboardGridLoader.item;
+        if (root.isGridLayout)
             return appGridLoader.item;
-        }
-        return compactListLoader.item;
+        return appListLoader.item;
     }
 
     function _resetScrollPositions() {
@@ -261,7 +261,25 @@ PanelWindow {
         return "apps";
     }
 
+    function openContextMenu(appItem, stageX, stageY) {
+        if (!appItem)
+            return;
+        const menuW = Math.round(Theme.launcherContextMenuWidth * Config.uiScale);
+        const menuH = Math.round(Theme.launcherContextMenuRowHeight * 3 * Config.uiScale + Math.round(Theme.spacingSm * Config.uiScale) * 2);
+        const pad = Math.round(Theme.spacingSm * Config.uiScale);
+        root.contextMenuApp = appItem;
+        root.contextMenuX = Math.max(pad, Math.min(stage.width - menuW - pad, Math.round(stageX)));
+        root.contextMenuY = Math.max(pad, Math.min(stage.height - menuH - pad, Math.round(stageY)));
+        root.contextMenuOpen = true;
+    }
+
+    function closeContextMenu() {
+        root.contextMenuOpen = false;
+        root.contextMenuApp = null;
+    }
+
     function toggleLayout() {
+        root.closeContextMenu();
         Config.toggleLauncherLayout();
         if (root.open) {
             Qt.callLater(function() {
@@ -278,6 +296,8 @@ PanelWindow {
             return;
         emojiCloseTimer.stop();
         wallpaperNoticeTimer.stop();
+        root.closeContextMenu();
+        root.hoveredCategoryLabel = "";
         root.copiedEmojiNotice = "";
         root.wallpaperNotice = "";
         root.activeTab = root._resolveTab(tabName);
@@ -292,7 +312,6 @@ PanelWindow {
         if (searchInput)
             searchInput.text = "";
         root.open = true;
-        // Diferir el refresco externo para no trabar el primer frame de apertura
         deferredRefreshTimer.restart();
         Qt.callLater(function() {
             searchInput.forceActiveFocus();
@@ -319,6 +338,8 @@ PanelWindow {
     function close() {
         emojiCloseTimer.stop();
         wallpaperNoticeTimer.stop();
+        root.closeContextMenu();
+        root.hoveredCategoryLabel = "";
         root.copiedEmojiNotice = "";
         root.wallpaperNotice = "";
         root.open = false;
@@ -350,6 +371,8 @@ PanelWindow {
             return;
         emojiCloseTimer.stop();
         wallpaperNoticeTimer.stop();
+        root.closeContextMenu();
+        root.hoveredCategoryLabel = "";
         root.copiedEmojiNotice = "";
         root.wallpaperNotice = "";
         root.activeTab = target;
@@ -361,6 +384,19 @@ PanelWindow {
             ClipboardService.refresh();
         else if (target === "wallpapers")
             WallpaperPickerService.refresh();
+        Qt.callLater(function() {
+            root._resetScrollPositions();
+            searchInput.forceActiveFocus();
+        });
+    }
+
+    function setCategory(catId) {
+        const next = String(catId || "all");
+        if (root.activeCategory === next)
+            return;
+        root.closeContextMenu();
+        root.activeCategory = next;
+        root.selectedIndex = 0;
         Qt.callLater(function() {
             root._resetScrollPositions();
             searchInput.forceActiveFocus();
@@ -387,8 +423,6 @@ PanelWindow {
             return;
         if (typeof view.moveVertical === "function")
             view.moveVertical(step);
-        else if (typeof view.moveSelection === "function")
-            view.moveSelection(step);
     }
 
     function navigateHorizontal(step) {
@@ -403,13 +437,11 @@ PanelWindow {
             return;
         if (typeof view.movePage === "function")
             view.movePage(dir);
-        else if (typeof view.moveSelection === "function")
-            view.moveSelection(dir * 6);
     }
 
     function activateSelected() {
         const view = root._activeViewItem();
-        if (root.isFullscreen && root.activeTab === "apps" && view && typeof view.currentItem === "function") {
+        if (root.activeTab === "apps" && view && typeof view.currentItem === "function") {
             const appItem = view.currentItem();
             if (appItem) {
                 root.activateItem(appItem);
@@ -426,6 +458,7 @@ PanelWindow {
     function activateItem(item) {
         if (!item)
             return;
+        root.closeContextMenu();
         if (root.activeTab === "wallpapers") {
             WallpaperPickerService.applyWallpaper(item);
             searchInput.forceActiveFocus();
@@ -444,9 +477,21 @@ PanelWindow {
         if (root.activeTab === "clipboard") {
             ClipboardService.copyItem(item.text);
         } else {
+            if (item.id)
+                Config.addRecentApp(item.id);
             AppsService.launch(item);
         }
         root.close();
+    }
+
+    function _jumpToAlphaY(localY, railHeight) {
+        if (!appGridLoader.item || typeof appGridLoader.item.scrollToLetter !== "function")
+            return;
+        const count = root._alphabet.length;
+        if (count === 0 || railHeight <= 0)
+            return;
+        const idx = Math.max(0, Math.min(count - 1, Math.floor((localY / railHeight) * count)));
+        appGridLoader.item.scrollToLetter(root._alphabet[idx]);
     }
 
     onResultsChanged: {
@@ -477,49 +522,11 @@ PanelWindow {
     WlrLayershell.namespace: "mi-shell-launcher"
     WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    // Velo de fondo clicable para cierre afuera (click-away)
+    // Scrim suave para cierre afuera (click-away)
     Rectangle {
         anchors.fill: parent
-        color: root.isFullscreen ? Theme.launcherFullscreenBackdrop : Theme.launcherBackdrop
+        color: Theme.launcherScrimBg
         opacity: root.openProgress
-
-        Behavior on color {
-            enabled: root.open && Theme.animationsEnabled
-            ColorAnimation { duration: Theme.animNormal }
-        }
-
-        // Sutil halo radial superior en modo Pantalla completa (0 CPU en reposo)
-        Loader {
-            anchors.fill: parent
-            active: root.isActiveSurface && root.isFullscreen
-
-            sourceComponent: Canvas {
-                id: haloCanvas
-                renderTarget: Canvas.FramebufferObject
-                readonly property color cInner: Theme.launcherFullscreenHaloColor
-                readonly property color cMid: Theme.launcherFullscreenHaloMidColor
-                onCInnerChanged: requestPaint()
-                onCMidChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-
-                onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.reset();
-                    if (width <= 0 || height <= 0)
-                        return;
-                    const cx = width * 0.5;
-                    const cy = Math.round(height * 0.08);
-                    const r = Math.max(width, height) * 0.58;
-                    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-                    grad.addColorStop(0.0, haloCanvas.cInner);
-                    grad.addColorStop(0.35, haloCanvas.cMid);
-                    grad.addColorStop(1.0, "transparent");
-                    ctx.fillStyle = grad;
-                    ctx.fillRect(0, 0, width, height);
-                }
-            }
-        }
 
         MouseArea {
             anchors.fill: parent
@@ -528,91 +535,87 @@ PanelWindow {
         }
     }
 
-    // Sombra/halo exterior sutil (solo en modo Compacto)
+    // Doble sombra / halo discreto exterior para profundidad flotante limpia
     Rectangle {
-        visible: !root.isFullscreen
-        x: Math.round(stage.x - Math.round(6 * Config.uiScale))
-        y: Math.round(stage.y - Math.round(4 * Config.uiScale))
-        width: Math.round(stage.width + Math.round(12 * Config.uiScale))
-        height: Math.round(stage.height + Math.round(12 * Config.uiScale))
-        radius: Math.round(Theme.radiusLg + Math.round(4 * Config.uiScale))
-        color: Theme.launcherShadowRing
-        opacity: root.openProgress * 0.55
+        x: Math.round(stage.x - Math.round(14 * Config.uiScale))
+        y: Math.round(stage.y - Math.round(8 * Config.uiScale))
+        width: Math.round(stage.width + Math.round(28 * Config.uiScale))
+        height: Math.round(stage.height + Math.round(24 * Config.uiScale))
+        radius: Math.round(Theme.launcherCardRadius * Config.uiScale + Math.round(12 * Config.uiScale))
+        color: Theme.launcherShadowOuter
+        opacity: root.openProgress
         scale: stage.scale
         transform: Translate {
-            y: (Theme.animationsEnabled && !root.isFullscreen)
-                ? Math.round((1.0 - root.openProgress) * -Theme.animSlideOffset * Config.uiScale)
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
                 : 0
         }
     }
 
-    // Escenario principal único (Compacto flotante o Pantalla completa centrado)
+    Rectangle {
+        x: Math.round(stage.x - Math.round(5 * Config.uiScale))
+        y: Math.round(stage.y - Math.round(2 * Config.uiScale))
+        width: Math.round(stage.width + Math.round(10 * Config.uiScale))
+        height: Math.round(stage.height + Math.round(8 * Config.uiScale))
+        radius: Math.round(Theme.launcherCardRadius * Config.uiScale + Math.round(4 * Config.uiScale))
+        color: Theme.launcherShadowInner
+        opacity: root.openProgress
+        scale: stage.scale
+        transform: Translate {
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
+                : 0
+        }
+    }
+
+    // Tarjeta flotante grande, centrada, opaca y limpia (880 × 560)
     Rectangle {
         id: stage
-        width: root.isFullscreen ? root.fullscreenStageWidth : root.compactCardWidth
-        height: root.isFullscreen ? root.fullscreenStageHeight : root.compactCardHeight
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: {
-            if (root.isFullscreen)
-                return Math.round((root.height - height) / 2);
-            const preferred = Math.round(Theme.launcherTopOffset * Config.uiScale);
-            const maxY = Math.max(
-                Math.round(Theme.spacingLg * Config.uiScale),
-                root.height - height - Math.round(Theme.spacingLg * Config.uiScale)
-            );
-            return Math.min(preferred, maxY);
-        }
-        radius: root.isFullscreen ? 0 : Theme.radiusLg
-        color: root.isFullscreen ? Theme.transparent : Theme.launcherSurfaceBg
-        border.width: root.isFullscreen ? 0 : Theme.borderWidth
-        border.color: root.isFullscreen ? Theme.transparent : Theme.glassBorderStrong
-        clip: !root.isFullscreen
+        width: root.cardWidth
+        height: root.cardHeight
+        x: Math.round((root.width - width) / 2)
+        y: Math.round((root.height - height) / 2)
+        radius: Math.round(Theme.launcherCardRadius * Config.uiScale)
+        color: Theme.launcherCardBg
+        border.width: Theme.borderWidth
+        border.color: Theme.launcherCardBorder
+        clip: true
         opacity: root.openProgress
-        scale: Theme.animationsEnabled ? (0.97 + 0.03 * root.openProgress) : 1.0
+        scale: Theme.animationsEnabled ? (0.975 + 0.025 * root.openProgress) : 1.0
         transform: Translate {
-            y: (Theme.animationsEnabled && !root.isFullscreen)
-                ? Math.round((1.0 - root.openProgress) * -Theme.animSlideOffset * Config.uiScale)
+            y: Theme.animationsEnabled
+                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
                 : 0
         }
 
-        Behavior on width {
-            enabled: root.open && Theme.animationsEnabled
-            NumberAnimation {
-                duration: Theme.animNormal
-                easing.type: Easing.OutCubic
-            }
-        }
-        Behavior on height {
-            enabled: root.open && Theme.animationsEnabled
-            NumberAnimation {
-                duration: Theme.animNormal
-                easing.type: Easing.OutCubic
-            }
-        }
-
-        // En modo Compacto, absorbe clics dentro de la tarjeta para evitar click-away accidental
+        // Absorbe clics dentro de la tarjeta para evitar click-away accidental
         MouseArea {
             anchors.fill: parent
-            enabled: !root.isFullscreen
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            onClicked: {
+                if (root.contextMenuOpen)
+                    root.closeContextMenu();
+            }
         }
 
         Keys.onEscapePressed: function(event) {
+            if (root.contextMenuOpen) {
+                root.closeContextMenu();
+                event.accepted = true;
+                return;
+            }
             root.close();
             event.accepted = true;
         }
         Keys.onPressed: function(event) {
-            if (root._handleLayoutShortcut(event))
-                return;
             root._handleMetaKeyPress(event);
         }
         Keys.onReleased: function(event) {
             root._handleMetaKeyRelease(event);
         }
 
-        // Brillo interior superior sutil (solo en modo Compacto)
+        // Brillo hairline interior superior
         Rectangle {
-            visible: !root.isFullscreen
             anchors.top: parent.top
             anchors.topMargin: Theme.borderWidth
             anchors.left: parent.left
@@ -620,199 +623,386 @@ PanelWindow {
             anchors.right: parent.right
             anchors.rightMargin: parent.radius
             height: Theme.borderWidth
-            color: Theme.glassInnerHighlight
+            color: Theme.launcherCardInnerTop
         }
 
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
 
-            // === BLOQUE SUPERIOR: BÚSQUEDA + PESTAÑAS SEGMENTADAS ===
-            ColumnLayout {
+            // =================================================================
+            // CABECERA UNIFICADA EN 1 SOLA FILA (Buscador + Toggle + Pestañas)
+            // =================================================================
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: root.isFullscreen ? 0 : Math.round(Theme.launcherPadding * Config.uiScale)
-                Layout.rightMargin: root.isFullscreen ? 0 : Math.round(Theme.launcherPadding * Config.uiScale)
-                Layout.topMargin: root.isFullscreen ? 0 : Math.round(Theme.launcherPadding * Config.uiScale)
-                Layout.bottomMargin: root.isFullscreen
-                    ? Math.round(Theme.spacingLg * Config.uiScale)
-                    : Math.round(Theme.spacingMd * Config.uiScale)
-                spacing: root.isFullscreen
-                    ? Math.round(Theme.spacingMd * Config.uiScale)
-                    : Math.round(Theme.spacingMd * Config.uiScale)
+                Layout.leftMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
+                Layout.rightMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
+                Layout.topMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
+                Layout.bottomMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                // Fila 1: Campo de búsqueda protagonista (+ botones Compacto/Expandir y Cerrar en modo Compacto)
-                Item {
+                // 1) Buscador tipo píldora a la izquierda
+                Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: Math.round(
-                        (root.isFullscreen ? Theme.launcherFullscreenSearchHeight : Theme.launcherSearchHeight) * Config.uiScale
-                    )
+                    implicitHeight: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    radius: Theme.radiusPill
+                    color: searchInput.activeFocus ? Theme.launcherSearchFocusBg : Theme.launcherSearchBg
+                    border.width: Theme.borderWidth
+                    border.color: searchInput.activeFocus ? Theme.accentBorder : Theme.launcherDivider
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.animFast }
+                    }
+                    Behavior on border.color {
+                        ColorAnimation { duration: Theme.animFast }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: searchInput.forceActiveFocus()
+                    }
 
                     RowLayout {
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.isFullscreen
-                            ? Math.min(Math.round(Theme.launcherFullscreenSearchWidth * Config.uiScale), parent.width)
-                            : parent.width
+                        anchors.fill: parent
+                        anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale + Theme.spacingXs * Config.uiScale)
+                        anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                        // Barra de búsqueda
-                        Rectangle {
+                        LauncherGlyph {
+                            name: "search"
+                            size: Math.round(Theme.iconSize * Config.uiScale)
+                            strokeColor: searchInput.activeFocus ? Theme.surfaceAccent : Theme.textMuted
+                        }
+
+                        Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: root.isFullscreen ? Theme.radiusLg : Theme.radiusMd
-                            color: root.isFullscreen ? Theme.launcherFullscreenSearchBg : Theme.launcherSearchBg
-                            border.width: Theme.borderWidth
-                            border.color: searchInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
 
-                            Behavior on border.color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-
-                            // Absorbe clics en fullscreen sobre la caja de búsqueda
-                            MouseArea {
+                            TextInput {
+                                id: searchInput
                                 anchors.fill: parent
-                                onClicked: searchInput.forceActiveFocus()
-                            }
+                                verticalAlignment: TextInput.AlignVCenter
+                                renderType: Text.NativeRendering
+                                color: Theme.textPrimary
+                                selectionColor: Theme.accentSubtle
+                                selectedTextColor: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                clip: true
+                                focus: true
 
-                            // Brillo interior fino en la barra de búsqueda
-                            Rectangle {
-                                anchors.top: parent.top
-                                anchors.topMargin: Theme.borderWidth
-                                anchors.left: parent.left
-                                anchors.leftMargin: parent.radius
-                                anchors.right: parent.right
-                                anchors.rightMargin: parent.radius
-                                height: Theme.borderWidth
-                                color: Theme.glassInnerHighlight
-                            }
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: Math.round((root.isFullscreen ? Theme.spacingLg + 4 : Theme.spacingLg) * Config.uiScale)
-                                anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                                spacing: Math.round(Theme.spacingMd * Config.uiScale)
-
-                                LauncherGlyph {
-                                    name: "search"
-                                    size: Math.round((root.isFullscreen ? Theme.iconSize + 4 : Theme.iconSize + 2) * Config.uiScale)
-                                    strokeColor: searchInput.activeFocus ? Theme.surfaceAccent : Theme.textMuted
+                                onTextChanged: {
+                                    root.closeContextMenu();
+                                    root.selectedIndex = 0;
+                                    root._resetScrollPositions();
                                 }
 
-                                Item {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
+                                Keys.onEscapePressed: function(event) {
+                                    if (root.contextMenuOpen) {
+                                        root.closeContextMenu();
+                                        event.accepted = true;
+                                        return;
+                                    }
+                                    root.close();
+                                    event.accepted = true;
+                                }
+                                Keys.onUpPressed: function(event) {
+                                    root.navigateVertical(-1);
+                                    event.accepted = true;
+                                }
+                                Keys.onDownPressed: function(event) {
+                                    root.navigateVertical(1);
+                                    event.accepted = true;
+                                }
+                                Keys.onLeftPressed: function(event) {
+                                    const gridMode = (root.activeTab === "apps" && root.isGridLayout)
+                                        || root.activeTab === "emojis"
+                                        || root.activeTab === "clipboard"
+                                        || root.activeTab === "wallpapers";
+                                    if (gridMode && searchInput.text.length === 0) {
+                                        root.navigateHorizontal(-1);
+                                        event.accepted = true;
+                                    }
+                                }
+                                Keys.onRightPressed: function(event) {
+                                    const gridMode = (root.activeTab === "apps" && root.isGridLayout)
+                                        || root.activeTab === "emojis"
+                                        || root.activeTab === "clipboard"
+                                        || root.activeTab === "wallpapers";
+                                    if (gridMode && searchInput.text.length === 0) {
+                                        root.navigateHorizontal(1);
+                                        event.accepted = true;
+                                    }
+                                }
+                                Keys.onReturnPressed: function(event) {
+                                    root.activateSelected();
+                                    event.accepted = true;
+                                }
+                                Keys.onEnterPressed: function(event) {
+                                    root.activateSelected();
+                                    event.accepted = true;
+                                }
+                                Keys.onTabPressed: function(event) {
+                                    root.cycleTab(1);
+                                    event.accepted = true;
+                                }
+                                Keys.onBacktabPressed: function(event) {
+                                    root.cycleTab(-1);
+                                    event.accepted = true;
+                                }
+                                Keys.onPressed: function(event) {
+                                    if (root._handleMetaKeyPress(event))
+                                        return;
+                                    if (event.key === Qt.Key_PageDown) {
+                                        root.navigatePage(1);
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_PageUp) {
+                                        root.navigatePage(-1);
+                                        event.accepted = true;
+                                    }
+                                }
+                                Keys.onReleased: function(event) {
+                                    root._handleMetaKeyRelease(event);
+                                }
+                            }
 
-                                    TextInput {
-                                        id: searchInput
-                                        anchors.fill: parent
-                                        verticalAlignment: TextInput.AlignVCenter
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        selectionColor: Theme.accentSubtle
-                                        selectedTextColor: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(
-                                            (root.isFullscreen ? Theme.launcherFullscreenSearchFontSize : Theme.fontSizeLg) * Config.uiScale
-                                        )
-                                        clip: true
-                                        focus: true
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                visible: searchInput.text.length === 0
+                                text: {
+                                    if (root.activeTab === "clipboard")
+                                        return "Filtrar portapapeles...";
+                                    if (root.activeTab === "emojis")
+                                        return "Buscar emojis...";
+                                    if (root.activeTab === "wallpapers")
+                                        return "Buscar fondos...";
+                                    return "Buscar aplicaciones...";
+                                }
+                                renderType: Text.NativeRendering
+                                color: Theme.textMuted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                                elide: Text.ElideRight
+                            }
+                        }
 
-                                        onTextChanged: {
-                                            root.selectedIndex = 0;
-                                            root._resetScrollPositions();
-                                        }
+                        // Botón × para limpiar búsqueda
+                        Rectangle {
+                            visible: searchInput.text.length > 0
+                            implicitWidth: Math.round(Theme.launcherClearSearchSize * Config.uiScale)
+                            implicitHeight: Math.round(Theme.launcherClearSearchSize * Config.uiScale)
+                            radius: Theme.radiusPill
+                            color: clearSearchMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherKeycapBg
 
-                                        Keys.onEscapePressed: function(event) {
-                                            root.close();
-                                            event.accepted = true;
-                                        }
-                                        Keys.onUpPressed: function(event) {
-                                            root.navigateVertical(-1);
-                                            event.accepted = true;
-                                        }
-                                        Keys.onDownPressed: function(event) {
-                                            root.navigateVertical(1);
-                                            event.accepted = true;
-                                        }
-                                        Keys.onLeftPressed: function(event) {
-                                            const gridMode = root.isFullscreen || root.activeTab === "emojis" || root.activeTab === "wallpapers";
-                                            if (gridMode && searchInput.text.length === 0) {
-                                                root.navigateHorizontal(-1);
-                                                event.accepted = true;
-                                            }
-                                        }
-                                        Keys.onRightPressed: function(event) {
-                                            const gridMode = root.isFullscreen || root.activeTab === "emojis" || root.activeTab === "wallpapers";
-                                            if (gridMode && searchInput.text.length === 0) {
-                                                root.navigateHorizontal(1);
-                                                event.accepted = true;
-                                            }
-                                        }
-                                        Keys.onReturnPressed: function(event) {
-                                            root.activateSelected();
-                                            event.accepted = true;
-                                        }
-                                        Keys.onEnterPressed: function(event) {
-                                            root.activateSelected();
-                                            event.accepted = true;
-                                        }
-                                        Keys.onTabPressed: function(event) {
-                                            root.cycleTab(1);
-                                            event.accepted = true;
-                                        }
-                                        Keys.onBacktabPressed: function(event) {
-                                            root.cycleTab(-1);
-                                            event.accepted = true;
-                                        }
-                                        Keys.onPressed: function(event) {
-                                            if (root._handleLayoutShortcut(event))
-                                                return;
-                                            if (root._handleMetaKeyPress(event))
-                                                return;
-                                            if (event.key === Qt.Key_PageDown) {
-                                                root.navigatePage(1);
-                                                event.accepted = true;
-                                            } else if (event.key === Qt.Key_PageUp) {
-                                                root.navigatePage(-1);
-                                                event.accepted = true;
-                                            }
-                                        }
-                                        Keys.onReleased: function(event) {
-                                            root._handleMetaKeyRelease(event);
-                                        }
+                            LauncherGlyph {
+                                anchors.centerIn: parent
+                                name: "close"
+                                size: Math.round(9 * Config.uiScale)
+                                strokeColor: clearSearchMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                            }
+
+                            MouseArea {
+                                id: clearSearchMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    searchInput.text = "";
+                                    searchInput.forceActiveFocus();
+                                }
+                            }
+                        }
+
+                        // Chip discreto Esc
+                        Rectangle {
+                            implicitHeight: Math.round(22 * Config.uiScale)
+                            implicitWidth: Math.round(escLabel.implicitWidth + Math.round(12 * Config.uiScale))
+                            radius: Theme.radiusPill
+                            color: Theme.launcherChipBg
+                            border.width: Theme.borderWidth
+                            border.color: Theme.launcherChipBorder
+
+                            Text {
+                                id: escLabel
+                                anchors.centerIn: parent
+                                text: "Esc"
+                                renderType: Text.NativeRendering
+                                color: Theme.textMuted
+                                font.family: Theme.monoFamily
+                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            }
+                        }
+                    }
+                }
+
+                // 2) Botón compacto de alternancia Cuadrícula / Lista
+                Rectangle {
+                    id: layoutToggleBtn
+                    implicitWidth: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    implicitHeight: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    radius: Theme.radiusPill
+                    color: layoutToggleMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherTabTrackBg
+                    border.width: Theme.borderWidth
+                    border.color: layoutToggleMouse.containsMouse ? Theme.accentBorder : Theme.launcherDivider
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.animFast }
+                    }
+                    Behavior on border.color {
+                        ColorAnimation { duration: Theme.animFast }
+                    }
+
+                    LauncherGlyph {
+                        anchors.centerIn: parent
+                        name: root.isGridLayout ? "list" : "grid"
+                        size: Math.round(Theme.iconSize * Config.uiScale)
+                        strokeColor: layoutToggleMouse.containsMouse ? Theme.surfaceAccent : Theme.textSecondary
+                    }
+
+                    MouseArea {
+                        id: layoutToggleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleLayout()
+                    }
+                }
+
+                // 3) Pestañas tipo píldora a la derecha en la misma fila
+                Rectangle {
+                    implicitHeight: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    implicitWidth: Math.round(tabsRow.implicitWidth + Math.round(Theme.settingsSegmentPadding * 2 * Config.uiScale))
+                    radius: Theme.radiusPill
+                    color: Theme.launcherTabTrackBg
+                    border.width: Theme.borderWidth
+                    border.color: Theme.launcherDivider
+
+                    RowLayout {
+                        id: tabsRow
+                        anchors.centerIn: parent
+                        spacing: Math.round(2 * Config.uiScale)
+
+                        Repeater {
+                            model: root._tabItems
+
+                            Rectangle {
+                                id: tabBtn
+                                required property var modelData
+                                readonly property bool isActive: root.activeTab === modelData.id
+
+                                implicitHeight: Math.round((Theme.launcherHeaderHeight - Theme.settingsSegmentPadding * 2) * Config.uiScale)
+                                implicitWidth: Math.round(tabInnerRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                                radius: Theme.radiusPill
+                                color: tabBtn.isActive
+                                    ? Theme.surfaceAccent
+                                    : (tabMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.animFast }
+                                }
+
+                                RowLayout {
+                                    id: tabInnerRow
+                                    anchors.centerIn: parent
+                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                    LauncherGlyph {
+                                        name: tabBtn.modelData.icon
+                                        size: Math.round((Theme.iconSize - 2) * Config.uiScale)
+                                        strokeColor: tabBtn.isActive
+                                            ? Theme.textInverse
+                                            : (tabMouse.containsMouse ? Theme.textPrimary : Theme.textMuted)
                                     }
 
                                     Text {
-                                        anchors.fill: parent
-                                        verticalAlignment: Text.AlignVCenter
-                                        visible: searchInput.text.length === 0
-                                        text: {
-                                            if (root.activeTab === "clipboard")
-                                                return "Filtrar historial del portapapeles...";
-                                            if (root.activeTab === "emojis")
-                                                return "Buscar emoji (ej: fuego, risa, ok, rocket)...";
-                                            if (root.activeTab === "wallpapers")
-                                                return "Buscar fondos por nombre...";
-                                            return "Buscar aplicaciones...";
-                                        }
+                                        text: tabBtn.modelData.label
                                         renderType: Text.NativeRendering
-                                        color: Theme.textMuted
+                                        color: tabBtn.isActive
+                                            ? Theme.textInverse
+                                            : (tabMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(
-                                            (root.isFullscreen ? Theme.launcherFullscreenSearchFontSize : Theme.fontSizeLg) * Config.uiScale
-                                        )
-                                        elide: Text.ElideRight
+                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                        font.weight: tabBtn.isActive ? Font.DemiBold : Font.Medium
                                     }
                                 }
 
-                                // Botón × para limpiar búsqueda
+                                MouseArea {
+                                    id: tabMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.switchTab(tabBtn.modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Divisor horizontal fino
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: Theme.borderWidth
+                color: Theme.launcherDivider
+            }
+
+            // =================================================================
+            // CUERPO DE 3 COLUMNAS LIMPIAS
+            // =================================================================
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                // --- COLUMNA IZQUIERDA: Rail vertical de categorías (~54 px, solo en Apps) ---
+                Rectangle {
+                    id: categoryRail
+                    visible: root.showCategoryRail
+                    Layout.preferredWidth: Math.round(Theme.launcherCategoryRailWidth * Config.uiScale)
+                    Layout.fillHeight: true
+                    color: Theme.launcherRailBg
+
+                    // Borde vertical derecho fino
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: Theme.borderWidth
+                        color: Theme.launcherDivider
+                    }
+
+                    Flickable {
+                        anchors.fill: parent
+                        anchors.topMargin: Math.round(Theme.spacingSm * Config.uiScale + Theme.spacingXs * Config.uiScale)
+                        anchors.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        contentWidth: width
+                        contentHeight: catCol.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        ColumnLayout {
+                            id: catCol
+                            width: parent.width
+                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                            Repeater {
+                                model: AppsService.availableCategories
+
                                 Rectangle {
-                                    visible: searchInput.text.length > 0
-                                    implicitWidth: Math.round(Theme.launcherClearSearchSize * Config.uiScale)
-                                    implicitHeight: Math.round(Theme.launcherClearSearchSize * Config.uiScale)
+                                    id: catRailBtn
+                                    required property var modelData
+                                    readonly property bool isActive: root.activeCategory === modelData.id
+
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: Math.round(Theme.launcherCategoryButtonSize * Config.uiScale)
+                                    implicitHeight: Math.round(Theme.launcherCategoryButtonSize * Config.uiScale)
                                     radius: Theme.radiusPill
-                                    color: clearSearchMouse.containsMouse ? Theme.surfaceHover : Theme.launcherKeycapBg
+                                    color: catRailBtn.isActive
+                                        ? Theme.surfaceAccent
+                                        : (catRailMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
+                                    border.width: (!catRailBtn.isActive && catRailMouse.containsMouse) ? Theme.borderWidth : 0
+                                    border.color: Theme.launcherChipBorder
 
                                     Behavior on color {
                                         ColorAnimation { duration: Theme.animFast }
@@ -820,403 +1010,178 @@ PanelWindow {
 
                                     LauncherGlyph {
                                         anchors.centerIn: parent
-                                        name: "close"
-                                        size: Math.round(10 * Config.uiScale)
-                                        strokeColor: clearSearchMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                                        name: catRailBtn.modelData.icon
+                                        size: Math.round(Theme.launcherCategoryIconSize * Config.uiScale)
+                                        strokeColor: catRailBtn.isActive
+                                            ? Theme.textInverse
+                                            : (catRailMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                                     }
 
                                     MouseArea {
-                                        id: clearSearchMouse
+                                        id: catRailMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            searchInput.text = "";
-                                            searchInput.forceActiveFocus();
+                                        onEntered: {
+                                            const pt = catRailBtn.mapToItem(stage, 0, catRailBtn.height / 2);
+                                            root.hoveredCategoryLabel = catRailBtn.modelData.label;
+                                            root.hoveredCategoryY = pt.y;
                                         }
+                                        onExited: {
+                                            if (root.hoveredCategoryLabel === catRailBtn.modelData.label)
+                                                root.hoveredCategoryLabel = "";
+                                        }
+                                        onClicked: root.setCategory(catRailBtn.modelData.id)
                                     }
                                 }
-
-                                // Contador discreto tipo badge
-                                Rectangle {
-                                    implicitHeight: Math.round((root.isFullscreen ? 24 : 22) * Config.uiScale)
-                                    implicitWidth: Math.round(countText.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
-                                    radius: Theme.radiusPill
-                                    color: Theme.launcherKeycapBg
-
-                                    Text {
-                                        id: countText
-                                        anchors.centerIn: parent
-                                        text: (root.activeTab === "wallpapers" && WallpaperPickerService.scanning)
-                                            ? "..."
-                                            : String(root.results.length)
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textSecondary
-                                        font.family: Theme.monoFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Botón alternar Compacto / Pantalla completa (en fila de búsqueda en modo Compacto)
-                        Rectangle {
-                            visible: !root.isFullscreen
-                            implicitWidth: Math.round(Theme.launcherSearchHeight * Config.uiScale)
-                            implicitHeight: Math.round(Theme.launcherSearchHeight * Config.uiScale)
-                            radius: Theme.radiusMd
-                            color: expandBtnMouse.containsMouse ? Theme.launcherRowHoverBg : Theme.transparent
-                            border.width: Theme.borderWidth
-                            border.color: expandBtnMouse.containsMouse ? Theme.glassBorderSubtle : Theme.transparent
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-
-                            LauncherGlyph {
-                                anchors.centerIn: parent
-                                name: "expand"
-                                size: Math.round((Theme.iconSize - 1) * Config.uiScale)
-                                strokeColor: expandBtnMouse.containsMouse ? Theme.surfaceAccent : Theme.textMuted
-                            }
-
-                            MouseArea {
-                                id: expandBtnMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.toggleLayout()
-                            }
-                        }
-
-                        // Botón × para cerrar ventana (solo en modo Compacto)
-                        Rectangle {
-                            visible: !root.isFullscreen
-                            implicitWidth: Math.round(Theme.launcherSearchHeight * Config.uiScale)
-                            implicitHeight: Math.round(Theme.launcherSearchHeight * Config.uiScale)
-                            radius: Theme.radiusMd
-                            color: closeMouse.containsMouse ? Theme.launcherRowHoverBg : Theme.transparent
-                            border.width: Theme.borderWidth
-                            border.color: closeMouse.containsMouse ? Theme.glassBorderSubtle : Theme.transparent
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-
-                            LauncherGlyph {
-                                anchors.centerIn: parent
-                                name: "close"
-                                size: Math.round((Theme.iconSize - 1) * Config.uiScale)
-                                strokeColor: closeMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
-                            }
-
-                            MouseArea {
-                                id: closeMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.close()
                             }
                         }
                     }
                 }
 
-                // Fila 2: Selector segmentado simétrico (4 pestañas equilibradas) + botón volver a Compacto en Fullscreen
-                Item {
+                // --- COLUMNA CENTRAL: Contenido principal ---
+                ColumnLayout {
                     Layout.fillWidth: true
-                    implicitHeight: Math.round(
-                        (root.isFullscreen ? Theme.launcherFullscreenTabTrackHeight : Theme.launcherTabTrackHeight) * Config.uiScale
-                    )
+                    Layout.fillHeight: true
+                    Layout.leftMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
+                    Layout.rightMargin: root.showAlphaRail
+                        ? Math.round(Theme.spacingXs * Config.uiScale)
+                        : Math.round(Theme.launcherCardPadding * Config.uiScale)
+                    Layout.topMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                    Layout.bottomMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
+                    // Sub-barra contextual: Portapapeles
                     RowLayout {
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.isFullscreen
-                            ? Math.min(Math.round(Theme.launcherFullscreenTabTrackWidth * Config.uiScale), parent.width)
-                            : parent.width
+                        visible: root.activeTab === "clipboard" && ClipboardService.count > 0
+                        Layout.fillWidth: true
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                        // Pista segmentada repartida de forma equitativa
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: Theme.radiusPill
-                            color: Theme.launcherTabTrackBg
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
+                        Text {
+                            text: ClipboardService.count === 1
+                                ? "1 elemento guardado"
+                                : `${ClipboardService.count} elementos guardados`
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                        }
 
-                            MouseArea {
-                                anchors.fill: parent
-                            }
+                        Item { Layout.fillWidth: true }
+
+                        Rectangle {
+                            implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                            implicitWidth: Math.round(clearRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                            radius: Theme.radiusPill
+                            color: root.confirmClearClipboard
+                                ? Theme.dangerSurface
+                                : (clearMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherChipBg)
+                            border.width: Theme.borderWidth
+                            border.color: root.confirmClearClipboard ? Theme.dangerBorder : Theme.launcherDivider
 
                             RowLayout {
+                                id: clearRow
+                                anchors.centerIn: parent
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                LauncherGlyph {
+                                    name: "trash"
+                                    size: Math.round((Theme.iconSize - 2) * Config.uiScale)
+                                    strokeColor: root.confirmClearClipboard ? Theme.danger : Theme.textSecondary
+                                }
+
+                                Text {
+                                    text: root.confirmClearClipboard ? "¿Confirmar?" : "Limpiar"
+                                    renderType: Text.NativeRendering
+                                    color: root.confirmClearClipboard ? Theme.danger : Theme.textSecondary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: root.confirmClearClipboard ? Font.DemiBold : Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: clearMouse
                                 anchors.fill: parent
-                                anchors.margins: Math.round(Theme.settingsSegmentPadding * Config.uiScale)
-                                spacing: Math.round(2 * Config.uiScale)
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.confirmClearClipboard) {
+                                        root.confirmClearClipboard = false;
+                                        ClipboardService.clearHistory();
+                                    } else {
+                                        root.confirmClearClipboard = true;
+                                    }
+                                    searchInput.forceActiveFocus();
+                                }
+                            }
+                        }
+                    }
+
+                    // Sub-barra contextual: Categorías de Emojis
+                    Item {
+                        visible: root.activeTab === "emojis" && searchInput.text.length === 0
+                        Layout.fillWidth: true
+                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+
+                        Flickable {
+                            anchors.fill: parent
+                            contentWidth: emojiCatRow.implicitWidth
+                            contentHeight: height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            RowLayout {
+                                id: emojiCatRow
+                                height: parent.height
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
                                 Repeater {
-                                    model: root._tabItems
+                                    model: root.emojiCategories
 
                                     Rectangle {
-                                        id: tabBtn
+                                        id: catPill
                                         required property var modelData
-                                        readonly property bool isActive: root.activeTab === modelData.id
+                                        readonly property bool isActive: root.emojiCategory === modelData.id
 
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 0
-                                        Layout.fillHeight: true
+                                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
+                                        implicitWidth: Math.round(catText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
                                         radius: Theme.radiusPill
-                                        color: tabBtn.isActive
-                                            ? Theme.accentSubtle
-                                            : (tabMouse.containsMouse ? Theme.launcherRowHoverBg : Theme.transparent)
-                                        border.width: Theme.borderWidth
-                                        border.color: tabBtn.isActive ? Theme.accentBorder : Theme.transparent
+                                        color: catPill.isActive
+                                            ? Theme.surfaceAccent
+                                            : (catMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherChipBg)
+                                        border.width: catPill.isActive ? 0 : Theme.borderWidth
+                                        border.color: Theme.launcherDivider
 
-                                        Behavior on color {
-                                            ColorAnimation { duration: Theme.animFast }
-                                        }
-                                        Behavior on border.color {
-                                            ColorAnimation { duration: Theme.animFast }
-                                        }
-
-                                        RowLayout {
+                                        Text {
+                                            id: catText
                                             anchors.centerIn: parent
-                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                                            LauncherGlyph {
-                                                name: tabBtn.modelData.icon
-                                                size: Math.round((Theme.iconSize - 1) * Config.uiScale)
-                                                strokeColor: tabBtn.isActive
-                                                    ? Theme.surfaceAccent
-                                                    : (tabMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
-                                            }
-
-                                            Text {
-                                                text: tabBtn.modelData.label
-                                                renderType: Text.NativeRendering
-                                                color: tabBtn.isActive
-                                                    ? Theme.textPrimary
-                                                    : (tabMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                                font.weight: tabBtn.isActive ? Font.DemiBold : Font.Medium
-                                                elide: Text.ElideRight
-                                            }
+                                            text: catPill.modelData.label
+                                            renderType: Text.NativeRendering
+                                            color: catPill.isActive ? Theme.textInverse : Theme.textSecondary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            font.weight: catPill.isActive ? Font.DemiBold : Font.Normal
                                         }
 
                                         MouseArea {
-                                            id: tabMouse
+                                            id: catMouse
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.switchTab(tabBtn.modelData.id)
+                                            onClicked: root.setEmojiCategory(catPill.modelData.id)
                                         }
                                     }
                                 }
                             }
                         }
-
-                        // Botón volver a modo Compacto (visible solo en Pantalla completa, junto a las pestañas)
-                        Rectangle {
-                            visible: root.isFullscreen
-                            implicitWidth: Math.round(Theme.launcherFullscreenTabTrackHeight * Config.uiScale)
-                            Layout.fillHeight: true
-                            radius: Theme.radiusPill
-                            color: collapseBtnMouse.containsMouse ? Theme.launcherFullscreenTileHoverBg : Theme.launcherTabTrackBg
-                            border.width: Theme.borderWidth
-                            border.color: collapseBtnMouse.containsMouse ? Theme.accentBorder : Theme.glassBorderSubtle
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
-
-                            LauncherGlyph {
-                                anchors.centerIn: parent
-                                name: "collapse"
-                                size: Math.round((Theme.iconSize - 1) * Config.uiScale)
-                                strokeColor: collapseBtnMouse.containsMouse ? Theme.surfaceAccent : Theme.textSecondary
-                            }
-
-                            MouseArea {
-                                id: collapseBtnMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.toggleLayout()
-                            }
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                visible: !root.isFullscreen
-                Layout.fillWidth: true
-                implicitHeight: Theme.borderWidth
-                color: Theme.divider
-            }
-
-            // === ÁREA DE CONTENIDO ===
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.leftMargin: root.isFullscreen ? 0 : Math.round(Theme.launcherPadding * Config.uiScale)
-                Layout.rightMargin: root.isFullscreen ? 0 : Math.round(Theme.launcherPadding * Config.uiScale)
-                Layout.topMargin: root.isFullscreen ? 0 : Math.round(Theme.spacingMd * Config.uiScale)
-                Layout.bottomMargin: root.isFullscreen
-                    ? Math.round(Theme.spacingMd * Config.uiScale)
-                    : Math.round(Theme.spacingMd * Config.uiScale)
-                spacing: Math.round(Theme.spacingMd * Config.uiScale)
-
-                // Sub-barra contextual de Portapapeles (mantiene la fila de pestañas 100% simétrica)
-                RowLayout {
-                    visible: root.activeTab === "clipboard" && ClipboardService.count > 0
-                    Layout.fillWidth: true
-                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
-
-                    Text {
-                        text: ClipboardService.count === 1
-                            ? "1 elemento guardado"
-                            : `${ClipboardService.count} elementos guardados`
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                     }
 
-                    Item { Layout.fillWidth: true }
-
-                    Rectangle {
-                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
-                        implicitWidth: Math.round(clearRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: root.confirmClearClipboard
-                            ? Theme.dangerSurface
-                            : (clearMouse.containsMouse ? Theme.surfaceHover : Theme.glassCardBackground)
-                        border.width: Theme.borderWidth
-                        border.color: root.confirmClearClipboard ? Theme.dangerBorder : Theme.glassBorderSubtle
-
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-
-                        RowLayout {
-                            id: clearRow
-                            anchors.centerIn: parent
-                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                            LauncherGlyph {
-                                name: "trash"
-                                size: Math.round((Theme.iconSize - 2) * Config.uiScale)
-                                strokeColor: root.confirmClearClipboard ? Theme.danger : Theme.textSecondary
-                            }
-
-                            Text {
-                                text: root.confirmClearClipboard ? "¿Confirmar?" : "Limpiar"
-                                renderType: Text.NativeRendering
-                                color: root.confirmClearClipboard ? Theme.danger : Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                font.weight: root.confirmClearClipboard ? Font.DemiBold : Font.Medium
-                            }
-                        }
-
-                        MouseArea {
-                            id: clearMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (root.confirmClearClipboard) {
-                                    root.confirmClearClipboard = false;
-                                    ClipboardService.clearHistory();
-                                } else {
-                                    root.confirmClearClipboard = true;
-                                }
-                                searchInput.forceActiveFocus();
-                            }
-                        }
-                    }
-                }
-
-                // Categorías de emojis (centradas en modo Pantalla completa)
-                Item {
-                    visible: root.activeTab === "emojis" && searchInput.text.length === 0
-                    Layout.fillWidth: true
-                    implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
-
-                    Flickable {
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        x: root.isFullscreen ? Math.round((parent.width - width) / 2) : 0
-                        width: root.isFullscreen ? Math.min(emojiCatRow.implicitWidth, parent.width) : parent.width
-                        contentWidth: emojiCatRow.implicitWidth
-                        contentHeight: height
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        RowLayout {
-                            id: emojiCatRow
-                            height: parent.height
-                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                            Repeater {
-                                model: root.emojiCategories
-
-                                Rectangle {
-                                    id: catPill
-                                    required property var modelData
-                                    readonly property bool isActive: root.emojiCategory === modelData.id
-
-                                    implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale)
-                                    implicitWidth: Math.round(catText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
-                                    radius: Theme.radiusPill
-                                    color: catPill.isActive
-                                        ? Theme.accentSubtle
-                                        : (catMouse.containsMouse ? Theme.launcherRowHoverBg : Theme.glassCardBackground)
-                                    border.width: Theme.borderWidth
-                                    border.color: catPill.isActive ? Theme.accentBorder : Theme.glassBorderSubtle
-
-                                    Behavior on color {
-                                        ColorAnimation { duration: Theme.animFast }
-                                    }
-
-                                    Text {
-                                        id: catText
-                                        anchors.centerIn: parent
-                                        text: catPill.modelData.label
-                                        renderType: Text.NativeRendering
-                                        color: catPill.isActive ? Theme.textPrimary : Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                        font.weight: catPill.isActive ? Font.DemiBold : Font.Normal
-                                    }
-
-                                    MouseArea {
-                                        id: catMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.setEmojiCategory(catPill.modelData.id)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Filtros compactos de Fondos (Todos / Videos / Imágenes) + Reescanear
-                Item {
-                    visible: root.activeTab === "wallpapers"
-                    Layout.fillWidth: true
-                    implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale) + Math.round(Theme.settingsSegmentPadding * 2 * Config.uiScale)
-
+                    // Sub-barra contextual: Filtros de Fondos + Reescanear
                     RowLayout {
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        x: root.isFullscreen ? Math.round((parent.width - width) / 2) : 0
-                        width: root.isFullscreen ? Math.min(implicitWidth, parent.width) : parent.width
+                        visible: root.activeTab === "wallpapers"
+                        Layout.fillWidth: true
+                        implicitHeight: Math.round(Theme.launcherEmojiCategoryHeight * Config.uiScale) + Math.round(Theme.settingsSegmentPadding * 2 * Config.uiScale)
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                         Rectangle {
@@ -1225,11 +1190,7 @@ PanelWindow {
                             radius: Theme.radiusPill
                             color: Theme.launcherTabTrackBg
                             border.width: Theme.borderWidth
-                            border.color: Theme.glassBorderSubtle
-
-                            MouseArea {
-                                anchors.fill: parent
-                            }
+                            border.color: Theme.launcherDivider
 
                             RowLayout {
                                 id: wpFilterRow
@@ -1249,11 +1210,7 @@ PanelWindow {
                                         radius: Theme.radiusPill
                                         color: wpFilterBtn.isActive
                                             ? Theme.surfaceAccent
-                                            : (wpFilterMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
-
-                                        Behavior on color {
-                                            ColorAnimation { duration: Theme.animFast }
-                                        }
+                                            : (wpFilterMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
 
                                         Text {
                                             id: wpFilterText
@@ -1280,13 +1237,10 @@ PanelWindow {
                             }
                         }
 
-                        Item {
-                            visible: !root.isFullscreen
-                            Layout.fillWidth: true
-                        }
+                        Item { Layout.fillWidth: true }
 
                         Text {
-                            visible: !root.isFullscreen && WallpaperPickerService.scannedDirs.length > 0
+                            visible: WallpaperPickerService.scannedDirs.length > 0
                             Layout.maximumWidth: Math.round(stage.width * 0.34)
                             text: WallpaperPickerService.scannedDirs.join(" · ")
                             renderType: Text.NativeRendering
@@ -1296,19 +1250,14 @@ PanelWindow {
                             elide: Text.ElideMiddle
                         }
 
-                        // Botón discreto Reescanear
                         Rectangle {
                             Layout.fillHeight: true
                             implicitWidth: Math.round(rescanRow.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
                             radius: Theme.radiusPill
                             opacity: WallpaperPickerService.scanning ? Theme.mutedOpacity : 1.0
-                            color: rescanMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassCardBackground
+                            color: rescanMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherChipBg
                             border.width: Theme.borderWidth
-                            border.color: rescanMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
+                            border.color: rescanMouse.containsMouse ? Theme.launcherChipBorder : Theme.launcherDivider
 
                             RowLayout {
                                 id: rescanRow
@@ -1344,391 +1293,472 @@ PanelWindow {
                             }
                         }
                     }
-                }
 
-                // Aviso de error discreto en Fondos
-                Rectangle {
-                    visible: root.activeTab === "wallpapers" && WallpaperPickerService.errorMessage.length > 0
-                    Layout.fillWidth: true
-                    implicitHeight: Math.round(wpErrLabel.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
-                    radius: Theme.radiusSm
-                    color: Theme.dangerSurface
-                    border.width: Theme.borderWidth
-                    border.color: Theme.dangerBorder
+                    // Error discreto en Fondos
+                    Rectangle {
+                        visible: root.activeTab === "wallpapers" && WallpaperPickerService.errorMessage.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: Math.round(wpErrLabel.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                        radius: Theme.radiusSm
+                        color: Theme.dangerSurface
+                        border.width: Theme.borderWidth
+                        border.color: Theme.dangerBorder
 
-                    Text {
-                        id: wpErrLabel
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
-                        text: WallpaperPickerService.errorMessage
-                        renderType: Text.NativeRendering
-                        color: Theme.danger
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
+                        Text {
+                            id: wpErrLabel
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
+                            text: WallpaperPickerService.errorMessage
+                            renderType: Text.NativeRendering
+                            color: Theme.danger
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    // Contenedor modular bajo demanda (Loaders: 0 vistas inactivas en RAM)
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        // 1) Apps — Modo Cuadrícula (5 col + Fijadas/Recientes)
+                        Loader {
+                            id: appGridLoader
+                            anchors.fill: parent
+                            active: root.isActiveSurface && root.activeTab === "apps" && root.isGridLayout
+
+                            sourceComponent: LauncherAppGrid {
+                                model: (root.activeTab === "apps" && root.isGridLayout) ? root.results : []
+                                searchQuery: searchInput.text
+                                categoryId: root.activeCategory
+                                selectedIndex: root.selectedIndex
+                                showHiddenApps: root.showHiddenApps
+                                onIndexHovered: function(idx) { root.selectedIndex = idx; }
+                                onItemActivated: function(item) { root.activateItem(item); }
+                                onContextMenuRequested: function(item, lx, ly) {
+                                    const pt = appGridLoader.mapToItem(stage, lx, ly);
+                                    root.openContextMenu(item, pt.x, pt.y);
+                                }
+                                onToggleShowHiddenRequested: {
+                                    root.showHiddenApps = !root.showHiddenApps;
+                                    searchInput.forceActiveFocus();
+                                }
+                            }
+                        }
+
+                        // 2) Apps — Modo Lista (lista vertical + panel de detalle)
+                        Loader {
+                            id: appListLoader
+                            anchors.fill: parent
+                            active: root.isActiveSurface && root.activeTab === "apps" && !root.isGridLayout
+
+                            sourceComponent: LauncherAppList {
+                                model: (root.activeTab === "apps" && !root.isGridLayout) ? root.results : []
+                                selectedIndex: root.selectedIndex
+                                showHiddenApps: root.showHiddenApps
+                                onIndexHovered: function(idx) { root.selectedIndex = idx; }
+                                onItemActivated: function(item) { root.activateItem(item); }
+                                onPinToggled: function(appId) {
+                                    Config.togglePinApp(appId);
+                                    searchInput.forceActiveFocus();
+                                }
+                                onHideToggled: function(appId) {
+                                    Config.toggleHiddenApp(appId);
+                                    searchInput.forceActiveFocus();
+                                }
+                                onContextMenuRequested: function(item, lx, ly) {
+                                    const pt = appListLoader.mapToItem(stage, lx, ly);
+                                    root.openContextMenu(item, pt.x, pt.y);
+                                }
+                                onToggleShowHiddenRequested: {
+                                    root.showHiddenApps = !root.showHiddenApps;
+                                    searchInput.forceActiveFocus();
+                                }
+                            }
+                        }
+
+                        // 3) Emojis
+                        Loader {
+                            id: emojiGridLoader
+                            anchors.fill: parent
+                            active: root.isActiveSurface && root.activeTab === "emojis"
+
+                            sourceComponent: LauncherEmojiGrid {
+                                model: root.activeTab === "emojis" ? root.results : []
+                                selectedIndex: root.selectedIndex
+                                onIndexHovered: function(idx) { root.selectedIndex = idx; }
+                                onItemActivated: function(item) { root.activateItem(item); }
+                            }
+                        }
+
+                        // 4) Portapapeles
+                        Loader {
+                            id: clipboardGridLoader
+                            anchors.fill: parent
+                            active: root.isActiveSurface && root.activeTab === "clipboard"
+
+                            sourceComponent: LauncherClipboardGrid {
+                                model: root.activeTab === "clipboard" ? root.results : []
+                                selectedIndex: root.selectedIndex
+                                onIndexHovered: function(idx) { root.selectedIndex = idx; }
+                                onItemActivated: function(item) { root.activateItem(item); }
+                                onClipboardRemoved: function(clipIdx) { ClipboardService.removeItem(clipIdx); }
+                                onFocusSearchRequested: searchInput.forceActiveFocus()
+                            }
+                        }
+
+                        // 5) Fondos 16:9 (3 columnas)
+                        Loader {
+                            id: wallpaperGridLoader
+                            anchors.fill: parent
+                            active: root.isActiveSurface && root.activeTab === "wallpapers"
+
+                            sourceComponent: LauncherWallpaperGrid {
+                                model: root.activeTab === "wallpapers" ? root.results : []
+                                selectedIndex: root.selectedIndex
+                                onIndexHovered: function(idx) { root.selectedIndex = idx; }
+                                onItemActivated: function(item) { root.activateItem(item); }
+                            }
+                        }
+
+                        // Estado vacío contextual
+                        Text {
+                            anchors.centerIn: parent
+                            visible: root.results.length === 0 && !(root.activeTab === "wallpapers" && WallpaperPickerService.scanning)
+                            horizontalAlignment: Text.AlignHCenter
+                            renderType: Text.NativeRendering
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeMd * Config.uiScale)
+                            text: {
+                                if (root.activeTab === "clipboard") {
+                                    if (!ClipboardService.available)
+                                        return "wl-clipboard no está disponible en esta sesión.";
+                                    return searchInput.text.length > 0
+                                        ? "Sin coincidencias en el portapapeles."
+                                        : "El historial del portapapeles está vacío.";
+                                }
+                                if (root.activeTab === "emojis")
+                                    return "No se encontraron emojis.";
+                                if (root.activeTab === "wallpapers") {
+                                    if (searchInput.text.length > 0)
+                                        return "Sin coincidencias para esa búsqueda.";
+                                    if (root.wallpaperFilter === "video")
+                                        return "No se encontraron videos en las carpetas de fondos.";
+                                    if (root.wallpaperFilter === "image")
+                                        return "No se encontraron imágenes en las carpetas de fondos.";
+                                    return "No se encontraron fondos.";
+                                }
+                                return "No se encontraron aplicaciones.";
+                            }
+                        }
                     }
                 }
 
-                // Contenedor de vistas modulares (solo la vista activa se carga en el scene graph)
+                // --- COLUMNA DERECHA: Índice alfabético A–Z (~24 px, solo Apps Cuadrícula) ---
                 Item {
-                    Layout.fillWidth: true
+                    id: alphaRail
+                    visible: root.showAlphaRail
+                    Layout.preferredWidth: Math.round(Theme.launcherAlphaRailWidth * Config.uiScale)
                     Layout.fillHeight: true
+                    Layout.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                    Layout.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                    Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
 
-                    // 1) Compacto: Lista Apps y Portapapeles
-                    Loader {
-                        id: compactListLoader
+                    ColumnLayout {
                         anchors.fill: parent
-                        active: root.isActiveSurface && !root.isFullscreen && (root.activeTab === "apps" || root.activeTab === "clipboard")
+                        spacing: 0
 
-                        sourceComponent: LauncherCompactList {
-                            model: (!root.isFullscreen && (root.activeTab === "apps" || root.activeTab === "clipboard")) ? root.results : []
-                            activeTab: root.activeTab
-                            selectedIndex: root.selectedIndex
-                            onIndexHovered: function(idx) { root.selectedIndex = idx; }
-                            onItemActivated: function(item) { root.activateItem(item); }
-                            onPinToggled: function(appId) { Config.togglePinApp(appId); }
-                            onClipboardRemoved: function(clipIdx) { ClipboardService.removeItem(clipIdx); }
-                            onFocusSearchRequested: searchInput.forceActiveFocus()
-                        }
-                    }
+                        Repeater {
+                            model: root._alphabet
 
-                    // 2) Pantalla completa: Grilla de Apps + Fijadas
-                    Loader {
-                        id: appGridLoader
-                        anchors.fill: parent
-                        active: root.isActiveSurface && root.isFullscreen && root.activeTab === "apps"
+                            Item {
+                                id: letterSlot
+                                required property string modelData
+                                readonly property bool hasApps: root._availableLetters[letterSlot.modelData] !== undefined
+                                readonly property bool isActive: root._activeLetter === letterSlot.modelData
 
-                        sourceComponent: LauncherAppGrid {
-                            model: (root.isFullscreen && root.activeTab === "apps") ? root.results : []
-                            searchQuery: searchInput.text
-                            selectedIndex: root.selectedIndex
-                            onIndexHovered: function(idx) { root.selectedIndex = idx; }
-                            onItemActivated: function(item) { root.activateItem(item); }
-                            onPinToggled: function(appId) { Config.togglePinApp(appId); }
-                            onFocusSearchRequested: searchInput.forceActiveFocus()
-                        }
-                    }
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
 
-                    // 3) Pantalla completa: Grilla 2 columnas de Portapapeles
-                    Loader {
-                        id: clipboardGridLoader
-                        anchors.fill: parent
-                        active: root.isActiveSurface && root.isFullscreen && root.activeTab === "clipboard"
-
-                        sourceComponent: LauncherClipboardGrid {
-                            model: (root.isFullscreen && root.activeTab === "clipboard") ? root.results : []
-                            selectedIndex: root.selectedIndex
-                            onIndexHovered: function(idx) { root.selectedIndex = idx; }
-                            onItemActivated: function(item) { root.activateItem(item); }
-                            onClipboardRemoved: function(clipIdx) { ClipboardService.removeItem(clipIdx); }
-                            onFocusSearchRequested: searchInput.forceActiveFocus()
-                        }
-                    }
-
-                    // 4) Emojis (Compacto o Pantalla completa)
-                    Loader {
-                        id: emojiGridLoader
-                        anchors.fill: parent
-                        active: root.isActiveSurface && root.activeTab === "emojis"
-
-                        sourceComponent: LauncherEmojiGrid {
-                            model: root.activeTab === "emojis" ? root.results : []
-                            selectedIndex: root.selectedIndex
-                            fullscreen: root.isFullscreen
-                            onIndexHovered: function(idx) { root.selectedIndex = idx; }
-                            onItemActivated: function(item) { root.activateItem(item); }
-                        }
-                    }
-
-                    // 5) Fondos 16:9 (Compacto 3 col / Pantalla completa 4 col)
-                    Loader {
-                        id: wallpaperGridLoader
-                        anchors.fill: parent
-                        active: root.isActiveSurface && root.activeTab === "wallpapers"
-
-                        sourceComponent: LauncherWallpaperGrid {
-                            model: root.activeTab === "wallpapers" ? root.results : []
-                            selectedIndex: root.selectedIndex
-                            fullscreen: root.isFullscreen
-                            onIndexHovered: function(idx) { root.selectedIndex = idx; }
-                            onItemActivated: function(item) { root.activateItem(item); }
-                        }
-                    }
-
-                    // Estado vacío contextual
-                    Text {
-                        anchors.centerIn: parent
-                        visible: root.results.length === 0 && !(root.activeTab === "wallpapers" && WallpaperPickerService.scanning)
-                        horizontalAlignment: Text.AlignHCenter
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Math.round((root.isFullscreen ? Theme.fontSizeLg : Theme.fontSizeMd) * Config.uiScale)
-                        text: {
-                            if (root.activeTab === "clipboard") {
-                                if (!ClipboardService.available)
-                                    return "wl-clipboard no está disponible en esta sesión.";
-                                return searchInput.text.length > 0
-                                    ? "Sin coincidencias en el portapapeles."
-                                    : "El historial del portapapeles está vacío.";
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: letterSlot.modelData
+                                    renderType: Text.NativeRendering
+                                    color: letterSlot.isActive
+                                        ? Theme.surfaceAccent
+                                        : (letterSlot.hasApps ? Theme.textSecondary : Theme.textMuted)
+                                    opacity: letterSlot.isActive ? 1.0 : (letterSlot.hasApps ? 0.9 : 0.30)
+                                    font.family: Theme.monoFamily
+                                    font.pixelSize: Math.round((Theme.fontSizeXs - 1) * Config.uiScale)
+                                    font.weight: letterSlot.isActive ? Font.Bold : (letterSlot.hasApps ? Font.DemiBold : Font.Normal)
+                                }
                             }
-                            if (root.activeTab === "emojis")
-                                return "No se encontraron emojis.";
-                            if (root.activeTab === "wallpapers") {
-                                if (searchInput.text.length > 0)
-                                    return "Sin coincidencias para esa búsqueda.";
-                                if (root.wallpaperFilter === "video")
-                                    return "No se encontraron videos en las carpetas de fondos.";
-                                if (root.wallpaperFilter === "image")
-                                    return "No se encontraron imágenes en las carpetas de fondos.";
-                                return "No se encontraron fondos.";
-                            }
-                            return "No se encontraron aplicaciones.";
+                        }
+                    }
+
+                    // Clic y arrastre continuo sobre el rail A–Z
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        preventStealing: true
+                        onPressed: function(mouse) {
+                            root._jumpToAlphaY(mouse.y, alphaRail.height);
+                            searchInput.forceActiveFocus();
+                        }
+                        onPositionChanged: function(mouse) {
+                            if (mouse.buttons & Qt.LeftButton)
+                                root._jumpToAlphaY(mouse.y, alphaRail.height);
                         }
                     }
                 }
             }
+        }
 
-            // === BARRA INFERIOR DE DETALLES (Pantalla completa → Apps) ===
-            Rectangle {
-                visible: root.isFullscreen && root.activeTab === "apps"
-                Layout.fillWidth: true
-                implicitHeight: Math.round(Theme.launcherFullscreenDetailBarHeight * Config.uiScale)
-                radius: Theme.radiusLg
-                color: Theme.launcherFullscreenDetailBarBg
-                border.width: Theme.borderWidth
-                border.color: Theme.glassBorderSubtle
+        // =================================================================
+        // OVERLAYS DENTRO DE LA TARJETA (Tooltip categoría, Aviso, Menú)
+        // =================================================================
 
-                // Barra inferior de detalles: absorbe clics
-                MouseArea {
-                    anchors.fill: parent
+        // Tooltip discreto del rail vertical de categorías
+        Rectangle {
+            visible: root.showCategoryRail && root.hoveredCategoryLabel.length > 0 && !root.contextMenuOpen
+            x: Math.round(Theme.launcherCategoryRailWidth * Config.uiScale + Math.round(Theme.spacingSm * Config.uiScale))
+            y: Math.round(root.hoveredCategoryY - height / 2)
+            height: Math.round(Theme.launcherTooltipHeight * Config.uiScale)
+            width: Math.round(catTooltipText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+            radius: Theme.radiusPill
+            color: Theme.launcherTooltipBg
+            border.width: Theme.borderWidth
+            border.color: Theme.launcherChipBorder
+            z: 20
+
+            Text {
+                id: catTooltipText
+                anchors.centerIn: parent
+                text: root.hoveredCategoryLabel
+                renderType: Text.NativeRendering
+                color: Theme.textPrimary
+                font.family: Theme.fontFamily
+                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                font.weight: Font.Medium
+            }
+        }
+
+        // Aviso flotante discreto (ej. "Copiado", "Fondo aplicado")
+        Rectangle {
+            visible: root.activeNotice.length > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Math.round(Theme.spacingLg * Config.uiScale)
+            implicitHeight: Math.round(28 * Config.uiScale)
+            implicitWidth: Math.round(noticeRow.implicitWidth + Math.round(Theme.spacingLg * 2 * Config.uiScale))
+            radius: Theme.radiusPill
+            color: Theme.launcherMenuBg
+            border.width: Theme.borderWidth
+            border.color: Theme.accentBorder
+            z: 25
+
+            RowLayout {
+                id: noticeRow
+                anchors.centerIn: parent
+                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                LauncherGlyph {
+                    name: "check"
+                    size: Math.round(11 * Config.uiScale)
+                    strokeColor: Theme.surfaceAccent
                 }
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: Math.round(Theme.spacingLg * Config.uiScale)
-                    anchors.rightMargin: Math.round(Theme.spacingLg * Config.uiScale)
-                    spacing: Math.round(Theme.spacingMd * Config.uiScale)
+                Text {
+                    text: root.activeNotice
+                    renderType: Text.NativeRendering
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
 
-                    // Aviso discreto si aplica
+        // Capa invisible para cerrar menú contextual al hacer clic afuera
+        MouseArea {
+            anchors.fill: parent
+            visible: root.contextMenuOpen
+            enabled: root.contextMenuOpen
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            z: 29
+            onClicked: root.closeContextMenu()
+        }
+
+        // Menú contextual de clic derecho (Abrir / Fijar-Desfijar / Ocultar-Mostrar)
+        Rectangle {
+            id: contextMenu
+            visible: root.contextMenuOpen && root.contextMenuApp !== null
+            x: Math.round(root.contextMenuX)
+            y: Math.round(root.contextMenuY)
+            width: Math.round(Theme.launcherContextMenuWidth * Config.uiScale)
+            implicitHeight: Math.round(contextMenuCol.implicitHeight + Math.round(Theme.spacingXs * Config.uiScale) * 2)
+            radius: Theme.radiusMd
+            color: Theme.launcherMenuBg
+            border.width: Theme.borderWidth
+            border.color: Theme.launcherCardBorder
+            z: 30
+
+            readonly property bool targetIsPinned: Boolean(root.contextMenuApp && root.contextMenuApp.id && Config.isPinned(root.contextMenuApp.id))
+            readonly property bool targetIsHidden: Boolean(root.contextMenuApp && root.contextMenuApp.id && Config.isHiddenApp(root.contextMenuApp.id))
+
+            ColumnLayout {
+                id: contextMenuCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: Math.round(Theme.spacingXs * Config.uiScale)
+                spacing: Math.round(2 * Config.uiScale)
+
+                // Abrir
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(Theme.launcherContextMenuRowHeight * Config.uiScale)
+                    radius: Theme.radiusSm
+                    color: ctxOpenMouse.containsMouse ? Theme.launcherTileSelectedBg : Theme.transparent
+
                     RowLayout {
-                        visible: root.activeNotice.length > 0
-                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+                        anchors.fill: parent
+                        anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                         LauncherGlyph {
-                            name: "check"
+                            name: "launch"
+                            filled: true
                             size: Math.round(11 * Config.uiScale)
-                            strokeColor: Theme.surfaceAccent
+                            strokeColor: ctxOpenMouse.containsMouse ? Theme.surfaceAccent : Theme.textSecondary
                         }
 
                         Text {
-                            text: root.activeNotice
+                            Layout.fillWidth: true
+                            text: "Abrir"
                             renderType: Text.NativeRendering
                             color: Theme.textPrimary
                             font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
+                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                            font.weight: Font.Medium
                         }
                     }
 
-                    // Descripción de la app seleccionada
-                    Text {
-                        visible: root.activeNotice.length === 0 && root.selectedAppDetail !== null
-                        Layout.fillWidth: true
-                        text: {
-                            const app = root.selectedAppDetail;
-                            if (!app)
-                                return "";
-                            return app.subtitle && app.subtitle.length > 0
-                                ? `${app.name} — ${app.subtitle}`
-                                : app.name;
+                    MouseArea {
+                        id: ctxOpenMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const app = root.contextMenuApp;
+                            root.closeContextMenu();
+                            root.activateItem(app);
                         }
-                        renderType: Text.NativeRendering
-                        color: Theme.textSecondary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                        elide: Text.ElideRight
                     }
+                }
 
-                    Item {
-                        visible: root.selectedAppDetail === null && root.activeNotice.length === 0
-                        Layout.fillWidth: true
-                    }
+                // Fijar / Desfijar
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(Theme.launcherContextMenuRowHeight * Config.uiScale)
+                    radius: Theme.radiusSm
+                    color: ctxPinMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent
 
-                    // Badge categoría
-                    Rectangle {
-                        visible: root.selectedAppDetail !== null && Boolean(root.selectedAppDetail.primaryCategory)
-                        implicitHeight: Math.round(22 * Config.uiScale)
-                        implicitWidth: Math.round(detailCatLabel.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: Theme.launcherBadgeBg
-                        border.width: Theme.borderWidth
-                        border.color: Theme.glassBorderSubtle
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                        LauncherGlyph {
+                            name: "pin"
+                            filled: contextMenu.targetIsPinned
+                            size: Math.round(12 * Config.uiScale)
+                            strokeColor: contextMenu.targetIsPinned ? Theme.surfaceAccent : Theme.textSecondary
+                        }
 
                         Text {
-                            id: detailCatLabel
-                            anchors.centerIn: parent
-                            text: root.selectedAppDetail && root.selectedAppDetail.primaryCategory
-                                ? root.selectedAppDetail.primaryCategory
-                                : ""
+                            Layout.fillWidth: true
+                            text: contextMenu.targetIsPinned ? "Desfijar" : "Fijar"
                             renderType: Text.NativeRendering
-                            color: Theme.textSecondary
+                            color: Theme.textPrimary
                             font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
                         }
                     }
 
-                    // Badge Flatpak
-                    Rectangle {
-                        visible: root.selectedAppDetail !== null && Boolean(root.selectedAppDetail.isFlatpak)
-                        implicitHeight: Math.round(22 * Config.uiScale)
-                        implicitWidth: Math.round(detailFlatpakLabel.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: Theme.accentSubtle
-                        border.width: Theme.borderWidth
-                        border.color: Theme.accentBorder
+                    MouseArea {
+                        id: ctxPinMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const app = root.contextMenuApp;
+                            root.closeContextMenu();
+                            if (app && app.id)
+                                Config.togglePinApp(app.id);
+                            searchInput.forceActiveFocus();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                    Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                    implicitHeight: Theme.borderWidth
+                    color: Theme.launcherDivider
+                }
+
+                // Ocultar / Mostrar
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(Theme.launcherContextMenuRowHeight * Config.uiScale)
+                    radius: Theme.radiusSm
+                    color: ctxHideMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                        LauncherGlyph {
+                            name: contextMenu.targetIsHidden ? "eye" : "eye_off"
+                            size: Math.round(12 * Config.uiScale)
+                            strokeColor: ctxHideMouse.containsMouse ? Theme.danger : Theme.textMuted
+                        }
 
                         Text {
-                            id: detailFlatpakLabel
-                            anchors.centerIn: parent
-                            text: "Flatpak"
+                            Layout.fillWidth: true
+                            text: contextMenu.targetIsHidden ? "Mostrar" : "Ocultar"
                             renderType: Text.NativeRendering
-                            color: Theme.surfaceAccent
-                            font.family: Theme.monoFamily
-                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                            font.weight: Font.DemiBold
+                            color: ctxHideMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
                         }
                     }
 
-                    Rectangle {
-                        implicitWidth: Theme.borderWidth
-                        implicitHeight: Math.round(16 * Config.uiScale)
-                        color: Theme.launcherFullscreenSeparator
-                    }
-
-                    Text {
-                        text: "↑↓←→ Navegar · Clic der. Fijar · Ctrl+M Compacto · Esc Cerrar"
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                    }
-                }
-            }
-
-            // === PIE DE AYUDA DISCRETO (Compacto y resto de pestañas en Pantalla completa) ===
-            Rectangle {
-                visible: !root.isFullscreen
-                Layout.fillWidth: true
-                implicitHeight: Theme.borderWidth
-                color: Theme.divider
-            }
-
-            Rectangle {
-                visible: !(root.isFullscreen && root.activeTab === "apps")
-                Layout.fillWidth: true
-                implicitHeight: Math.round(Theme.launcherFooterHeight * Config.uiScale)
-                radius: root.isFullscreen ? Theme.radiusLg : 0
-                color: root.isFullscreen ? Theme.launcherFullscreenDetailBarBg : Theme.launcherFooterBg
-                border.width: root.isFullscreen ? Theme.borderWidth : 0
-                border.color: root.isFullscreen ? Theme.glassBorderSubtle : Theme.transparent
-
-                // Pie de ayuda: absorbe clics
-                MouseArea {
-                    anchors.fill: parent
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: Math.round(Theme.launcherPadding * Config.uiScale)
-                    anchors.rightMargin: Math.round(Theme.launcherPadding * Config.uiScale)
-                    spacing: Math.round(Theme.spacingLg * Config.uiScale)
-
-                    Text {
-                        text: (root.isFullscreen || root.activeTab === "emojis" || root.activeTab === "wallpapers")
-                            ? "↑↓←→ Navegar"
-                            : "↑↓ Navegar"
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                    }
-
-                    Text {
-                        text: {
-                            if (root.activeTab === "apps")
-                                return "Enter Abrir";
-                            if (root.activeTab === "wallpapers")
-                                return "Enter Aplicar";
-                            return "Enter Copiar";
+                    MouseArea {
+                        id: ctxHideMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const app = root.contextMenuApp;
+                            root.closeContextMenu();
+                            if (app && app.id)
+                                Config.toggleHiddenApp(app.id);
+                            searchInput.forceActiveFocus();
                         }
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                    }
-
-                    Text {
-                        text: "Tab Sección"
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                    }
-
-                    Text {
-                        text: root.isFullscreen ? "Ctrl+M Compacto" : "Ctrl+M Expandir"
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    // Aviso discreto inline (emoji copiado / fondo aplicado)
-                    Rectangle {
-                        visible: root.activeNotice.length > 0
-                        implicitHeight: Math.round(22 * Config.uiScale)
-                        implicitWidth: Math.round(footerNoticeRow.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
-                        radius: Theme.radiusPill
-                        color: Theme.accentSubtle
-                        border.width: Theme.borderWidth
-                        border.color: Theme.accentBorder
-
-                        RowLayout {
-                            id: footerNoticeRow
-                            anchors.centerIn: parent
-                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
-
-                            LauncherGlyph {
-                                name: "check"
-                                size: Math.round(10 * Config.uiScale)
-                                strokeColor: Theme.surfaceAccent
-                            }
-
-                            Text {
-                                text: root.activeNotice
-                                renderType: Text.NativeRendering
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                font.weight: Font.DemiBold
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: root.activeNotice.length === 0
-                        text: "Meta / Esc Cerrar"
-                        renderType: Text.NativeRendering
-                        color: Theme.textMuted
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                     }
                 }
             }

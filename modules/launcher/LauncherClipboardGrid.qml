@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import "../../config"
-import "../../services"
 import "../../theme"
 
 Item {
@@ -15,15 +14,10 @@ Item {
     signal clipboardRemoved(int clipIndex)
     signal focusSearchRequested()
 
-    readonly property int columns: Theme.launcherFullscreenClipboardColumns
+    readonly property int columns: Theme.launcherClipboardColumns
 
     function resetScroll() {
         clipGrid.positionViewAtBeginning();
-    }
-
-    function positionAtIndex(idx) {
-        if (idx >= 0 && idx < clipGrid.count)
-            clipGrid.positionViewAtIndex(idx, GridView.Contain);
     }
 
     function moveVertical(step) {
@@ -67,7 +61,7 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.columns))
-        cellHeight: Math.round(Theme.launcherFullscreenClipboardCellHeight * Config.uiScale)
+        cellHeight: Math.round(Theme.launcherClipboardCellHeight * Config.uiScale)
         cacheBuffer: cellHeight * 4
         model: root.model
 
@@ -78,7 +72,7 @@ Item {
 
             readonly property bool isSelected: clipSlot.index === root.selectedIndex
             readonly property bool isHovered: clipMouse.containsMouse
-            readonly property int gap: Math.round(Theme.launcherFullscreenClipboardCardGap * Config.uiScale)
+            readonly property int gap: Math.round(Theme.launcherClipboardCardGap * Config.uiScale)
 
             width: clipGrid.cellWidth
             height: clipGrid.cellHeight
@@ -88,21 +82,20 @@ Item {
                 anchors.margins: Math.round(clipSlot.gap / 2)
                 radius: Theme.radiusLg
                 color: clipSlot.isSelected
-                    ? Theme.launcherFullscreenTileSelectedBg
-                    : (clipSlot.isHovered ? Theme.glassCardHoverBackground : Theme.glassCardBackground)
+                    ? Theme.launcherTileSelectedBg
+                    : (clipSlot.isHovered ? Theme.launcherTileHoverBg : Theme.launcherDetailBg)
                 border.width: Theme.borderWidth
                 border.color: clipSlot.isSelected
-                    ? Theme.surfaceAccent
-                    : (clipSlot.isHovered ? Theme.accentBorder : Theme.glassBorderSubtle)
+                    ? Theme.launcherTileSelectedBorder
+                    : (clipSlot.isHovered ? Theme.launcherChipBorder : Theme.launcherDivider)
 
                 Behavior on color {
-                    ColorAnimation { duration: Theme.launcherFullscreenAppCardAnimMs }
+                    ColorAnimation { duration: Theme.launcherTileAnimMs }
                 }
                 Behavior on border.color {
-                    ColorAnimation { duration: Theme.launcherFullscreenAppCardAnimMs }
+                    ColorAnimation { duration: Theme.launcherTileAnimMs }
                 }
 
-                // Acento superior izquierdo sutil al seleccionar
                 Rectangle {
                     visible: clipSlot.isSelected
                     anchors.left: parent.left
@@ -130,13 +123,12 @@ Item {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale + Theme.spacingXs * Config.uiScale)
                     anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                    anchors.topMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                    anchors.bottomMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                    anchors.topMargin: Math.round(Theme.spacingSm * Config.uiScale + Theme.spacingXs * Config.uiScale)
+                    anchors.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale + Theme.spacingXs * Config.uiScale)
                     spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                    // Cabecera: índice + metadatos + botón eliminar ×
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
@@ -147,7 +139,7 @@ Item {
                             radius: Theme.radiusPill
                             color: clipSlot.isSelected ? Theme.accentSubtle : Theme.launcherKeycapBg
                             border.width: Theme.borderWidth
-                            border.color: clipSlot.isSelected ? Theme.accentBorder : Theme.glassBorderSubtle
+                            border.color: clipSlot.isSelected ? Theme.accentBorder : Theme.launcherDivider
 
                             Text {
                                 id: idxLabel
@@ -206,7 +198,6 @@ Item {
                         }
                     }
 
-                    // Contenido con truncado limpio en 2–3 líneas
                     Text {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -217,7 +208,7 @@ Item {
                         font.family: Theme.monoFamily
                         font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
                         wrapMode: Text.Wrap
-                        maximumLineCount: 3
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                     }
                 }

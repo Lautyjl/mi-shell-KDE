@@ -10,70 +10,121 @@ Item {
 
     property var model: []
     property string searchQuery: ""
+    property string categoryId: "all"
     property int selectedIndex: 0
-    property int focusedPinnedIndex: -1
+    property int focusedTopIndex: -1
+    property bool showHiddenApps: false
 
     signal indexHovered(int index)
     signal itemActivated(var item)
-    signal pinToggled(string appId)
-    signal focusSearchRequested()
+    signal contextMenuRequested(var item, real localX, real localY)
+    signal toggleShowHiddenRequested()
 
-    readonly property int columns: width < Math.round(Theme.launcherFullscreenAppWideThreshold * Config.uiScale)
-        ? Theme.launcherFullscreenAppColumnsCompact
-        : Theme.launcherFullscreenAppColumns
+    readonly property int columns: Theme.launcherGridColumns
 
-    // Apps fijadas disponibles (en el orden guardado en Config.pinnedApps)
+    // Apps fijadas (hasta 5 en una sola fila limpia); si no hay fijadas, muestra Recientes
     readonly property var pinnedItems: {
-        if (root.searchQuery.length > 0)
-            return [];
         const pinnedIds = Config.pinnedApps || [];
         if (pinnedIds.length === 0 || AppsService.count === 0)
             return [];
         const out = [];
-        for (let i = 0; i < pinnedIds.length; i++) {
+        for (let i = 0; i < pinnedIds.length && out.length < root.columns; i++) {
             const found = AppsService.findById(pinnedIds[i]);
-            if (found)
+            if (found && !Config.isHiddenApp(found.id))
                 out.push(found);
         }
         return out;
     }
 
-    readonly property bool showPinnedBand: root.searchQuery.length === 0 && root.pinnedItems.length > 0
+    readonly property var recentItems: {
+        if (root.pinnedItems.length > 0)
+            return [];
+        const recentIds = Config.recentApps || [];
+        if (recentIds.length === 0 || AppsService.count === 0)
+            return [];
+        const out = [];
+        for (let i = 0; i < recentIds.length && out.length < root.columns; i++) {
+            const found = AppsService.findById(recentIds[i]);
+            if (found && !Config.isHiddenApp(found.id))
+                out.push(found);
+        }
+        return out;
+    }
+
+    readonly property var topBandItems: root.pinnedItems.length > 0 ? root.pinnedItems : root.recentItems
+    readonly property bool topBandIsPinned: root.pinnedItems.length > 0
+    readonly property bool showTopBand: root.searchQuery.length === 0 && root.categoryId === "all" && root.topBandItems.length > 0
+    readonly property int hiddenCount: (Config.hiddenApps || []).length
+
+    // Mapa de letras iniciales (A–Z) presentes en el modelo actual para el índice lateral
+    readonly property var availableLetters: {
+        const map = ({});
+        const list = root.model || [];
+        for (let i = 0; i < list.length; i++) {
+            const letter = root._initialLetter(list[i]);
+            if (letter.length > 0 && map[letter] === undefined)
+                map[letter] = i;
+        }
+        return map;
+    }
+
+    readonly property string activeLetter: {
+        const list = root.model || [];
+        if (root.focusedTopIndex >= 0 || list.length === 0)
+            return "";
+        const idx = Math.max(0, Math.min(list.length - 1, root.selectedIndex));
+        return root._initialLetter(list[idx]);
+    }
 
     readonly property var currentApp: {
-        if (root.showPinnedBand && root.focusedPinnedIndex >= 0 && root.focusedPinnedIndex < root.pinnedItems.length)
-            return root.pinnedItems[root.focusedPinnedIndex];
+        if (root.showTopBand && root.focusedTopIndex >= 0 && root.focusedTopIndex < root.topBandItems.length)
+            return root.topBandItems[root.focusedTopIndex];
         if (!root.model || root.model.length === 0)
             return null;
         const idx = Math.max(0, Math.min(root.model.length - 1, root.selectedIndex));
         return root.model[idx];
     }
 
-    onSearchQueryChanged: root.focusedPinnedIndex = -1
-    onPinnedItemsChanged: {
-        if (root.pinnedItems.length === 0)
-            root.focusedPinnedIndex = -1;
-        else if (root.focusedPinnedIndex >= root.pinnedItems.length)
-            root.focusedPinnedIndex = root.pinnedItems.length - 1;
+    function _initialLetter(app) {
+        if (!app || !app.nameNorm || app.nameNorm.length === 0)
+            return "";
+        const ch = app.nameNorm.charAt(0).toUpperCase();
+        if (ch >= "A" && ch <= "Z")
+            return ch;
+        return "";
+    }
+
+    function scrollToLetter(letter) {
+        const key = String(letter || "").toUpperCase();
+        const idx = root.availableLetters[key];
+        if (idx === undefined)
+            return false;
+        root.focusedTopIndex = -1;
+        root.indexHovered(idx);
+        appGrid.positionViewAtIndex(idx, GridView.Beginning);
+        return true;
+    }
+
+    onSearchQueryChanged: root.focusedTopIndex = -1
+    onCategoryIdChanged: root.focusedTopIndex = -1
+    onTopBandItemsChanged: {
+        if (root.topBandItems.length === 0)
+            root.focusedTopIndex = -1;
+        else if (root.focusedTopIndex >= root.topBandItems.length)
+            root.focusedTopIndex = root.topBandItems.length - 1;
     }
 
     function resetScroll() {
-        root.focusedPinnedIndex = -1;
+        root.focusedTopIndex = -1;
         appGrid.positionViewAtBeginning();
-        pinnedFlick.contentX = 0;
-    }
-
-    function positionAtIndex(idx) {
-        if (idx >= 0 && idx < appGrid.count)
-            appGrid.positionViewAtIndex(idx, GridView.Contain);
     }
 
     function moveVertical(step) {
         const len = root.model ? root.model.length : 0;
-        if (root.showPinnedBand && root.focusedPinnedIndex >= 0) {
+        if (root.showTopBand && root.focusedTopIndex >= 0) {
             if (step > 0 && len > 0) {
-                const target = Math.min(len - 1, Math.min(root.columns - 1, root.focusedPinnedIndex));
-                root.focusedPinnedIndex = -1;
+                const target = Math.min(len - 1, Math.min(root.columns - 1, root.focusedTopIndex));
+                root.focusedTopIndex = -1;
                 root.indexHovered(target);
                 appGrid.positionViewAtIndex(target, GridView.Contain);
             }
@@ -81,9 +132,9 @@ Item {
         }
         if (len === 0)
             return;
-        if (step < 0 && root.selectedIndex < root.columns && root.showPinnedBand) {
-            const pIdx = Math.min(root.pinnedItems.length - 1, root.selectedIndex);
-            root.focusedPinnedIndex = Math.max(0, pIdx);
+        if (step < 0 && root.selectedIndex < root.columns && root.showTopBand) {
+            const pIdx = Math.min(root.topBandItems.length - 1, root.selectedIndex);
+            root.focusedTopIndex = Math.max(0, pIdx);
             return;
         }
         const next = Math.max(0, Math.min(len - 1, root.selectedIndex + step * root.columns));
@@ -92,10 +143,10 @@ Item {
     }
 
     function moveHorizontal(step) {
-        if (root.showPinnedBand && root.focusedPinnedIndex >= 0) {
-            const pLen = root.pinnedItems.length;
-            const nextP = Math.max(0, Math.min(pLen - 1, root.focusedPinnedIndex + step));
-            root.focusedPinnedIndex = nextP;
+        if (root.showTopBand && root.focusedTopIndex >= 0) {
+            const pLen = root.topBandItems.length;
+            const nextP = Math.max(0, Math.min(pLen - 1, root.focusedTopIndex + step));
+            root.focusedTopIndex = nextP;
             return;
         }
         const len = root.model ? root.model.length : 0;
@@ -107,7 +158,7 @@ Item {
     }
 
     function movePage(dir) {
-        if (root.focusedPinnedIndex >= 0) {
+        if (root.focusedTopIndex >= 0) {
             if (dir > 0)
                 root.moveVertical(1);
             return;
@@ -126,27 +177,29 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: Math.round(Theme.spacingMd * Config.uiScale)
+        spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-        // Banda compacta superior de Fijadas (solo sin búsqueda activa)
+        // Banda superior limpia (Fijadas o Recientes): 1 sola fila de hasta 5 ítems sin marco pesado
         ColumnLayout {
-            visible: root.showPinnedBand
+            visible: root.showTopBand
             Layout.fillWidth: true
-            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+            spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
                 spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
                 LauncherGlyph {
-                    name: "pin"
-                    filled: true
+                    name: root.topBandIsPinned ? "pin" : "clock"
+                    filled: root.topBandIsPinned
                     size: Math.round(11 * Config.uiScale)
                     strokeColor: Theme.surfaceAccent
                 }
 
                 Text {
-                    text: "Fijadas"
+                    text: root.topBandIsPinned ? "Fijadas" : "Recientes"
                     renderType: Text.NativeRendering
                     color: Theme.textSecondary
                     font.family: Theme.fontFamily
@@ -158,159 +211,155 @@ Item {
                     Layout.fillWidth: true
                     Layout.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
                     implicitHeight: Theme.borderWidth
-                    color: Theme.launcherFullscreenSeparator
+                    color: Theme.launcherDivider
                 }
             }
 
-            Rectangle {
+            RowLayout {
                 Layout.fillWidth: true
-                implicitHeight: Math.round((Theme.launcherFullscreenPinnedCellHeight + Theme.spacingSm * 2) * Config.uiScale)
-                radius: Theme.radiusLg
-                color: Theme.launcherFullscreenPinnedBg
-                border.width: Theme.borderWidth
-                border.color: Theme.glassBorderSubtle
+                spacing: Math.round(Theme.launcherGridCardGap * Config.uiScale)
 
-                Flickable {
-                    id: pinnedFlick
-                    anchors.fill: parent
-                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                    contentWidth: pinnedRow.implicitWidth
-                    contentHeight: height
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
+                Repeater {
+                    model: root.topBandItems
 
-                    RowLayout {
-                        id: pinnedRow
-                        height: parent.height
-                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+                    Item {
+                        id: topSlot
+                        required property var modelData
+                        required property int index
+                        readonly property bool isFocused: root.focusedTopIndex === topSlot.index
+                        readonly property bool isHovered: topMouse.containsMouse
 
-                        Repeater {
-                            model: root.pinnedItems
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        implicitHeight: Math.round(Theme.launcherPinnedRowHeight * Config.uiScale)
 
-                            Item {
-                                id: pinnedSlot
-                                required property var modelData
-                                required property int index
-                                readonly property bool isFocused: root.focusedPinnedIndex === pinnedSlot.index
-                                readonly property bool isHovered: pinnedMouse.containsMouse
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Theme.launcherGridCardRadius
+                            scale: (Theme.animationsEnabled && (topSlot.isFocused || topSlot.isHovered))
+                                ? Theme.launcherTileHoverScale
+                                : 1.0
+                            color: topSlot.isFocused
+                                ? Theme.launcherTileSelectedBg
+                                : (topSlot.isHovered ? Theme.launcherTileHoverBg : Theme.transparent)
+                            border.width: Theme.borderWidth
+                            border.color: topSlot.isFocused
+                                ? Theme.launcherTileSelectedBorder
+                                : Theme.transparent
 
-                                implicitWidth: Math.round(Theme.launcherFullscreenPinnedCellWidth * Config.uiScale)
-                                implicitHeight: Math.round(Theme.launcherFullscreenPinnedCellHeight * Config.uiScale)
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: Theme.launcherTileAnimMs
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.launcherTileAnimMs }
+                            }
+                            Behavior on border.color {
+                                ColorAnimation { duration: Theme.launcherTileAnimMs }
+                            }
 
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: Theme.launcherFullscreenAppCardRadius
-                                    scale: (Theme.animationsEnabled && (pinnedSlot.isFocused || pinnedSlot.isHovered))
-                                        ? Theme.launcherFullscreenAppCardHoverScale
-                                        : 1.0
-                                    color: pinnedSlot.isFocused
-                                        ? Theme.launcherFullscreenTileSelectedBg
-                                        : (pinnedSlot.isHovered ? Theme.launcherFullscreenTileHoverBg : Theme.transparent)
-                                    border.width: Theme.borderWidth
-                                    border.color: pinnedSlot.isFocused
-                                        ? Theme.surfaceAccent
-                                        : (pinnedSlot.isHovered ? Theme.accentBorder : Theme.transparent)
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                anchors.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                anchors.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                                anchors.bottomMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
-                                    Behavior on scale {
-                                        NumberAnimation {
-                                            duration: Theme.launcherFullscreenAppCardAnimMs
-                                            easing.type: Easing.OutCubic
-                                        }
-                                    }
-                                    Behavior on color {
-                                        ColorAnimation { duration: Theme.launcherFullscreenAppCardAnimMs }
-                                    }
-                                    Behavior on border.color {
-                                        ColorAnimation { duration: Theme.launcherFullscreenAppCardAnimMs }
-                                    }
+                                Item {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: Math.round(Theme.launcherPinnedIconSize * Config.uiScale)
+                                    implicitHeight: Math.round(Theme.launcherPinnedIconSize * Config.uiScale)
 
-                                    ColumnLayout {
+                                    IconImage {
                                         anchors.fill: parent
-                                        anchors.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
-                                        anchors.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
-                                        anchors.topMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                                        anchors.bottomMargin: Math.round(Theme.spacingXs * Config.uiScale)
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+                                        visible: Boolean(topSlot.modelData && topSlot.modelData.iconSource && topSlot.modelData.iconSource.length > 0)
+                                        source: (topSlot.modelData && topSlot.modelData.iconSource) ? String(topSlot.modelData.iconSource) : ""
+                                        asynchronous: true
+                                        mipmap: true
+                                        backer.cache: true
+                                    }
 
-                                        Rectangle {
-                                            Layout.alignment: Qt.AlignHCenter
-                                            implicitWidth: Math.round(Theme.launcherFullscreenPinnedPlateSize * Config.uiScale)
-                                            implicitHeight: Math.round(Theme.launcherFullscreenPinnedPlateSize * Config.uiScale)
-                                            radius: Theme.radiusMd
-                                            color: Theme.launcherFullscreenIconPlateBg
-                                            border.width: Theme.borderWidth
-                                            border.color: pinnedSlot.isFocused ? Theme.accentBorder : Theme.launcherFullscreenIconPlateBorder
-
-                                            IconImage {
-                                                anchors.centerIn: parent
-                                                width: Math.round(Theme.launcherFullscreenPinnedIconSize * Config.uiScale)
-                                                height: Math.round(Theme.launcherFullscreenPinnedIconSize * Config.uiScale)
-                                                visible: pinnedSlot.modelData.iconSource.length > 0
-                                                source: pinnedSlot.modelData.iconSource
-                                                asynchronous: true
-                                                mipmap: true
-                                                backer.cache: true
-                                            }
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                visible: pinnedSlot.modelData.iconSource.length === 0
-                                                text: pinnedSlot.modelData.initial
-                                                renderType: Text.NativeRendering
-                                                color: pinnedSlot.isFocused ? Theme.surfaceAccent : Theme.textSecondary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Math.round(Theme.fontSizeTitle * Config.uiScale)
-                                                font.weight: Font.DemiBold
-                                            }
-                                        }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: Theme.radiusMd
+                                        visible: !topSlot.modelData || !topSlot.modelData.iconSource || topSlot.modelData.iconSource.length === 0
+                                        color: Theme.launcherIconPlateBg
+                                        border.width: Theme.borderWidth
+                                        border.color: Theme.launcherIconPlateBorder
 
                                         Text {
-                                            Layout.fillWidth: true
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: pinnedSlot.modelData.name
+                                            anchors.centerIn: parent
+                                            text: (topSlot.modelData && topSlot.modelData.initial) ? String(topSlot.modelData.initial) : ""
                                             renderType: Text.NativeRendering
-                                            color: pinnedSlot.isFocused ? Theme.textPrimary : Theme.textSecondary
+                                            color: topSlot.isFocused ? Theme.surfaceAccent : Theme.textSecondary
                                             font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                            font.weight: pinnedSlot.isFocused ? Font.DemiBold : Font.Medium
-                                            maximumLineCount: 1
-                                            elide: Text.ElideRight
+                                            font.pixelSize: Math.round(Theme.fontSizeLg * Config.uiScale)
+                                            font.weight: Font.DemiBold
                                         }
                                     }
+                                }
 
-                                    MouseArea {
-                                        id: pinnedMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                        cursorShape: Qt.PointingHandCursor
-                                        onEntered: root.focusedPinnedIndex = pinnedSlot.index
-                                        onClicked: function(mouse) {
-                                            if (mouse.button === Qt.RightButton) {
-                                                root.pinToggled(pinnedSlot.modelData.id);
-                                                root.focusSearchRequested();
-                                                return;
-                                            }
-                                            root.itemActivated(pinnedSlot.modelData);
-                                        }
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: (topSlot.modelData && topSlot.modelData.name) ? String(topSlot.modelData.name) : ""
+                                    renderType: Text.NativeRendering
+                                    color: (topSlot.isFocused || topSlot.isHovered) ? Theme.textPrimary : Theme.textSecondary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: topSlot.isFocused ? Font.DemiBold : Font.Medium
+                                    maximumLineCount: 1
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: topMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onEntered: root.focusedTopIndex = topSlot.index
+                                onClicked: function(mouse) {
+                                    if (mouse.button === Qt.RightButton) {
+                                        const pt = topMouse.mapToItem(root, mouse.x, mouse.y);
+                                        root.contextMenuRequested(topSlot.modelData, pt.x, pt.y);
+                                        return;
                                     }
+                                    root.itemActivated(topSlot.modelData);
                                 }
                             }
                         }
                     }
                 }
+
+                // Relleno invisible si hay menos de 5 fijadas/recientes para mantener 5 columnas alineadas
+                Repeater {
+                    model: Math.max(0, root.columns - root.topBandItems.length)
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        implicitHeight: Math.round(Theme.launcherPinnedRowHeight * Config.uiScale)
+                    }
+                }
             }
         }
 
-        // Etiqueta discreta de sección principal (cuando hay Fijadas arriba)
+        // Encabezado discreto "Todas las aplicaciones" (+ enlace sutil si hay apps ocultas)
         RowLayout {
-            visible: root.showPinnedBand && root.model.length > 0
+            visible: root.model.length > 0 || root.hiddenCount > 0
             Layout.fillWidth: true
+            Layout.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
+            Layout.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
             Text {
-                text: "Todas las aplicaciones"
+                text: root.categoryId === "all" && root.searchQuery.length === 0
+                    ? "Todas las aplicaciones"
+                    : (root.model.length === 1 ? "1 aplicación" : `${root.model.length} aplicaciones`)
                 renderType: Text.NativeRendering
                 color: Theme.textMuted
                 font.family: Theme.fontFamily
@@ -321,11 +370,53 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: Theme.borderWidth
-                color: Theme.launcherFullscreenSeparator
+                color: Theme.launcherDivider
+            }
+
+            Rectangle {
+                visible: root.hiddenCount > 0
+                implicitHeight: Math.round(20 * Config.uiScale)
+                implicitWidth: Math.round(hiddenToggleRow.implicitWidth + Math.round(12 * Config.uiScale))
+                radius: Theme.radiusPill
+                color: root.showHiddenApps
+                    ? Theme.launcherTileSelectedBg
+                    : (hiddenToggleMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
+                border.width: root.showHiddenApps ? Theme.borderWidth : 0
+                border.color: Theme.launcherTileSelectedBorder
+
+                RowLayout {
+                    id: hiddenToggleRow
+                    anchors.centerIn: parent
+                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                    LauncherGlyph {
+                        name: root.showHiddenApps ? "eye" : "eye_off"
+                        size: Math.round(10 * Config.uiScale)
+                        strokeColor: root.showHiddenApps ? Theme.surfaceAccent : Theme.textMuted
+                    }
+
+                    Text {
+                        text: root.showHiddenApps
+                            ? "Ocultar ocultas"
+                            : `${root.hiddenCount} oculta${root.hiddenCount === 1 ? "" : "s"}`
+                        renderType: Text.NativeRendering
+                        color: root.showHiddenApps ? Theme.surfaceAccent : Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    }
+                }
+
+                MouseArea {
+                    id: hiddenToggleMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.toggleShowHiddenRequested()
+                }
             }
         }
 
-        // Grilla principal virtualizada de 6 (o 5) columnas — cero saturación
+        // Grilla principal virtualizada de 5 columnas — íconos limpios sin caja en reposo
         GridView {
             id: appGrid
             Layout.fillWidth: true
@@ -333,7 +424,7 @@ Item {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             cellWidth: Math.floor(Math.max(1, width) / Math.max(1, root.columns))
-            cellHeight: Math.round(Theme.launcherFullscreenAppCellHeight * Config.uiScale)
+            cellHeight: Math.round(Theme.launcherGridCellHeight * Config.uiScale)
             cacheBuffer: cellHeight * 3
             model: root.model
 
@@ -342,10 +433,11 @@ Item {
                 required property var modelData
                 required property int index
 
-                readonly property bool isSelected: root.focusedPinnedIndex < 0 && appSlot.index === root.selectedIndex
+                readonly property bool isSelected: root.focusedTopIndex < 0 && appSlot.index === root.selectedIndex
                 readonly property bool isHovered: appMouse.containsMouse
                 readonly property bool isPinned: Boolean(appSlot.modelData && appSlot.modelData.id && Config.isPinned(appSlot.modelData.id))
-                readonly property int gap: Math.round(Theme.launcherFullscreenAppCardGap * Config.uiScale)
+                readonly property bool isHidden: Boolean(appSlot.modelData && appSlot.modelData.id && Config.isHiddenApp(appSlot.modelData.id))
+                readonly property int gap: Math.round(Theme.launcherGridCardGap * Config.uiScale)
 
                 width: appGrid.cellWidth
                 height: appGrid.cellHeight
@@ -353,68 +445,61 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: Math.round(appSlot.gap / 2)
-                    radius: Theme.launcherFullscreenAppCardRadius
+                    radius: Theme.launcherGridCardRadius
+                    opacity: appSlot.isHidden ? Theme.mutedOpacity : 1.0
                     scale: (Theme.animationsEnabled && (appSlot.isSelected || appSlot.isHovered))
-                        ? Theme.launcherFullscreenAppCardHoverScale
+                        ? Theme.launcherTileHoverScale
                         : 1.0
                     z: (appSlot.isSelected || appSlot.isHovered) ? 2 : 0
                     color: appSlot.isSelected
-                        ? Theme.launcherFullscreenTileSelectedBg
-                        : (appSlot.isHovered ? Theme.launcherFullscreenTileHoverBg : Theme.transparent)
+                        ? Theme.launcherTileSelectedBg
+                        : (appSlot.isHovered ? Theme.launcherTileHoverBg : Theme.transparent)
                     border.width: Theme.borderWidth
                     border.color: appSlot.isSelected
-                        ? Theme.surfaceAccent
-                        : (appSlot.isHovered ? Theme.accentBorder : Theme.transparent)
+                        ? Theme.launcherTileSelectedBorder
+                        : Theme.transparent
 
                     Behavior on scale {
                         NumberAnimation {
-                            duration: Theme.launcherFullscreenAppCardAnimMs
+                            duration: Theme.launcherTileAnimMs
                             easing.type: Easing.OutCubic
                         }
                     }
                     Behavior on color {
-                        ColorAnimation { duration: Theme.launcherFullscreenAppCardAnimMs }
+                        ColorAnimation { duration: Theme.launcherTileAnimMs }
                     }
                     Behavior on border.color {
-                        ColorAnimation { duration: Theme.launcherFullscreenAppCardAnimMs }
+                        ColorAnimation { duration: Theme.launcherTileAnimMs }
                     }
 
-                    // Punto sutil de fijada en esquina superior derecha
+                    // Punto sutil de app fijada
                     Rectangle {
                         visible: appSlot.isPinned
                         anchors.top: parent.top
                         anchors.right: parent.right
                         anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
-                        width: Math.round(6 * Config.uiScale)
-                        height: Math.round(6 * Config.uiScale)
+                        width: Math.round(5 * Config.uiScale)
+                        height: Math.round(5 * Config.uiScale)
                         radius: Theme.radiusPill
                         color: Theme.surfaceAccent
                     }
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: Math.round(Theme.spacingSm * Config.uiScale)
-                        anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        anchors.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                        anchors.rightMargin: Math.round(Theme.spacingXs * Config.uiScale)
                         anchors.topMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                        anchors.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                        anchors.bottomMargin: Math.round(Theme.spacingXs * Config.uiScale)
                         spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                        // Placa sutil redondeada con ícono grande de 56 px
-                        Rectangle {
+                        // Ícono grande directo (sin recuadro en reposo)
+                        Item {
                             Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: Math.round(Theme.launcherFullscreenAppPlateSize * Config.uiScale)
-                            implicitHeight: Math.round(Theme.launcherFullscreenAppPlateSize * Config.uiScale)
-                            radius: Theme.launcherFullscreenAppPlateRadius
-                            color: Theme.launcherFullscreenIconPlateBg
-                            border.width: Theme.borderWidth
-                            border.color: appSlot.isSelected
-                                ? Theme.accentBorder
-                                : Theme.launcherFullscreenIconPlateBorder
+                            implicitWidth: Math.round(Theme.launcherGridIconSize * Config.uiScale)
+                            implicitHeight: Math.round(Theme.launcherGridIconSize * Config.uiScale)
 
                             IconImage {
-                                anchors.centerIn: parent
-                                width: Math.round(Theme.launcherFullscreenAppIconSize * Config.uiScale)
-                                height: Math.round(Theme.launcherFullscreenAppIconSize * Config.uiScale)
+                                anchors.fill: parent
                                 visible: Boolean(appSlot.modelData && appSlot.modelData.iconSource && appSlot.modelData.iconSource.length > 0)
                                 source: (appSlot.modelData && appSlot.modelData.iconSource) ? String(appSlot.modelData.iconSource) : ""
                                 asynchronous: true
@@ -422,19 +507,26 @@ Item {
                                 backer.cache: true
                             }
 
-                            Text {
-                                anchors.centerIn: parent
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Theme.radiusMd
                                 visible: !appSlot.modelData || !appSlot.modelData.iconSource || appSlot.modelData.iconSource.length === 0
-                                text: (appSlot.modelData && appSlot.modelData.initial) ? String(appSlot.modelData.initial) : ""
-                                renderType: Text.NativeRendering
-                                color: appSlot.isSelected ? Theme.surfaceAccent : Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Math.round(Theme.sessionFullscreenTitleSize * Config.uiScale)
-                                font.weight: Font.DemiBold
+                                color: Theme.launcherIconPlateBg
+                                border.width: Theme.borderWidth
+                                border.color: Theme.launcherIconPlateBorder
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: (appSlot.modelData && appSlot.modelData.initial) ? String(appSlot.modelData.initial) : ""
+                                    renderType: Text.NativeRendering
+                                    color: appSlot.isSelected ? Theme.surfaceAccent : Theme.textSecondary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeTitle * Config.uiScale)
+                                    font.weight: Font.DemiBold
+                                }
                             }
                         }
 
-                        // Únicamente el nombre de la app (máx. 2 líneas centradas)
                         Text {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -445,7 +537,7 @@ Item {
                             color: (appSlot.isSelected || appSlot.isHovered) ? Theme.textPrimary : Theme.textSecondary
                             font.family: Theme.fontFamily
                             font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                            font.weight: appSlot.isSelected ? Font.DemiBold : Font.Medium
+                            font.weight: appSlot.isSelected ? Font.DemiBold : Font.Normal
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -459,15 +551,15 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         onPositionChanged: {
-                            if (root.focusedPinnedIndex !== -1)
-                                root.focusedPinnedIndex = -1;
+                            if (root.focusedTopIndex !== -1)
+                                root.focusedTopIndex = -1;
                             if (root.selectedIndex !== appSlot.index)
                                 root.indexHovered(appSlot.index);
                         }
                         onClicked: function(mouse) {
                             if (mouse.button === Qt.RightButton) {
-                                root.pinToggled(appSlot.modelData.id);
-                                root.focusSearchRequested();
+                                const pt = appMouse.mapToItem(root, mouse.x, mouse.y);
+                                root.contextMenuRequested(appSlot.modelData, pt.x, pt.y);
                                 return;
                             }
                             root.itemActivated(appSlot.modelData);
