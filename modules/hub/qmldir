@@ -1,0 +1,6 @@
+module hub
+Hub 1.0 Hub.qml
+HubCalendarView 1.0 HubCalendarView.qml
+HubPerformanceView 1.0 HubPerformanceView.qml
+HubMusicView 1.0 HubMusicView.qml
+HubQuickSettingsView 1.0 HubQuickSettingsView.qml
