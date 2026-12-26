@@ -199,124 +199,96 @@ Singleton {
     readonly property int popupPadding: 14
     readonly property int iconSize: 14
     readonly property int borderWidth: 1
-    readonly property int launcherWidth: 680
-    readonly property int launcherHeight: 540
-    readonly property int launcherWallpaperWidth: 820
-    readonly property int launcherWallpaperHeight: 590
-    readonly property int launcherItemHeight: 54
-    readonly property int launcherClipboardItemHeight: 58
-    readonly property int launcherIconSize: 32
-    readonly property int launcherTopOffset: 84
-    readonly property int launcherPadding: 16
-    readonly property int launcherSearchHeight: 46
-    readonly property int launcherTabTrackHeight: 34
-    readonly property int launcherTabItemHeight: 28
-    readonly property int launcherIconButtonSize: 28
+    // Launcher v1.3.0: tarjeta flotante grande, centrada, opaca y limpia (880x560)
+    readonly property int launcherCardWidth: 880
+    readonly property int launcherCardHeight: 560
+    readonly property int launcherCardRadius: 22
+    readonly property int launcherCardPadding: 16
+    readonly property real launcherCardOpacity: 0.95
+    readonly property color launcherCardBg: Config.colorPreset === "dynamic"
+        ? Qt.rgba(
+            surface.r * 0.62 + background.r * 0.38,
+            surface.g * 0.62 + background.g * 0.38,
+            surface.b * 0.62 + background.b * 0.38,
+            0.96
+        )
+        : Qt.rgba(surface.r, surface.g, surface.b, launcherCardOpacity)
+    readonly property color launcherCardBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.14)
+    readonly property color launcherCardInnerTop: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.10)
+    readonly property color launcherScrimBg: Qt.rgba(background.r, background.g, background.b, 0.48)
+    readonly property color launcherRailBg: Qt.rgba(background.r, background.g, background.b, 0.42)
+    readonly property color launcherDetailBg: Qt.rgba(background.r, background.g, background.b, 0.34)
+    readonly property color launcherShadowOuter: Qt.rgba(background.r * 0.18, background.g * 0.18, background.b * 0.18, 0.28)
+    readonly property color launcherShadowInner: Qt.rgba(background.r * 0.12, background.g * 0.12, background.b * 0.12, 0.46)
+    readonly property color launcherDivider: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.10)
+    readonly property color launcherSearchBg: Qt.rgba(background.r, background.g, background.b, 0.50)
+    readonly property color launcherSearchFocusBg: Qt.rgba(background.r, background.g, background.b, 0.64)
+    readonly property color launcherTabTrackBg: Qt.rgba(background.r, background.g, background.b, 0.46)
+    readonly property color launcherTileHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.065)
+    readonly property color launcherTileSelectedBg: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.14)
+    readonly property color launcherTileSelectedBorder: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.40)
+    readonly property color launcherRowHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.06)
+    readonly property color launcherChipBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.08)
+    readonly property color launcherChipBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.13)
+    readonly property color launcherKeycapBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.085)
+    readonly property color launcherBadgeBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.075)
+    readonly property color launcherMenuBg: Qt.rgba(surfaceElevated.r, surfaceElevated.g, surfaceElevated.b, 0.98)
+    readonly property color launcherTooltipBg: Qt.rgba(surfaceActive.r, surfaceActive.g, surfaceActive.b, 0.97)
+    readonly property color launcherIconPlateBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.06)
+    readonly property color launcherIconPlateBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.10)
+
+    readonly property int launcherOpenAnimMs: animationsEnabled ? 135 : 0
+    readonly property int launcherCloseAnimMs: animationsEnabled ? 95 : 0
+    readonly property int launcherTileAnimMs: animationsEnabled ? 105 : 0
+    readonly property real launcherTileHoverScale: 1.03
+
+    readonly property int launcherHeaderHeight: 38
+    readonly property int launcherCategoryRailWidth: 54
+    readonly property int launcherCategoryButtonSize: 38
+    readonly property int launcherCategoryIconSize: 17
+    readonly property int launcherAlphaRailWidth: 24
+    readonly property int launcherAlphaItemHeight: 17
     readonly property int launcherClearSearchSize: 22
+    readonly property int launcherPinButtonSize: 28
     readonly property int launcherIndicatorWidth: 3
     readonly property int launcherIndicatorHeight: 22
-    readonly property int launcherFooterHeight: 34
-    readonly property int launcherWallpaperPreviewHeight: 36
-    readonly property int launcherWallpaperBadgeHeight: 18
-    readonly property int launcherWallpaperGridColumns: 3
-    readonly property int launcherWallpaperCardSpacing: 10
-    readonly property int launcherWallpaperCardFooterHeight: 28
-    readonly property color launcherSurfaceBg: Qt.rgba(
-        surface.r,
-        surface.g,
-        surface.b,
-        Math.min(0.98, Math.max(0.86, panelOpacity + 0.12))
-    )
-    readonly property color launcherBackdrop: Qt.rgba(background.r, background.g, background.b, 0.64)
-    readonly property color launcherTabTrackBg: Qt.rgba(background.r, background.g, background.b, 0.48)
-    readonly property color launcherShadowRing: Qt.rgba(background.r, background.g, background.b, 0.42)
-    readonly property color launcherRowHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.06)
-    readonly property color launcherSearchBg: Qt.rgba(
-        surfaceElevated.r,
-        surfaceElevated.g,
-        surfaceElevated.b,
-        Math.min(0.98, Math.max(0.76, panelOpacity + 0.04))
-    )
-    readonly property color launcherKeycapBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.085)
-    readonly property color launcherFooterBg: Qt.rgba(background.r, background.g, background.b, 0.34)
-    readonly property color launcherBadgeBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.07)
+    readonly property int launcherTooltipHeight: 24
 
-    // Launcher modo Pantalla completa (v1.2.0)
-    readonly property real launcherFullscreenBackdropOpacity: 0.88
-    readonly property color launcherFullscreenBackdrop: Qt.rgba(
-        background.r,
-        background.g,
-        background.b,
-        launcherFullscreenBackdropOpacity
-    )
-    readonly property color launcherFullscreenHaloColor: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.095)
-    readonly property color launcherFullscreenHaloMidColor: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.032)
-    readonly property color launcherFullscreenSearchBg: Qt.rgba(
-        surfaceElevated.r,
-        surfaceElevated.g,
-        surfaceElevated.b,
-        0.90
-    )
-    readonly property color launcherFullscreenIconPlateBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.055)
-    readonly property color launcherFullscreenIconPlateBorder: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.095)
-    readonly property color launcherFullscreenTileHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.07)
-    readonly property color launcherFullscreenTileSelectedBg: Qt.rgba(
-        surfaceElevated.r,
-        surfaceElevated.g,
-        surfaceElevated.b,
-        0.94
-    )
-    readonly property color launcherFullscreenPinnedBg: Qt.rgba(
-        surface.r,
-        surface.g,
-        surface.b,
-        0.52
-    )
-    readonly property color launcherFullscreenDetailBarBg: Qt.rgba(
-        surfaceElevated.r,
-        surfaceElevated.g,
-        surfaceElevated.b,
-        0.68
-    )
-    readonly property color launcherFullscreenSeparator: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.11)
-    readonly property int launcherFullscreenStageMaxWidth: 1180
-    readonly property int launcherFullscreenStageMarginV: 42
-    readonly property int launcherFullscreenSearchWidth: 620
-    readonly property int launcherFullscreenSearchHeight: 52
-    readonly property int launcherFullscreenSearchFontSize: 16
-    readonly property int launcherFullscreenTabTrackWidth: 500
-    readonly property int launcherFullscreenTabTrackHeight: 38
-    readonly property int launcherFullscreenTabItemHeight: 30
-    readonly property int launcherFullscreenAppColumns: 6
-    readonly property int launcherFullscreenAppColumnsCompact: 5
-    readonly property int launcherFullscreenAppWideThreshold: 920
-    readonly property int launcherFullscreenAppIconSize: 56
-    readonly property int launcherFullscreenAppPlateSize: 78
-    readonly property int launcherFullscreenAppPlateRadius: 18
-    readonly property int launcherFullscreenAppCellHeight: 134
-    readonly property int launcherFullscreenAppCardRadius: 14
-    readonly property int launcherFullscreenAppCardGap: 10
-    readonly property real launcherFullscreenAppCardHoverScale: 1.04
-    readonly property int launcherFullscreenAppCardAnimMs: animationsEnabled ? 120 : 0
-    readonly property int launcherFullscreenPinnedIconSize: 38
-    readonly property int launcherFullscreenPinnedPlateSize: 54
-    readonly property int launcherFullscreenPinnedCellWidth: 104
-    readonly property int launcherFullscreenPinnedCellHeight: 88
-    readonly property int launcherFullscreenClipboardColumns: 2
-    readonly property int launcherFullscreenClipboardCellHeight: 114
-    readonly property int launcherFullscreenClipboardCardGap: 12
-    readonly property int launcherFullscreenEmojiColumnsMin: 10
-    readonly property int launcherFullscreenEmojiColumnsMax: 12
-    readonly property int launcherFullscreenEmojiCellSize: 58
-    readonly property int launcherFullscreenEmojiFontSize: 28
-    readonly property int launcherFullscreenEmojiPreviewHeight: 48
-    readonly property int launcherFullscreenWallpaperColumns: 4
-    readonly property int launcherFullscreenWallpaperCardSpacing: 14
-    readonly property int launcherFullscreenWallpaperCardFooterHeight: 34
-    readonly property int launcherFullscreenWallpaperPreviewHeight: 44
-    readonly property int launcherFullscreenDetailBarHeight: 44
-    readonly property int launcherFullscreenOpenAnimMs: animationsEnabled ? 150 : 0
-    readonly property int launcherFullscreenCloseAnimMs: animationsEnabled ? 110 : 0
+    readonly property int launcherGridColumns: 5
+    readonly property int launcherGridIconSize: 50
+    readonly property int launcherGridCellHeight: 102
+    readonly property int launcherGridCardRadius: 14
+    readonly property int launcherGridCardGap: 6
+    readonly property int launcherPinnedRowHeight: 82
+    readonly property int launcherPinnedIconSize: 40
+
+    readonly property real launcherListWidthRatio: 0.48
+    readonly property int launcherListRowHeight: 50
+    readonly property int launcherListIconSize: 30
+    readonly property int launcherDetailPlateSize: 92
+    readonly property int launcherDetailIconSize: 64
+    readonly property int launcherDetailPlateRadius: 20
+    readonly property int launcherDetailButtonHeight: 34
+
+    readonly property int launcherContextMenuWidth: 176
+    readonly property int launcherContextMenuRowHeight: 32
+
+    readonly property int launcherClipboardColumns: 2
+    readonly property int launcherClipboardCellHeight: 100
+    readonly property int launcherClipboardCardGap: 10
+
+    readonly property int launcherEmojiCategoryHeight: 26
+    readonly property int launcherEmojiColumnsMin: 11
+    readonly property int launcherEmojiColumnsMax: 13
+    readonly property int launcherEmojiCellSize: 52
+    readonly property int launcherEmojiFontSize: 26
+    readonly property int launcherEmojiPreviewHeight: 40
+
+    readonly property int launcherWallpaperGridColumns: 3
+    readonly property int launcherWallpaperCardSpacing: 12
+    readonly property int launcherWallpaperCardFooterHeight: 30
+    readonly property int launcherWallpaperPreviewHeight: 38
+    readonly property int launcherWallpaperBadgeHeight: 18
     readonly property int dockButtonSize: 46
     readonly property int dockIconSize: 34
     readonly property int dockPadding: 6
@@ -343,11 +315,6 @@ Singleton {
     readonly property int barTaskIndicatorHeight: 2
     readonly property int taskContextMenuWidth: 224
     readonly property int taskContextMenuRowHeight: 32
-    readonly property int launcherPinButtonSize: 28
-    readonly property int launcherEmojiCellSize: 50
-    readonly property int launcherEmojiFontSize: 24
-    readonly property int launcherEmojiCategoryHeight: 26
-    readonly property int launcherEmojiPreviewHeight: 36
     readonly property int wallpaperPickerWidth: 780
     readonly property int wallpaperPickerHeight: 540
     readonly property int wallpaperGridColumns: 3
