@@ -59,6 +59,21 @@ Singleton {
     readonly property var defaultHiddenApps: []
     readonly property var defaultRecentEmojis: []
     readonly property bool defaultEnableWallpaperPicker: true
+    readonly property bool defaultTilingEnabled: false
+    readonly property int defaultTilingInnerGap: 10
+    readonly property int defaultTilingOuterGap: 10
+    readonly property real defaultTilingMasterRatio: 0.52
+    readonly property var defaultTilingExcludedClasses: [
+        "quickshell",
+        "kdialog",
+        "spectacle",
+        "org.kde.polkit-kde-authentication-agent-1",
+        "steam",
+        "xwaylandvideobridge",
+        "pollymc",
+        "minecraft",
+        "gamescope"
+    ]
     readonly property var defaultWallpaperDirectories: [
         "~/Vídeos/fondos animados",
         "~/Imágenes"
@@ -141,6 +156,13 @@ Singleton {
 
     // Selector rápido de fondos (v1.0.0)
     property var wallpaperDirectories: root.defaultWallpaperDirectories.slice()
+
+    // Motor propio de Tiling dinámico estilo Hyprland (Dwindle en KWin 6, v1.7.0)
+    property bool tilingEnabled: root.defaultTilingEnabled
+    property int tilingInnerGap: root.defaultTilingInnerGap
+    property int tilingOuterGap: root.defaultTilingOuterGap
+    property real tilingMasterRatio: root.defaultTilingMasterRatio
+    property var tilingExcludedClasses: root.defaultTilingExcludedClasses.slice()
 
     // Configuración de OSD, notificaciones e Isla Dinámica (Fase 8)
     property int osdTimeoutMs: 1800
@@ -413,6 +435,42 @@ Singleton {
         for (let i = 0; i < rawList.length; i++) {
             const val = String(rawList[i] || "").trim();
             if (val.length === 0 || val.length > 512 || seen[val])
+                continue;
+            seen[val] = true;
+            out.push(val);
+        }
+        return out;
+    }
+
+    function _sanitizeTilingInnerGap(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultTilingInnerGap;
+        return Math.round(Math.max(0, Math.min(32, n)));
+    }
+
+    function _sanitizeTilingOuterGap(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultTilingOuterGap;
+        return Math.round(Math.max(0, Math.min(32, n)));
+    }
+
+    function _sanitizeTilingMasterRatio(value) {
+        const n = Number(value);
+        if (!isFinite(n))
+            return root.defaultTilingMasterRatio;
+        return Math.round(Math.max(0.35, Math.min(0.70, n)) * 100) / 100;
+    }
+
+    function _sanitizeTilingExcludedClasses(rawList) {
+        if (!Array.isArray(rawList))
+            return root.defaultTilingExcludedClasses.slice();
+        const seen = ({});
+        const out = [];
+        for (let i = 0; i < rawList.length; i++) {
+            const val = String(rawList[i] || "").trim().toLowerCase();
+            if (val.length === 0 || val.length > 128 || seen[val])
                 continue;
             seen[val] = true;
             out.push(val);
@@ -728,6 +786,35 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setTilingEnabled(enabled) {
+        root.tilingEnabled = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function toggleTilingEnabled() {
+        root.setTilingEnabled(!root.tilingEnabled);
+    }
+
+    function setTilingInnerGap(gap) {
+        root.tilingInnerGap = root._sanitizeTilingInnerGap(gap);
+        root.saveUserConfigDebounced();
+    }
+
+    function setTilingOuterGap(gap) {
+        root.tilingOuterGap = root._sanitizeTilingOuterGap(gap);
+        root.saveUserConfigDebounced();
+    }
+
+    function setTilingMasterRatio(ratio) {
+        root.tilingMasterRatio = root._sanitizeTilingMasterRatio(ratio);
+        root.saveUserConfigDebounced();
+    }
+
+    function setTilingExcludedClasses(list) {
+        root.tilingExcludedClasses = root._sanitizeTilingExcludedClasses(list);
+        root.saveUserConfig();
+    }
+
     function setBarShowPinnedApps(enabled) {
         root.barShowPinnedApps = Boolean(enabled);
         root.saveUserConfig();
@@ -835,13 +922,18 @@ Singleton {
         root.recentEmojis = root.defaultRecentEmojis.slice();
         root.enableWallpaperPicker = root.defaultEnableWallpaperPicker;
         root.wallpaperDirectories = root.defaultWallpaperDirectories.slice();
+        root.tilingEnabled = root.defaultTilingEnabled;
+        root.tilingInnerGap = root.defaultTilingInnerGap;
+        root.tilingOuterGap = root.defaultTilingOuterGap;
+        root.tilingMasterRatio = root.defaultTilingMasterRatio;
+        root.tilingExcludedClasses = root.defaultTilingExcludedClasses.slice();
         root.pinnedApps = root.defaultPinnedApps.slice();
         root.saveUserConfig();
     }
 
     function buildUserConfigPayload() {
         return {
-            version: 12,
+            version: 13,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -884,6 +976,11 @@ Singleton {
             recentEmojis: root._sanitizeRecentEmojis(root.recentEmojis),
             enableWallpaperPicker: Boolean(root.enableWallpaperPicker),
             wallpaperDirectories: root._sanitizeWallpaperDirectories(root.wallpaperDirectories),
+            tilingEnabled: Boolean(root.tilingEnabled),
+            tilingInnerGap: root._sanitizeTilingInnerGap(root.tilingInnerGap),
+            tilingOuterGap: root._sanitizeTilingOuterGap(root.tilingOuterGap),
+            tilingMasterRatio: root._sanitizeTilingMasterRatio(root.tilingMasterRatio),
+            tilingExcludedClasses: root._sanitizeTilingExcludedClasses(root.tilingExcludedClasses),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
     }
@@ -979,6 +1076,16 @@ Singleton {
                 root.enableWallpaperPicker = parsed.enableWallpaperPicker;
             if (Array.isArray(parsed.wallpaperDirectories))
                 root.wallpaperDirectories = root._sanitizeWallpaperDirectories(parsed.wallpaperDirectories);
+            if (typeof parsed.tilingEnabled === "boolean")
+                root.tilingEnabled = parsed.tilingEnabled;
+            if (typeof parsed.tilingInnerGap === "number")
+                root.tilingInnerGap = root._sanitizeTilingInnerGap(parsed.tilingInnerGap);
+            if (typeof parsed.tilingOuterGap === "number")
+                root.tilingOuterGap = root._sanitizeTilingOuterGap(parsed.tilingOuterGap);
+            if (typeof parsed.tilingMasterRatio === "number")
+                root.tilingMasterRatio = root._sanitizeTilingMasterRatio(parsed.tilingMasterRatio);
+            if (Array.isArray(parsed.tilingExcludedClasses))
+                root.tilingExcludedClasses = root._sanitizeTilingExcludedClasses(parsed.tilingExcludedClasses);
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {
