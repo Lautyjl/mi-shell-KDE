@@ -1,8 +1,8 @@
-# mi-shell-KDE `v1.6.0`
+# mi-shell-KDE `v1.7.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> Release estable **v1.6.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.7.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -116,7 +116,8 @@ mi-shell-KDE/
 │       └── src/
 │           ├── main.rs
 │           ├── obs.rs          # Cliente liviano OBS WebSocket v5 (RFC 6455 + SHA-1/SHA-256)
-│           └── telemetry.rs    # Lectura nativa de CPU, RAM, GPU y VRAM (/proc + /sys)
+│           ├── telemetry.rs    # Lectura nativa de CPU, RAM, GPU y VRAM (/proc + /sys)
+│           └── tiling.rs       # Motor de tiling dinámico Dwindle (KWin 6 Scripting)
 ├── scripts/
 │   ├── install.sh              # Crea symlink en ~/.config/quickshell/mi-shell-KDE y compila binarios nativos
 │   ├── build-native.sh         # Compila e instala ~/.local/bin/mi-shell-kde-window-bridge (release)
@@ -172,7 +173,7 @@ Los popups de **Calendario / Notificaciones / Eventos**, **Rendimiento**, **Mús
   - **Calendario:** 2 columnas limpias (grilla mensual `L M X J V S D` con día actual relleno en acento y puntos de eventos iCal a la izquierda; reloj digital grande + uptime desde `/proc/uptime`, píldora de clima, selector segmentado **Notificaciones | Eventos** y botones **No molestar** / **Limpiar** a la derecha).
   - **Rendimiento:** grilla 2×2 para CPU, RAM, GPU y VRAM con temperaturas, RPM/hotspot y sparklines en tiempo real.
   - **Música:** carátula grande, controles centrados, barra de progreso interactiva y switch **Clásico / Ondas** (`cava`) sincronizado con `Config.musicPopupMode`.
-  - **Ajustes rápidos:** sliders de audio/micrófono con selectores inline, toggles de Wi-Fi, Bluetooth, Energía, Luz nocturna, Despierto y No molestar, toggle **Launcher: Cuadrícula / Lista**, acceso directo a **Fondos** y bloque de **OBS Studio** con botón **Abrir OBS** y **Detener en 1 clic**.
+  - **Ajustes rápidos:** sliders de audio/micrófono con selectores inline, toggles de Wi-Fi, Bluetooth, Energía, Luz nocturna, Despierto y No molestar, toggle **Launcher: Cuadrícula / Lista**, acceso directo a **Fondos**, control en vivo de **Tiling dinámico** (con botones **Reordenar** y **Flotar ventana activa**) y bloque de **OBS Studio** con botón **Abrir OBS** y **Detener en 1 clic**.
 - **Retrocompatibilidad IPC y atajos en barra:** hacer clic en Fecha/Hora, CPU/RAM/GPU, Música, Campana o Ajustes rápidos en `Bar.qml` abre el Hub directamente en esa pestaña (cerrándolo si ya estaba abierta en la misma, o cambiando sin parpadear si estaba en otra). Se mantienen los IPC `controlcenter`, `calendar`, `music`, `performance` y `notifications toggleHistory`, además del nuevo:
 
 ```bash
@@ -386,6 +387,30 @@ quickshell ipc -c mi-shell-KDE call island collapse
   - **Pantalla completa:** overlay cristalino a pantalla completa (`PanelWindow`) con 4 tarjetas grandes centradas (**Bloquear**, **Cerrar sesión**, **Reiniciar**, **Apagar**), confirmación inline para reinicio/apagado, navegación por teclado (`Tab` / flechas / `Enter`) y cierre con `Esc` o clic afuera.
   - Comando IPC: `quickshell ipc -c mi-shell-KDE call session toggle`.
 
+## Tiling dinámico estilo Hyprland (`v1.7.0`)
+El puente nativo `mi-shell-kde-window-bridge` incluye un **motor propio de tiling dinámico (layout Dwindle / espiral binaria)** gestionado directamente mediante **KWin 6 Scripting** en Wayland, sin depender de protocolos exclusivos de Hyprland.
+
+- **0% overhead cuando está apagado:** `tilingEnabled` arranca en `false` por defecto. Al desactivarlo, el bridge descarga el script con `unloadScript("mi-shell-kde-tiling")` y elimina `$XDG_RUNTIME_DIR/mi-shell-kde-tiling.js`.
+- **Algoritmo Dwindle nativo:** agrupa ventanas normales por monitor (`output`) y escritorio virtual activo (`desktop`), usa `workspace.clientArea(KWin.MaximizeArea, ...)` (respetando automáticamente la barra superior y el dock), descuenta `outerGap` en los 4 lados y divide recursivamente el espacio (horizontal si `ancho >= alto`, vertical si `alto > ancho`, usando `masterRatio` en el primer corte y `0.5` en los siguientes con `innerGap` exacto entre panes).
+- **Exclusiones y protección en Wayland:** ignora ventanas minimizadas, en pantalla completa (juegos/videos), `skipTaskbar`, popups, `transient`, no redimensionables, cualquier app cuya `resourceClass`/`resourceName` esté en `tilingExcludedClasses` y las ventanas marcadas como flotantes en la sesión (`floatingWindowIds`). Incluye bandera anti-reentrancia y pausa el reacomodo mientras se arrastra o redimensiona con el mouse.
+- **Control en vivo desde la UI:**
+  - **Hub Central → Ajustes rápidos → Tiling:** estado claro (`Hyprland · 10 px` vs `Flotante`), toggle rápido y acciones inline **Reordenar** y **Flotar ventana activa** cuando está activo.
+  - **Configuración → Interfaz y Barra → Tiling dinámico (estilo Hyprland):** toggle automático, sliders de **Espacio interno** (`0–32 px`), **Margen exterior** (`0–32 px`), **Proporción principal** (`35%–70%`) y editor de **Apps excluidas** separadas por coma.
+- **Control por IPC (`shell.qml`):**
+```bash
+# Encender/apagar el tiling dinámico (persistido en user-config.json)
+quickshell ipc -c mi-shell-KDE call tiling toggle
+
+# Forzar un reacomodo inmediato del escritorio actual
+quickshell ipc -c mi-shell-KDE call tiling retile
+
+# Sacar o volver a meter la ventana activa en el tiling
+quickshell ipc -c mi-shell-KDE call tiling floatActive
+
+# Intercambiar la ventana activa con la ventana maestra
+quickshell ipc -c mi-shell-KDE call tiling swapMaster
+```
+
 ## Uso diario en KDE Plasma
 
 ### 1. Habilitar o deshabilitar el arranque automático (systemd de usuario)
@@ -417,6 +442,10 @@ En **Preferencias del sistema → Teclado → Atajos → Añadir nuevo → Coman
 | Historial de notificaciones | `Meta+N` | `quickshell ipc -c mi-shell-KDE call notifications toggleHistory` |
 | No molestar | `Meta+Shift+D` | `quickshell ipc -c mi-shell-KDE call notifications toggleDnd` |
 | Isla Dinámica (activar/ocultar) | `Meta+I` | `quickshell ipc -c mi-shell-KDE call island toggle` |
+| Tiling dinámico (activar/apagar) | `Meta+T` | `quickshell ipc -c mi-shell-KDE call tiling toggle` |
+| Flotar ventana activa | `Meta+Shift+F` | `quickshell ipc -c mi-shell-KDE call tiling floatActive` |
+| Intercambiar con ventana maestra | `Meta+Shift+M` | `quickshell ipc -c mi-shell-KDE call tiling swapMaster` |
+| Reordenar tiling actual | `Meta+Shift+R` | `quickshell ipc -c mi-shell-KDE call tiling retile` |
 
 > Si `Meta+V` ya estaba asignado a Klipper nativo, KDE te preguntará si deseás reasignarlo al nuevo comando.
 

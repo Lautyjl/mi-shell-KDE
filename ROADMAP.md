@@ -226,3 +226,20 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - **Verificación:**
   - `0` colores/fuentes hardcodeados y `0` textos sin `Text.NativeRendering` en `modules/hub/` y `modules/settings/`, `Math.round(...)` en todas las dimensiones escaladas y `qmllint-qt6` sin errores ni warnings nuevos.
   - Reinicio limpio de `mi-shell-kde.service`, pruebas IPC de `hub open calendar`, `performance`, `music`, `quicksettings` y `settings open`/`close` con `0` errores/warnings en `journalctl --user -u mi-shell-kde.service` y memoria cgroup estable (**~133.3 MB**, pico `180.6 MB`).
+
+## Tiling dinámico estilo Hyprland (Dwindle en KWin 6) — `v1.7.0` (Completada)
+- **Configuración persistente (`config/Config.qml`):**
+  - Nuevas claves en `user-config.json` v13 con sanitizadores, setters y `resetToDefaults()`: `tilingEnabled` (`false` por defecto), `tilingInnerGap` (`10`, `0..32 px`), `tilingOuterGap` (`10`, `0..32 px`), `tilingMasterRatio` (`0.52`, `0.35..0.70`) y `tilingExcludedClasses` (`quickshell`, `kdialog`, `spectacle`, `org.kde.polkit-kde-authentication-agent-1`, `steam`, `xwaylandvideobridge`, `pollymc`, `minecraft`, `gamescope`).
+- **Motor Dwindle en `mi-shell-kde-window-bridge` (`native/kwin-window-bridge/src/tiling.rs` + `src/main.rs`):**
+  - Comandos `tiling_sync`, `tiling_retile`, `tiling_toggle_float_active` y `tiling_swap_master` con callback D-Bus `org.kde.miShellKDE.Windows.tilingAction` para consultar de forma exacta la ventana activa y las ventanas tileables del escritorio actual.
+  - Descarga previa garantizada (`unloadScript("mi-shell-kde-tiling")`) antes de recargar o al desactivar/cerrar el bridge, escribiendo de forma atómica `$XDG_RUNTIME_DIR/mi-shell-kde-tiling.js` cuando está activo y eliminándolo al apagarlo (`0%` overhead en modo flotante).
+  - Filtrado estricto de ventanas tileables, respeto de `MaximizeArea`, división recursiva Dwindle con coordenadas redondeadas, exclusiones por `resourceClass`/`resourceName` y `floatingWindowIds` de sesión, bandera anti-reentrancia y protección durante `w.move || w.resize`.
+  - 6 nuevos tests unitarios en Rust (`18/18` en `cargo test`, `0` warnings en release, binario `1.8 MB`).
+- **Integración UI e IPC (`services/WindowService.qml`, `shell.qml`, `ControlGlyph.qml`, `HubQuickSettingsView.qml`, `Settings.qml`):**
+  - `WindowService` sincroniza automáticamente al arrancar y ante cambios en `Config` (con debounce en sliders) y expone `tilingEnabled`, `activeWindowIsFloating`, `tilingFloatingCount`, `syncTiling()`, `toggleTiling()`, `retile()`, `toggleFloatActive()` y `swapMaster()`.
+  - IPC `tiling` en `shell.qml`: `toggle`, `retile`, `floatActive`, `swapMaster`.
+  - Tarjeta **Tiling** en **Ajustes rápidos** (`Hyprland · N px` vs `Flotante`) con acciones inline **Reordenar** y **Flotar ventana activa** cuando está activo; nuevos glifos vectoriales `tiling` y `float_window` en `ControlGlyph.qml`.
+  - Tarjeta **Tiling dinámico (estilo Hyprland)** en **Configuración → Interfaz y Barra** con toggle, sliders de gaps y proporción principal y editor de apps excluidas separadas por coma.
+- **Verificación:**
+  - `0` colores/fuentes hardcodeados en `modules/hub/`, `modules/settings/` y `modules/controlcenter/`, `55/55` textos en `HubQuickSettingsView.qml` y `37/37` en `Settings.qml` con `Text.NativeRendering`, `0` errores/warnings nuevos en `qmllint-qt6` y `cargo test` (`18/18`).
+  - Probados en vivo por IPC `tiling toggle` (ON), `retile`, `floatActive`, `swapMaster` y `tiling toggle` (OFF) más apertura de **Ajustes rápidos** y **Configuración**: `0` errores en `mi-shell-kde.service` y `plasma-kwin_wayland`, script cargado/descargado y archivo en `$XDG_RUNTIME_DIR` limpiado correctamente, bridge nativo en **~4.1 MB** de `VmRSS`.
