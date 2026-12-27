@@ -3,7 +3,6 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import "../config"
 
 Singleton {
     id: root
@@ -28,29 +27,12 @@ Singleton {
     signal obsReceived(var data)
     signal bridgeStarted()
 
-    // Motor propio de Tiling dinámico estilo Hyprland (Dwindle en KWin 6, v1.7.0)
-    readonly property bool tilingEnabled: Config.tilingEnabled
-    property var floatingWindowIds: []
-    property int tilingFloatingCount: 0
-    readonly property bool activeWindowIsFloating: {
-        const id = String(root.activeWindowId || "");
-        if (!id)
-            return false;
-        const list = root.floatingWindowIds || [];
-        return list.indexOf(id) !== -1;
-    }
-
     // Orden estable de aparición para ciclar de forma predecible entre ventanas de una misma app
     property var _windowOrder: ({})
     property int _orderSeq: 0
 
     // Binario nativo instalado por scripts/build-native.sh fuera del repositorio
     readonly property string _bridgePath: Quickshell.env("HOME") + "/.local/bin/mi-shell-kde-window-bridge"
-
-    Component.onCompleted: {
-        if (Config.userConfigLoaded && bridgeProcess.running)
-            root.syncTiling();
-    }
 
     Component.onDestruction: {
         if (bridgeProcess.running) {
@@ -59,53 +41,14 @@ Singleton {
         }
     }
 
-    Connections {
-        target: Config
-        function onUserConfigLoadedChanged() {
-            if (Config.userConfigLoaded && bridgeProcess.running)
-                root.syncTiling();
-        }
-        function onTilingEnabledChanged() {
-            tilingSyncTimer.stop();
-            if (Config.userConfigLoaded)
-                root.syncTiling();
-        }
-        function onTilingInnerGapChanged() {
-            if (Config.userConfigLoaded && Config.tilingEnabled)
-                tilingSyncTimer.restart();
-        }
-        function onTilingOuterGapChanged() {
-            if (Config.userConfigLoaded && Config.tilingEnabled)
-                tilingSyncTimer.restart();
-        }
-        function onTilingMasterRatioChanged() {
-            if (Config.userConfigLoaded && Config.tilingEnabled)
-                tilingSyncTimer.restart();
-        }
-        function onTilingExcludedClassesChanged() {
-            if (Config.userConfigLoaded && Config.tilingEnabled)
-                tilingSyncTimer.restart();
-        }
-    }
-
-    Timer {
-        id: tilingSyncTimer
-        interval: 120
-        repeat: false
-        onTriggered: root.syncTiling()
-    }
-
     Process {
         id: bridgeProcess
         command: [root._bridgePath]
         stdinEnabled: true
         running: true
         onRunningChanged: {
-            if (running) {
+            if (running)
                 root.bridgeStarted();
-                if (Config.userConfigLoaded)
-                    tilingSyncTimer.restart();
-            }
         }
         stdout: SplitParser {
             onRead: function(line) {
@@ -115,8 +58,6 @@ Singleton {
         onExited: function() {
             root.available = false;
             root.desktopsAvailable = false;
-            root.floatingWindowIds = [];
-            root.tilingFloatingCount = 0;
             root.obsReceived({
                 connected: false,
                 recording: false,
@@ -167,13 +108,6 @@ Singleton {
             }
             if (msg.type === "obs") {
                 root.obsReceived(msg);
-                return;
-            }
-            if (msg.type === "tiling") {
-                if (Array.isArray(msg.floatingWindowIds))
-                    root.floatingWindowIds = msg.floatingWindowIds;
-                const fc = Number(msg.floatingCount);
-                root.tilingFloatingCount = isFinite(fc) && fc >= 0 ? Math.round(fc) : root.floatingWindowIds.length;
                 return;
             }
             if (msg.type === "windows" && Array.isArray(msg.windows)) {
@@ -238,39 +172,6 @@ Singleton {
 
     function sendObsCommand(obj) {
         return root._sendCommand(obj);
-    }
-
-    function syncTiling() {
-        return root._sendCommand({
-            action: "tiling_sync",
-            enabled: Boolean(Config.tilingEnabled),
-            innerGap: Config.tilingInnerGap,
-            outerGap: Config.tilingOuterGap,
-            masterRatio: Config.tilingMasterRatio,
-            excludedClasses: Config.tilingExcludedClasses || []
-        });
-    }
-
-    function toggleTiling() {
-        Config.toggleTilingEnabled();
-    }
-
-    function retile() {
-        if (!Config.tilingEnabled)
-            return false;
-        return root._sendCommand({ action: "tiling_retile" });
-    }
-
-    function toggleFloatActive() {
-        if (!Config.tilingEnabled)
-            return false;
-        return root._sendCommand({ action: "tiling_toggle_float_active" });
-    }
-
-    function swapMaster() {
-        if (!Config.tilingEnabled)
-            return false;
-        return root._sendCommand({ action: "tiling_swap_master" });
     }
 
     function _stripDesktopExt(id) {
