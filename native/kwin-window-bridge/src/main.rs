@@ -6,6 +6,7 @@
 
 mod obs;
 mod telemetry;
+mod tiling;
 
 use std::collections::HashSet;
 use std::ffi::CString;
@@ -245,6 +246,14 @@ struct Command {
     password: Option<String>,
     #[serde(default)]
     enabled: Option<bool>,
+    #[serde(default, alias = "innerGap")]
+    inner_gap: Option<i32>,
+    #[serde(default, alias = "outerGap")]
+    outer_gap: Option<i32>,
+    #[serde(default, alias = "masterRatio")]
+    master_ratio: Option<f64>,
+    #[serde(default, alias = "excludedClasses")]
+    excluded_classes: Option<Vec<String>>,
 }
 
 struct BridgeState {
@@ -252,6 +261,8 @@ struct BridgeState {
     closing: AtomicBool,
     tmpdir: TempDir,
     watcher_path: PathBuf,
+    tiling_path: PathBuf,
+    tiling: Mutex<tiling::TilingState>,
     action_seq: AtomicU64,
     pending_scripts: Mutex<HashSet<String>>,
     /// Escritura al mismo pipe de señales para despertar el apagado desde callbacks o BrokenPipe.
@@ -261,11 +272,14 @@ struct BridgeState {
 impl BridgeState {
     fn new(tmpdir: TempDir) -> Self {
         let watcher_path = tmpdir.path().join("watcher.js");
+        let tiling_path = tiling::resolve_tiling_script_path(tmpdir.path());
         Self {
             stdout_lock: Mutex::new(()),
             closing: AtomicBool::new(false),
             tmpdir,
             watcher_path,
+            tiling_path,
+            tiling: Mutex::new(tiling::TilingState::default()),
             action_seq: AtomicU64::new(0),
             pending_scripts: Mutex::new(HashSet::new()),
             pid: std::process::id(),
@@ -503,6 +517,47 @@ impl WindowsInterface {
             }));
         }
     }
+
+    #[zbus(name = "tilingAction")]
+    async fn tiling_action(
+        &self,
+        #[zbus(connection)] conn: &Connection,
+        action: &str,
+        payload: &str,
+    ) {
+        if self.state.closing.load(Ordering::Acquire) {
+            return;
+        }
+        let changed = match action.trim() {
+            "toggle_float" => {
+                if let Ok(mut tiling) = self.state.tiling.lock() {
+                    tiling.toggle_floating(payload);
+                    true
+                } else {
+                    false
+                }
+            }
+            "swap_master" => {
+                #[derive(Deserialize)]
+                struct SwapPayload {
+                    active: String,
+                    ids: Vec<String>,
+                }
+                if let Ok(parsed) = serde_json::from_str::<SwapPayload>(payload)
+                    && let Ok(mut tiling) = self.state.tiling.lock()
+                {
+                    tiling.swap_master(&parsed.active, &parsed.ids)
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        };
+
+        if changed {
+            reload_tiling_script(conn, &self.state).await;
+        }
+    }
 }
 
 async fn with_timeout<T, F>(fut: F) -> Option<T>
@@ -569,6 +624,33 @@ async fn start_watcher(conn: &Connection, state: &BridgeState) {
     unload_script(conn, WATCHER_SCRIPT_NAME).await;
     let ok = load_and_start_script(conn, &state.watcher_path, WATCHER_SCRIPT_NAME).await;
     state.emit_status(ok);
+}
+
+async fn reload_tiling_script(conn: &Connection, state: &BridgeState) {
+    if state.closing.load(Ordering::Acquire) {
+        return;
+    }
+    unload_script(conn, tiling::TILING_SCRIPT_NAME).await;
+
+    let snapshot = match state.tiling.lock() {
+        Ok(guard) => guard.clone(),
+        Err(_) => return,
+    };
+
+    if !snapshot.enabled {
+        tiling::remove_script_file(&state.tiling_path);
+        state.emit(&snapshot.status_json());
+        return;
+    }
+
+    let js = snapshot.build_dwindle_js();
+    if tiling::write_script_atomic(&state.tiling_path, &js).is_err() {
+        state.emit(&snapshot.status_json());
+        return;
+    }
+
+    let _ = load_and_start_script(conn, &state.tiling_path, tiling::TILING_SCRIPT_NAME).await;
+    state.emit(&snapshot.status_json());
 }
 
 fn value_id_to_string(id: Option<&Value>) -> String {
@@ -746,6 +828,41 @@ async fn handle_command(
         "obs_toggle_record" => obs.toggle_record(),
         "obs_toggle_pause" => obs.toggle_pause(),
         "obs_stop_record" => obs.stop_record(),
+        "tiling_sync" => {
+            if let Ok(mut tiling) = state.tiling.lock() {
+                tiling.apply_sync(
+                    cmd.enabled,
+                    cmd.inner_gap,
+                    cmd.outer_gap,
+                    cmd.master_ratio,
+                    cmd.excluded_classes,
+                );
+            }
+            reload_tiling_script(conn, state).await;
+        }
+        "tiling_retile" => {
+            let enabled = state.tiling.lock().map(|t| t.enabled).unwrap_or(false);
+            if enabled {
+                reload_tiling_script(conn, state).await;
+            }
+        }
+        "tiling_toggle_float_active" => {
+            let enabled = state.tiling.lock().map(|t| t.enabled).unwrap_or(false);
+            if enabled {
+                run_action_js(conn, state, tiling::build_toggle_float_active_js()).await;
+            }
+        }
+        "tiling_swap_master" => {
+            let swap_js = state
+                .tiling
+                .lock()
+                .ok()
+                .filter(|t| t.enabled)
+                .map(|t| t.build_swap_master_js());
+            if let Some(js) = swap_js {
+                run_action_js(conn, state, js).await;
+            }
+        }
         _ => {
             let win_id = value_id_to_string(cmd.id.as_ref());
             if let Some(js) = build_action_js(action, &win_id) {
@@ -829,6 +946,8 @@ async fn shutdown(conn: &Connection, state: &BridgeState) {
     }
 
     unload_script(conn, WATCHER_SCRIPT_NAME).await;
+    unload_script(conn, tiling::TILING_SCRIPT_NAME).await;
+    tiling::remove_script_file(&state.tiling_path);
 
     let remaining: Vec<String> = state
         .pending_scripts
