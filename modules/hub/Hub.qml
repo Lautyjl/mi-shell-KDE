@@ -30,9 +30,10 @@ PanelWindow {
         Math.max(Math.round(Theme.hubCardMinWidth * Config.uiScale), root.width - Math.round(Theme.spacingLg * 2 * Config.uiScale))
     )
     readonly property int cardHeight: Math.min(
-        Math.round(Theme.hubCardHeight * Config.uiScale),
+        Math.round(Theme.hubCardTotalHeight * Config.uiScale),
         Math.max(Math.round(Theme.hubCardMinHeight * Config.uiScale), root.height - Math.round(Theme.spacingLg * 2 * Config.uiScale))
     )
+    readonly property int profileBarHeight: Math.round(Theme.hubProfileBarHeight * Config.uiScale)
     readonly property int railWidth: Math.round(Theme.hubRailWidth * Config.uiScale)
     readonly property int railBtnSize: Math.round(Theme.hubRailButtonSize * Config.uiScale)
     readonly property int railIconSize: Math.round(Theme.hubRailIconSize * Config.uiScale)
@@ -45,8 +46,17 @@ PanelWindow {
         { id: "quicksettings", label: "Ajustes rápidos", glyphKind: "bar", icon: "sliders" }
     ]
 
+    readonly property string activeTabLabel: {
+        for (let i = 0; i < root._railTabs.length; i++) {
+            if (root._railTabs[i].id === root.activeTab)
+                return root._railTabs[i].label;
+        }
+        return "Calendario";
+    }
+
     signal closeRequested()
     signal settingsRequested()
+    signal settingsCategoryRequested(string category)
     signal wallpaperPickerRequested()
     signal tabSelected(string tabName)
     signal calendarSectionSelected(string section)
@@ -135,6 +145,7 @@ PanelWindow {
     onOpenChanged: {
         if (root.open) {
             root.hoveredRailLabel = "";
+            SystemService.refreshUptime();
             Qt.callLater(function() {
                 stage.forceActiveFocus();
             });
@@ -143,6 +154,13 @@ PanelWindow {
             if (NotificationService.historyOpen)
                 NotificationService.closeHistory();
         }
+    }
+
+    Timer {
+        interval: 60000
+        running: root.open && Config.showHubProfile && root.activeTab !== "calendar"
+        repeat: true
+        onTriggered: SystemService.refreshUptime()
     }
 
     onActiveTabChanged: {
@@ -292,9 +310,199 @@ PanelWindow {
             z: 5
         }
 
-        RowLayout {
+        ColumnLayout {
             anchors.fill: parent
             spacing: 0
+
+            // =================================================================
+            // CABECERA DE PERFIL COMPACTA (56 px, visible en las 4 subvistas)
+            // =================================================================
+            Rectangle {
+                id: profileBar
+                visible: Config.showHubProfile
+                Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.preferredHeight: root.profileBarHeight
+                Layout.minimumHeight: root.profileBarHeight
+                Layout.maximumHeight: root.profileBarHeight
+                implicitHeight: root.profileBarHeight
+                color: Theme.hubProfileBarBg
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Math.round(Theme.hubCardPadding * Config.uiScale)
+                    anchors.rightMargin: Math.round(Theme.hubCardPadding * Config.uiScale)
+                    spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                    // Bloque clicable de perfil (salta directo a editar perfil en Configuración)
+                    Rectangle {
+                        id: profileTrigger
+                        readonly property int innerH: Math.round(Theme.hubAvatarSize * Config.uiScale) + Math.round(Theme.spacingXs * 2 * Config.uiScale)
+                        Layout.fillHeight: false
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredHeight: profileTrigger.innerH
+                        Layout.maximumHeight: profileTrigger.innerH
+                        Layout.preferredWidth: Math.min(
+                            Math.round(profileBar.width * 0.62),
+                            Math.round(profileInfoRow.implicitWidth + Math.round(Theme.spacingSm * 2 * Config.uiScale))
+                        )
+                        Layout.minimumWidth: 0
+                        implicitHeight: profileTrigger.innerH
+                        implicitWidth: Layout.preferredWidth
+                        radius: Theme.radiusMd
+                        color: profileMouse.containsMouse ? Theme.hubProfileBarHoverBg : Theme.transparent
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        RowLayout {
+                            id: profileInfoRow
+                            anchors.fill: parent
+                            anchors.leftMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                            anchors.rightMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                            spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                            HubAvatar {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.fillWidth: false
+                                Layout.fillHeight: false
+                                size: Math.round(Theme.hubAvatarSize * Config.uiScale)
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: false
+                                Layout.minimumWidth: 0
+                                Layout.alignment: Qt.AlignVCenter
+                                spacing: Math.round(1 * Config.uiScale)
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: SystemService.effectiveProfileName
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeLg * Config.uiScale)
+                                    font.weight: Font.Bold
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: SystemService.profileSubtitle
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: profileMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.closeRequested();
+                                root.settingsCategoryRequested("hub");
+                            }
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                    }
+
+                    // Chip discreto con la pestaña activa
+                    Rectangle {
+                        readonly property int chipH: Math.round(Theme.hubProfileChipHeight * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredHeight: chipH
+                        Layout.maximumHeight: chipH
+                        Layout.preferredWidth: Math.round(activeTabChipText.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                        implicitHeight: chipH
+                        implicitWidth: Layout.preferredWidth
+                        radius: Math.round(height / 2)
+                        color: Theme.hubProfileChipBg
+                        border.width: Theme.borderWidth
+                        border.color: Theme.hubProfileChipBorder
+
+                        Text {
+                            id: activeTabChipText
+                            anchors.centerIn: parent
+                            text: root.activeTabLabel
+                            renderType: Text.NativeRendering
+                            color: Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    // Botón × de cierre
+                    Rectangle {
+                        readonly property int closeS: Math.round(Theme.hubProfileCloseSize * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredWidth: closeS
+                        Layout.preferredHeight: closeS
+                        Layout.maximumHeight: closeS
+                        implicitWidth: closeS
+                        implicitHeight: closeS
+                        radius: Math.round(height / 2)
+                        color: hubCloseMouse.containsMouse ? Theme.hubRowHoverBg : Theme.transparent
+                        border.width: hubCloseMouse.containsMouse ? Theme.borderWidth : 0
+                        border.color: Theme.hubDivider
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        ControlGlyph {
+                            anchors.centerIn: parent
+                            name: "close"
+                            size: Math.round(12 * Config.uiScale)
+                            strokeColor: hubCloseMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                        }
+
+                        MouseArea {
+                            id: hubCloseMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.closeRequested()
+                        }
+                    }
+                }
+            }
+
+            // Separador hairline horizontal debajo de la barra de perfil
+            Rectangle {
+                visible: Config.showHubProfile
+                Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.preferredHeight: Theme.borderWidth
+                Layout.minimumHeight: Theme.borderWidth
+                Layout.maximumHeight: Theme.borderWidth
+                color: Theme.hubProfileBarBorder
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: 0
+                spacing: 0
 
             // =================================================================
             // RAIL VERTICAL IZQUIERDO (~54 px)
@@ -576,6 +784,7 @@ PanelWindow {
                         }
                     }
                 }
+            }
             }
         }
 

@@ -498,6 +498,16 @@ Singleton {
     // Hub Central flotante v1.4.0 (lenguaje visual opaco de Launcher v1.3.1)
     readonly property int hubCardWidth: 840
     readonly property int hubCardHeight: 540
+    readonly property int hubProfileBarHeight: 56
+    readonly property int hubAvatarSize: 38
+    readonly property int hubAvatarSettingsSize: 44
+    readonly property int hubAvatarDecodeSize: 96
+    readonly property int hubAvatarRadius: radiusPill
+    readonly property int hubProfileCloseSize: 28
+    readonly property int hubProfileChipHeight: 24
+    readonly property int hubCardTotalHeight: Config.showHubProfile
+        ? (hubCardHeight + hubProfileBarHeight + borderWidth)
+        : hubCardHeight
     readonly property int hubCardMinWidth: 360
     readonly property int hubCardMinHeight: 340
     readonly property int hubCardRadius: launcherCardRadius
@@ -567,6 +577,13 @@ Singleton {
     readonly property color hubAccentPillBg: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.14)
     readonly property color hubAccentPillBorder: Qt.rgba(surfaceAccent.r, surfaceAccent.g, surfaceAccent.b, 0.38)
     readonly property color hubEmptyPlateBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.05)
+    readonly property color hubProfileBarBg: Qt.rgba(background.r, background.g, background.b, 0.24)
+    readonly property color hubProfileBarHoverBg: Qt.rgba(textPrimary.r, textPrimary.g, textPrimary.b, 0.055)
+    readonly property color hubProfileBarBorder: launcherDivider
+    readonly property color hubAvatarBg: accentSubtle
+    readonly property color hubAvatarBorder: accentBorder
+    readonly property color hubProfileChipBg: launcherChipBg
+    readonly property color hubProfileChipBorder: launcherChipBorder
 
     // Reproductor de música modo Ondas (Fase 11B)
     readonly property int musicWavesPopupWidth: 360
