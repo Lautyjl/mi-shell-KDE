@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../../config"
 import "../../services"
 import "../../theme"
 import "../controlcenter"
+import "../hub"
 
 PanelWindow {
     id: root
@@ -13,6 +15,9 @@ PanelWindow {
     property var targetScreen: null
     property var barWindow: null
     property bool open: false
+    property string requestedCategory: ""
+    property bool pickingAvatar: false
+    property string _pickedAvatarPath: ""
     property bool confirmingReset: false
     property string activeCategory: "appearance"
     property real openProgress: root.open ? 1.0 : 0.0
@@ -168,6 +173,7 @@ PanelWindow {
 
     function applyResetDefaults() {
         Config.resetToDefaults();
+        profileNameInput.text = Config.profileName;
         root.icalDraftUrl = Config.icalUrl;
         icalUrlInput.text = Config.icalUrl;
         root.obsDraftPort = String(Config.obsPort);
@@ -178,8 +184,40 @@ PanelWindow {
         root.confirmingReset = false;
     }
 
+    function openAvatarPicker() {
+        if (avatarPickerProcess.running)
+            return;
+        root._pickedAvatarPath = "";
+        root.pickingAvatar = true;
+        avatarPickerProcess.running = true;
+    }
+
+    Process {
+        id: avatarPickerProcess
+        command: [
+            "/usr/bin/sh", "-c",
+            "dir=\"$HOME/Imágenes\"; [ -d \"$dir\" ] || dir=\"$HOME/Pictures\"; [ -d \"$dir\" ] || dir=\"$HOME\"; exec kdialog --getopenfilename \"$dir\" \"Imágenes (*.png *.jpg *.jpeg *.webp)\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root._pickedAvatarPath = String(this.text || "").trim();
+            }
+        }
+        onExited: function(exitCode) {
+            if (exitCode === 0 && root._pickedAvatarPath.length > 0)
+                Config.setProfileAvatarPath(root._pickedAvatarPath);
+            root._pickedAvatarPath = "";
+            root.pickingAvatar = false;
+            if (root.open) {
+                Qt.callLater(function() {
+                    card.forceActiveFocus();
+                });
+            }
+        }
+    }
+
     screen: root.effectiveScreen
-    visible: root.effectiveScreen !== null && (root.open || root.openProgress > 0.001)
+    visible: root.effectiveScreen !== null && !root.pickingAvatar && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -192,7 +230,12 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-settings"
-    WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.open && !root.pickingAvatar) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    onRequestedCategoryChanged: {
+        if (root.open && root.requestedCategory.length > 0)
+            root.selectCategory(root.requestedCategory);
+    }
 
     onEffectiveScreenChanged: {
         if (!root.effectiveScreen && root.open)
@@ -203,6 +246,7 @@ PanelWindow {
         if (root.open) {
             root.confirmingReset = false;
             root.weatherSearchSubmitted = false;
+            profileNameInput.text = Config.profileName;
             root.icalDraftUrl = Config.icalUrl;
             icalUrlInput.text = Config.icalUrl;
             root.obsDraftPort = String(Config.obsPort);
@@ -210,6 +254,8 @@ PanelWindow {
             root.obsDraftPassword = Config.obsPassword;
             obsPasswordInput.text = Config.obsPassword;
             wallpaperDirInput.text = "";
+            if (root.requestedCategory.length > 0)
+                root.selectCategory(root.requestedCategory);
             KdeThemeService.refresh();
             WallpaperThemeService.refresh(false);
             if (Config.enableNotifications)
@@ -1256,6 +1302,192 @@ PanelWindow {
                                 visible: root.activeCategory === "hub"
                                 Layout.fillWidth: true
                                 spacing: Math.round(Theme.spacingLg * Config.uiScale)
+
+                                SettingsCard {
+                                    title: "Perfil del Hub"
+
+                                    SettingsRow {
+                                        title: "Mostrar perfil en el Hub"
+                                        description: Config.showHubProfile
+                                            ? `${SystemService.effectiveProfileName} · ${SystemService.profileUserHostText}`
+                                            : "Oculto en la cabecera del Hub Central"
+
+                                        SettingsSwitch {
+                                            checked: Config.showHubProfile
+                                            onToggled: function(nextValue) { Config.setShowHubProfile(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Nombre visible"
+                                        description: "Dejalo vacío para usar el nombre del usuario del sistema"
+                                        dimmed: !Config.showHubProfile
+                                        stackContent: true
+                                        hoverable: false
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.minimumHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: Theme.glassOverlayBackground
+                                                border.width: Theme.borderWidth
+                                                border.color: profileNameInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
+
+                                                TextInput {
+                                                    id: profileNameInput
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textPrimary
+                                                    selectionColor: Theme.surfaceActive
+                                                    selectedTextColor: Theme.textPrimary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    clip: true
+
+                                                    Keys.onReturnPressed: function(event) {
+                                                        Config.setProfileName(profileNameInput.text);
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEnterPressed: function(event) {
+                                                        Config.setProfileName(profileNameInput.text);
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEscapePressed: function(event) {
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
+                                                }
+
+                                                Text {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    visible: profileNameInput.text.length === 0
+                                                    text: SystemService.systemUsername.length > 0
+                                                        ? SystemService.systemUsername
+                                                        : "Nombre de usuario"
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textMuted
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            SettingsButton {
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                text: "Aplicar"
+                                                primary: true
+                                                onClicked: {
+                                                    Config.setProfileName(profileNameInput.text);
+                                                    card.forceActiveFocus();
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Foto de perfil"
+                                        description: "Imagen local PNG, JPG o WEBP. Si no elegís ninguna, usa ~/.face o tus iniciales."
+                                        dimmed: !Config.showHubProfile
+                                        stackContent: true
+                                        hoverable: false
+                                        showDivider: false
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.minimumHeight: Math.round(Theme.hubAvatarSettingsSize * Config.uiScale)
+                                            spacing: Math.round(Theme.spacingMd * Config.uiScale)
+
+                                            HubAvatar {
+                                                Layout.alignment: Qt.AlignVCenter
+                                                Layout.fillWidth: false
+                                                Layout.fillHeight: false
+                                                size: Math.round(Theme.hubAvatarSettingsSize * Config.uiScale)
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: false
+                                                Layout.minimumWidth: 0
+                                                Layout.alignment: Qt.AlignVCenter
+                                                spacing: Math.round(1 * Config.uiScale)
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: {
+                                                        if (Config.profileAvatarPath.length > 0)
+                                                            return "Imagen personalizada";
+                                                        if (SystemService.defaultAvatarPath.length > 0)
+                                                            return "Imagen del sistema";
+                                                        return "Avatar con iniciales";
+                                                    }
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textPrimary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                    font.weight: Font.Medium
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: {
+                                                        if (Config.profileAvatarPath.length > 0)
+                                                            return Config.profileAvatarPath;
+                                                        if (SystemService.defaultAvatarPath.length > 0)
+                                                            return SystemService.defaultAvatarPath;
+                                                        return `Mostrando "${SystemService.profileInitialsText}" en color de acento`;
+                                                    }
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textMuted
+                                                    font.family: (Config.profileAvatarPath.length > 0 || SystemService.defaultAvatarPath.length > 0)
+                                                        ? Theme.monoFamily
+                                                        : Theme.fontFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    elide: Text.ElideMiddle
+                                                }
+                                            }
+
+                                            SettingsButton {
+                                                Layout.alignment: Qt.AlignVCenter
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                iconName: "wallpaper"
+                                                text: avatarPickerProcess.running ? "Abriendo..." : "Elegir foto"
+                                                busy: avatarPickerProcess.running
+                                                onClicked: root.openAvatarPicker()
+                                            }
+
+                                            SettingsButton {
+                                                visible: Config.profileAvatarPath.length > 0
+                                                Layout.alignment: Qt.AlignVCenter
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                text: "Quitar"
+                                                onClicked: Config.setProfileAvatarPath("")
+                                            }
+                                        }
+                                    }
+                                }
 
                                 SettingsCard {
                                     title: "Clima en calendario"

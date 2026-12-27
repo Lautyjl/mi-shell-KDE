@@ -19,6 +19,7 @@ ShellRoot {
     property string hubActiveTab: "calendar"
     property string hubCalendarSection: "notifications"
     property bool settingsOpen: false
+    property string settingsInitialCategory: ""
     property bool sessionOpen: false
     property var activePopupScreen: null
 
@@ -226,11 +227,20 @@ ShellRoot {
         root.toggleHubTab("quicksettings");
     }
 
+    function openSettingsCategory(category) {
+        if (!Config.enableSettings || !root.hasValidScreen)
+            return;
+        root.prepareForPopup();
+        root.settingsInitialCategory = String(category || "").trim();
+        root.settingsOpen = true;
+    }
+
     function toggleSettings() {
         if (!Config.enableSettings || !root.hasValidScreen)
             return;
         const next = !root.settingsOpen;
         root.prepareForPopup();
+        root.settingsInitialCategory = "";
         root.settingsOpen = next;
     }
 
@@ -375,9 +385,10 @@ ShellRoot {
                 }
                 onCloseRequested: root.hubOpen = false
                 onSettingsRequested: {
-                    root.hubOpen = false;
-                    if (Config.enableSettings && root.hasValidScreen)
-                        root.settingsOpen = true;
+                    root.openSettingsCategory("");
+                }
+                onSettingsCategoryRequested: function(category) {
+                    root.openSettingsCategory(category);
                 }
                 onWallpaperPickerRequested: {
                     root.hubOpen = false;
@@ -399,7 +410,11 @@ ShellRoot {
                 targetScreen: modelData
                 barWindow: root.barForScreen(modelData)
                 open: root.settingsOpen
-                onCloseRequested: root.settingsOpen = false
+                requestedCategory: root.settingsInitialCategory
+                onCloseRequested: {
+                    root.settingsOpen = false;
+                    root.settingsInitialCategory = "";
+                }
             }
         }
     }
