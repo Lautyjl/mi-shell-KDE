@@ -186,6 +186,317 @@ Singleton {
         return s.replace(/[^a-z0-9]+/g, "");
     }
 
+    function _normalizeText(str) {
+        return String(str || "")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .trim();
+    }
+
+    readonly property var _appAliasGroups: [
+        ["brave", "brave-browser", "brave-origin", "brave-browser-beta", "brave-browser-nightly"],
+        ["chrome", "google-chrome", "google-chrome-stable", "google-chrome-beta", "google-chrome-unstable"],
+        ["chromium", "chromium-browser", "org.chromium.Chromium"],
+        ["firefox", "org.mozilla.firefox", "firefox-esr"],
+        ["code", "vscode", "code-oss", "visual-studio-code", "com.visualstudio.code"],
+        ["zed", "dev.zed.Zed"],
+        ["kitty", "kitty-terminal"],
+        ["konsole", "org.kde.konsole"],
+        ["dolphin", "org.kde.dolphin"],
+        ["obsidian", "md.obsidian.Obsidian"],
+        ["discord", "com.discordapp.Discord", "vesktop", "dev.vencord.Vesktop"],
+        ["telegram", "telegram-desktop", "org.telegram.desktop"],
+        ["slack", "com.slack.Slack"],
+        ["spotify", "com.spotify.Client"],
+        ["steam", "com.valvesoftware.Steam"],
+        ["signal", "org.signal.Signal"],
+        ["thunderbird", "org.mozilla.Thunderbird"],
+        ["whatsapp", "whatsapp-web", "whatsapp-for-linux", "com.rtosta.zapzap"],
+        ["vlc", "org.videolan.VLC"],
+        ["obs", "obs-studio", "com.obsproject.Studio"]
+    ]
+
+    readonly property var _genericNotifNames: ({
+        "sistema": true,
+        "system": true,
+        "notification": true,
+        "notifications": true,
+        "notificacion": true,
+        "notificaciones": true,
+        "notifysend": true,
+        "desktop": true,
+        "escritorio": true,
+        "app": true,
+        "application": true,
+        "aplicacion": true,
+        "linux": true
+    })
+
+    function _expandAppAliases(rawCandidates) {
+        const directKeys = ({});
+        const aliasKeys = ({});
+        const directStripped = ({});
+        const list = rawCandidates || [];
+
+        for (let i = 0; i < list.length; i++) {
+            const raw = String(list[i] || "").trim();
+            if (raw.length === 0)
+                continue;
+            const stripped = root._stripDesktopExt(raw);
+            const compact = root._compactKey(raw);
+            if (compact.length < 2 || root._genericNotifNames[compact])
+                continue;
+            directStripped[stripped] = true;
+            directKeys[compact] = true;
+
+            // Si tiene formato inverso (ej. org.kde.dolphin / com.spotify.Client), añadir último segmento
+            const parts = stripped.split(".");
+            if (parts.length >= 2) {
+                const lastCompact = root._compactKey(parts[parts.length - 1]);
+                if (lastCompact.length >= 3 && !root._genericNotifNames[lastCompact])
+                    aliasKeys[lastCompact] = true;
+            }
+        }
+
+        const groups = root._appAliasGroups;
+        for (let g = 0; g < groups.length; g++) {
+            const grp = groups[g];
+            let matched = false;
+            for (let m = 0; m < grp.length; m++) {
+                const gk = root._compactKey(grp[m]);
+                if (directKeys[gk] || aliasKeys[gk]) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched)
+                continue;
+            for (let n = 0; n < grp.length; n++) {
+                const gk = root._compactKey(grp[n]);
+                if (gk.length >= 2 && !directKeys[gk])
+                    aliasKeys[gk] = true;
+            }
+        }
+
+        return {
+            directStripped: directStripped,
+            directKeys: directKeys,
+            aliasKeys: aliasKeys
+        };
+    }
+
+    function _isTokenMatch(needle, haystack) {
+        if (!needle || !haystack || needle.length < 4 || haystack.length < 4)
+            return false;
+        const hNorm = root._stripDesktopExt(haystack);
+        const tokens = hNorm.split(/[^a-z0-9]+/);
+        for (let i = 0; i < tokens.length; i++) {
+            if (tokens[i] === needle)
+                return true;
+        }
+        return false;
+    }
+
+    function findAppForNotification(desktopEntry, appName, appIcon) {
+        const desk = String(desktopEntry || "").trim();
+        const name = String(appName || "").trim();
+        const icon = String(appIcon || "").trim();
+
+        const rawCandidates = [];
+        if (desk.length > 0)
+            rawCandidates.push(desk);
+        if (name.length > 0)
+            rawCandidates.push(name);
+        if (icon.length > 0 && !icon.startsWith("/") && !icon.startsWith("file://") && !icon.startsWith("image://"))
+            rawCandidates.push(icon);
+
+        for (let i = 0; i < rawCandidates.length; i++) {
+            const cKey = root._compactKey(rawCandidates[i]);
+            if (cKey.length < 2 || root._genericNotifNames[cKey])
+                continue;
+            const exact = AppsService.findById(rawCandidates[i]);
+            if (exact)
+                return exact;
+        }
+
+        const expanded = root._expandAppAliases(rawCandidates);
+        const apps = AppsService.apps || [];
+        const nameNorm = root._normalizeText(name);
+        const nameIsGeneric = nameNorm.length < 2 || Boolean(root._genericNotifNames[root._compactKey(name)]);
+
+        let bestApp = null;
+        let bestScore = 0;
+
+        for (let a = 0; a < apps.length; a++) {
+            const app = apps[a];
+            const aidStripped = root._stripDesktopExt(app.id || "");
+            const aidCompact = root._compactKey(app.id || "");
+            const wmCompact = root._compactKey(app.startupClass || "");
+            const execCompact = root._compactKey(app.execBasename || "");
+            const appNameNorm = app.nameNorm || root._normalizeText(app.name || "");
+            let score = 0;
+
+            if (expanded.directStripped[aidStripped])
+                score = Math.max(score, 120);
+            if (expanded.directKeys[aidCompact] || (wmCompact.length >= 2 && expanded.directKeys[wmCompact]))
+                score = Math.max(score, 105);
+            if (execCompact.length >= 3 && expanded.directKeys[execCompact])
+                score = Math.max(score, 95);
+            if (!nameIsGeneric && appNameNorm === nameNorm)
+                score = Math.max(score, 100);
+            if (expanded.aliasKeys[aidCompact] || (wmCompact.length >= 2 && expanded.aliasKeys[wmCompact]) || (execCompact.length >= 3 && expanded.aliasKeys[execCompact]))
+                score = Math.max(score, 85);
+            if (!nameIsGeneric && nameNorm.length >= 4 && (appNameNorm.startsWith(nameNorm) || root._isTokenMatch(root._compactKey(nameNorm), app.id || "")))
+                score = Math.max(score, 70);
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestApp = app;
+            }
+        }
+
+        return bestScore >= 70 ? bestApp : null;
+    }
+
+    function findWindowForNotification(desktopEntry, appName, summary, appIcon) {
+        const wins = root.windows || [];
+        if (wins.length === 0)
+            return null;
+
+        const desk = String(desktopEntry || "").trim();
+        const name = String(appName || "").trim();
+        const sum = String(summary || "").trim();
+        const icon = String(appIcon || "").trim();
+
+        const rawCandidates = [];
+        if (desk.length > 0)
+            rawCandidates.push(desk);
+        if (name.length > 0)
+            rawCandidates.push(name);
+        if (icon.length > 0 && !icon.startsWith("/") && !icon.startsWith("file://") && !icon.startsWith("image://"))
+            rawCandidates.push(icon);
+
+        const deskStripped = root._stripDesktopExt(desk);
+        const expanded = root._expandAppAliases(rawCandidates);
+        const targetApp = root.findAppForNotification(desk, name, icon);
+        const targetAppKey = targetApp && targetApp.id ? root._stripDesktopExt(targetApp.id) : "";
+
+        const directKeyList = Object.keys(expanded.directKeys);
+        const aliasKeyList = Object.keys(expanded.aliasKeys);
+        const sumNorm = root._normalizeText(sum);
+        const nameNorm = root._normalizeText(name);
+        const nameIsGeneric = nameNorm.length < 2 || Boolean(root._genericNotifNames[root._compactKey(name)]);
+        const sumIsGeneric = sumNorm.length < 3 || Boolean(root._genericNotifNames[root._compactKey(sum)]);
+
+        let bestWin = null;
+        let bestScore = 0;
+
+        for (let i = 0; i < wins.length; i++) {
+            const w = wins[i];
+            if (!w || !w.id)
+                continue;
+
+            const wDesk = root._stripDesktopExt(w.desktopFileName || "");
+            const wClass = root._stripDesktopExt(w.resourceClass || "");
+            const wName = root._stripDesktopExt(w.resourceName || "");
+            const wDeskCompact = root._compactKey(wDesk);
+            const wClassCompact = root._compactKey(wClass);
+            const wNameCompact = root._compactKey(wName);
+            const wTitleNorm = root._normalizeText(w.title || "");
+            const wResolved = root._resolveAppForWindow(w);
+            const wResolvedKey = wResolved && wResolved.id ? root._stripDesktopExt(wResolved.id) : "";
+
+            let appScore = 0;
+
+            if (deskStripped.length > 0 && wDesk.length > 0 && wDesk === deskStripped)
+                appScore = Math.max(appScore, 120);
+            if (targetAppKey.length > 0 && wResolvedKey.length > 0 && wResolvedKey === targetAppKey)
+                appScore = Math.max(appScore, 110);
+            if ((wClass.length > 0 && expanded.directStripped[wClass]) || (wName.length > 0 && expanded.directStripped[wName]))
+                appScore = Math.max(appScore, 95);
+            if (
+                (wDeskCompact.length >= 2 && expanded.directKeys[wDeskCompact])
+                || (wClassCompact.length >= 2 && expanded.directKeys[wClassCompact])
+                || (wNameCompact.length >= 2 && expanded.directKeys[wNameCompact])
+            ) {
+                appScore = Math.max(appScore, 85);
+            }
+            if (
+                (wDeskCompact.length >= 2 && expanded.aliasKeys[wDeskCompact])
+                || (wClassCompact.length >= 2 && expanded.aliasKeys[wClassCompact])
+                || (wNameCompact.length >= 2 && expanded.aliasKeys[wNameCompact])
+            ) {
+                appScore = Math.max(appScore, 75);
+            }
+
+            if (appScore === 0) {
+                for (let d = 0; d < directKeyList.length; d++) {
+                    const dk = directKeyList[d];
+                    if (
+                        root._isTokenMatch(dk, wDesk)
+                        || root._isTokenMatch(dk, wClass)
+                        || root._isTokenMatch(dk, wName)
+                    ) {
+                        appScore = Math.max(appScore, 60);
+                        break;
+                    }
+                }
+            }
+            if (appScore === 0) {
+                for (let al = 0; al < aliasKeyList.length; al++) {
+                    const ak = aliasKeyList[al];
+                    if (
+                        root._isTokenMatch(ak, wDesk)
+                        || root._isTokenMatch(ak, wClass)
+                        || root._isTokenMatch(ak, wName)
+                    ) {
+                        appScore = Math.max(appScore, 55);
+                        break;
+                    }
+                }
+            }
+
+            let score = appScore;
+            if (appScore > 0) {
+                if (!sumIsGeneric && sumNorm.length >= 3 && wTitleNorm.indexOf(sumNorm) !== -1)
+                    score += 25;
+                if (!nameIsGeneric && nameNorm.length >= 3 && wTitleNorm.indexOf(nameNorm) !== -1)
+                    score += 15;
+            } else {
+                // Fallback para web apps / PWAs cuando no coincide desktopEntry ni resourceClass
+                if (!nameIsGeneric && nameNorm.length >= 4 && wTitleNorm.indexOf(nameNorm) !== -1)
+                    score = 40;
+                else if (!sumIsGeneric && sumNorm.length >= 5 && wTitleNorm.indexOf(sumNorm) !== -1)
+                    score = 35;
+            }
+
+            if (score <= 0)
+                continue;
+
+            // Desempate sutil: priorizar ventanas visibles o ya activas
+            if (!w.minimized)
+                score += 2;
+            if (w.active)
+                score += 1;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestWin = w;
+            }
+        }
+
+        return bestWin;
+    }
+
+    function activateWindowForNotification(desktopEntry, appName, summary, appIcon) {
+        const win = root.findWindowForNotification(desktopEntry, appName, summary, appIcon);
+        if (!win || !win.id)
+            return false;
+        root.activateWindow(win.id);
+        return true;
+    }
+
     function _resolveAppForWindow(win) {
         if (!win)
             return null;

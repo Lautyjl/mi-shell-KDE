@@ -619,10 +619,20 @@ fn build_action_js(action: &str, win_id: &str) -> Option<String> {
         const w = list[i];
         if (String(w.internalId || "") !== targetId)
             continue;
+        if (!w.onAllDesktops && w.desktops && w.desktops.length > 0) {{
+            const cur = workspace.currentDesktop;
+            let onCurrent = false;
+            for (let j = 0; j < w.desktops.length; j++) {{
+                if (w.desktops[j] === cur) {{
+                    onCurrent = true;
+                    break;
+                }}
+            }}
+            if (!onCurrent)
+                workspace.currentDesktop = w.desktops[0];
+        }}
         if (w.minimized)
             w.minimized = false;
-        if (!w.onAllDesktops && w.desktops && w.desktops.length > 0)
-            workspace.currentDesktop = w.desktops[0];
         workspace.activeWindow = w;
         break;
     }}
@@ -936,4 +946,34 @@ async fn run() -> ExitCode {
 
 fn main() -> ExitCode {
     zbus::block_on(run())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activate_script_switches_desktop_unminimizes_and_focuses() {
+        let js = build_action_js("activate", "{abc-123}").expect("script de activate");
+        let idx_desktop = js
+            .find("workspace.currentDesktop = w.desktops[0];")
+            .expect("debe cambiar de escritorio virtual");
+        let idx_unmin = js
+            .find("w.minimized = false;")
+            .expect("debe desminimizar la ventana");
+        let idx_focus = js
+            .find("workspace.activeWindow = w;")
+            .expect("debe enfocar la ventana");
+
+        assert!(js.contains("const targetId = \"{abc-123}\";"));
+        assert!(js.contains("if (w.desktops[j] === cur)"));
+        assert!(idx_desktop < idx_unmin);
+        assert!(idx_unmin < idx_focus);
+    }
+
+    #[test]
+    fn activate_script_escapes_special_chars_in_id() {
+        let js = build_action_js("activate", "win\"\\id").expect("script de activate");
+        assert!(js.contains("const targetId = \"win\\\"\\\\id\";"));
+    }
 }
