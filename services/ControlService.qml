@@ -122,7 +122,7 @@ Singleton {
             "sleep", "infinity"
         ]
         onExited: function(exitCode, exitStatus) {
-            if (root.keepAwake && exitStatus === Process.NormalExit && exitCode !== 0)
+            if (root.keepAwake && exitStatus === 0 && exitCode !== 0) // QProcess::NormalExit
                 root.keepAwake = false;
         }
     }

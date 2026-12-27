@@ -2,4 +2,3 @@ module notifications
 NotificationGlyph 1.0 NotificationGlyph.qml
 NotificationToast 1.0 NotificationToast.qml
 NotificationPopups 1.0 NotificationPopups.qml
-NotificationHistory 1.0 NotificationHistory.qml
