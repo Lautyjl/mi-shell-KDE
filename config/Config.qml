@@ -45,6 +45,9 @@ Singleton {
     readonly property real defaultWeatherLon: -58.2546
     readonly property bool defaultEnableCalendarEvents: true
     readonly property string defaultIcalUrl: ""
+    readonly property bool defaultShowHubProfile: true
+    readonly property string defaultProfileName: ""
+    readonly property string defaultProfileAvatarPath: ""
     readonly property bool defaultEnableObsControl: true
     readonly property string defaultObsHost: "127.0.0.1"
     readonly property int defaultObsPort: 4455
@@ -154,6 +157,11 @@ Singleton {
     // Configuración de eventos iCal en Hub Central (Fase 11A)
     property string icalUrl: root.defaultIcalUrl
     property int calendarEventsRefreshIntervalMs: 30 * 60 * 1000
+
+    // Perfil personalizable en el Hub Central (v1.6.0)
+    property bool showHubProfile: root.defaultShowHubProfile
+    property string profileName: root.defaultProfileName
+    property string profileAvatarPath: root.defaultProfileAvatarPath
 
     // Configuración de OBS Studio WebSocket v5 (Fase 11B)
     property string obsHost: root.defaultObsHost
@@ -294,6 +302,22 @@ Singleton {
         if (s.length === 0)
             return "";
         return s.slice(0, 2048);
+    }
+
+    function _sanitizeProfileName(value) {
+        const s = String(value || "").trim();
+        if (s.length === 0)
+            return "";
+        return s.slice(0, 64);
+    }
+
+    function _sanitizeProfileAvatarPath(value) {
+        let s = String(value || "").trim();
+        if (s.length === 0)
+            return "";
+        if (s.startsWith("file://"))
+            s = decodeURIComponent(s.slice(7));
+        return s.slice(0, 1024);
     }
 
     function _sanitizeObsHost(value) {
@@ -574,6 +598,21 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function setShowHubProfile(enabled) {
+        root.showHubProfile = Boolean(enabled);
+        root.saveUserConfig();
+    }
+
+    function setProfileName(name) {
+        root.profileName = root._sanitizeProfileName(name);
+        root.saveUserConfig();
+    }
+
+    function setProfileAvatarPath(path) {
+        root.profileAvatarPath = root._sanitizeProfileAvatarPath(path);
+        root.saveUserConfig();
+    }
+
     function setEnableObsControl(enabled) {
         root.enableObsControl = Boolean(enabled);
         root.saveUserConfig();
@@ -781,6 +820,9 @@ Singleton {
         root.weatherLon = root.defaultWeatherLon;
         root.enableCalendarEvents = root.defaultEnableCalendarEvents;
         root.icalUrl = root.defaultIcalUrl;
+        root.showHubProfile = root.defaultShowHubProfile;
+        root.profileName = root.defaultProfileName;
+        root.profileAvatarPath = root.defaultProfileAvatarPath;
         root.enableObsControl = root.defaultEnableObsControl;
         root.obsHost = root.defaultObsHost;
         root.obsPort = root.defaultObsPort;
@@ -799,7 +841,7 @@ Singleton {
 
     function buildUserConfigPayload() {
         return {
-            version: 11,
+            version: 12,
             barPosition: root._sanitizeBarPosition(root.barPosition),
             barStyle: root._sanitizeBarStyle(root.barStyle),
             barFloatingMargin: root._sanitizeBarFloatingMargin(root.barFloatingMargin),
@@ -827,6 +869,9 @@ Singleton {
             weatherLon: root._sanitizeWeatherLon(root.weatherLon),
             enableCalendarEvents: Boolean(root.enableCalendarEvents),
             icalUrl: root._sanitizeIcalUrl(root.icalUrl),
+            showHubProfile: Boolean(root.showHubProfile),
+            profileName: root._sanitizeProfileName(root.profileName),
+            profileAvatarPath: root._sanitizeProfileAvatarPath(root.profileAvatarPath),
             enableObsControl: Boolean(root.enableObsControl),
             obsHost: root._sanitizeObsHost(root.obsHost),
             obsPort: root._sanitizeObsPort(root.obsPort),
@@ -904,6 +949,12 @@ Singleton {
                 root.enableCalendarEvents = parsed.enableCalendarEvents;
             if (typeof parsed.icalUrl === "string")
                 root.icalUrl = root._sanitizeIcalUrl(parsed.icalUrl);
+            if (typeof parsed.showHubProfile === "boolean")
+                root.showHubProfile = parsed.showHubProfile;
+            if (typeof parsed.profileName === "string")
+                root.profileName = root._sanitizeProfileName(parsed.profileName);
+            if (typeof parsed.profileAvatarPath === "string")
+                root.profileAvatarPath = root._sanitizeProfileAvatarPath(parsed.profileAvatarPath);
             if (typeof parsed.enableObsControl === "boolean")
                 root.enableObsControl = parsed.enableObsControl;
             if (typeof parsed.obsHost === "string")

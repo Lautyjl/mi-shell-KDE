@@ -48,6 +48,112 @@ Singleton {
     property var vramHistory: []
     property int historyVersion: 0
 
+    // --- Identidad y perfil de usuario (detección única al iniciar, sin polling) ---
+    property string systemUsername: String(Quickshell.env("USER") || Quickshell.env("LOGNAME") || "").trim()
+    property string systemHostname: ""
+    property string defaultAvatarPath: ""
+
+    readonly property string effectiveProfileName: {
+        const custom = String(Config.profileName || "").trim();
+        if (custom.length > 0)
+            return custom;
+        if (root.systemUsername.length > 0)
+            return root.systemUsername;
+        return "Usuario";
+    }
+
+    readonly property string effectiveAvatarPath: {
+        const custom = String(Config.profileAvatarPath || "").trim();
+        if (custom.length > 0)
+            return custom;
+        return root.defaultAvatarPath;
+    }
+
+    readonly property string effectiveAvatarUrl: root.localPathToFileUrl(root.effectiveAvatarPath)
+    readonly property string profileInitialsText: root.profileInitials(root.effectiveProfileName)
+    readonly property string profileUserHostText: {
+        const u = root.systemUsername.length > 0 ? root.systemUsername : root.effectiveProfileName;
+        if (root.systemHostname.length > 0)
+            return `${u}@${root.systemHostname}`;
+        return u;
+    }
+    readonly property string profileSubtitle: `${root.profileUserHostText} · ${root.uptimeText}`
+
+    FileView {
+        id: hostnameFile
+        path: "/proc/sys/kernel/hostname"
+        preload: true
+        printErrors: false
+        onLoaded: {
+            const h = String(hostnameFile.text() || "").trim();
+            if (h.length > 0)
+                root.systemHostname = h;
+        }
+    }
+
+    Process {
+        id: profileDetectProcess
+        command: [
+            "/usr/bin/sh", "-c",
+            "u=\"${USER:-${LOGNAME:-}}\"; "
+            + "if [ -z \"$u\" ]; then u=\"$(id -un 2>/dev/null)\"; fi; "
+            + "a=\"\"; "
+            + "if [ -f \"$HOME/.face.icon\" ]; then a=\"$HOME/.face.icon\"; "
+            + "elif [ -f \"$HOME/.face\" ]; then a=\"$HOME/.face\"; fi; "
+            + "printf '%s\\n%s\\n' \"$u\" \"$a\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: root._parseProfileDetect(this.text)
+        }
+    }
+
+    Component.onCompleted: {
+        profileDetectProcess.running = true;
+    }
+
+    function _parseProfileDetect(rawText) {
+        const lines = String(rawText || "").split(/\r?\n/);
+        const detectedUser = String(lines[0] || "").trim();
+        const detectedAvatar = String(lines[1] || "").trim();
+        if (detectedUser.length > 0 && root.systemUsername.length === 0)
+            root.systemUsername = detectedUser;
+        root.defaultAvatarPath = detectedAvatar;
+    }
+
+    function localPathToFileUrl(rawPath) {
+        const s = String(rawPath || "").trim();
+        if (s.length === 0)
+            return "";
+        if (s.startsWith("file://"))
+            return s;
+        let expanded = s;
+        const homeDir = String(Quickshell.env("HOME") || "").trim();
+        if (expanded === "~")
+            expanded = homeDir;
+        else if (expanded.startsWith("~/"))
+            expanded = homeDir + expanded.slice(1);
+        if (expanded.length === 0)
+            return "";
+        const encoded = expanded.split("/").map(function(part) {
+            return encodeURIComponent(part);
+        }).join("/");
+        return "file://" + encoded;
+    }
+
+    function profileInitials(name) {
+        const clean = String(name || "").trim();
+        if (clean.length === 0)
+            return "?";
+        const parts = clean.split(/\s+/).filter(function(p) { return p.length > 0; });
+        if (parts.length >= 2) {
+            const first = String(parts[0]);
+            const second = String(parts[1]);
+            return first.charAt(0).toUpperCase() + second.charAt(0).toUpperCase();
+        }
+        const single = String(parts[0]);
+        return single.slice(0, Math.min(2, single.length)).toUpperCase();
+    }
+
     // --- Tiempo de actividad (lectura liviana directa de /proc/uptime sin subprocesos) ---
     property int uptimeSeconds: 0
     readonly property string uptimeText: {
