@@ -97,6 +97,14 @@ PanelWindow {
         0.0,
         Math.min(1.0, (Config.panelOpacity - root.minPanelOpacity) / root.panelOpacitySpan)
     )
+    readonly property real minTilingRatio: 0.35
+    readonly property real tilingRatioSpan: 0.35
+    readonly property real normalizedTilingInnerGap: Math.max(0.0, Math.min(1.0, Config.tilingInnerGap / 32.0))
+    readonly property real normalizedTilingOuterGap: Math.max(0.0, Math.min(1.0, Config.tilingOuterGap / 32.0))
+    readonly property real normalizedTilingMasterRatio: Math.max(
+        0.0,
+        Math.min(1.0, (Config.tilingMasterRatio - root.minTilingRatio) / root.tilingRatioSpan)
+    )
 
     readonly property var effectiveScreen: root.targetScreen ? root.targetScreen : (root.barWindow ? root.barWindow.screen : null)
     readonly property int screenW: root.width > 0 ? Math.round(root.width) : (root.effectiveScreen ? Math.round(root.effectiveScreen.width) : 0)
@@ -171,9 +179,23 @@ PanelWindow {
             WallpaperPickerService.refresh();
     }
 
+    function applyTilingExcludedClasses() {
+        const parts = String(tilingExcludedInput.text || "").split(",");
+        const next = [];
+        for (let i = 0; i < parts.length; i++) {
+            const val = parts[i].trim().toLowerCase();
+            if (val.length > 0 && next.indexOf(val) === -1)
+                next.push(val);
+        }
+        Config.setTilingExcludedClasses(next);
+        tilingExcludedInput.text = (Config.tilingExcludedClasses || []).join(", ");
+        card.forceActiveFocus();
+    }
+
     function applyResetDefaults() {
         Config.resetToDefaults();
         profileNameInput.text = Config.profileName;
+        tilingExcludedInput.text = (Config.tilingExcludedClasses || []).join(", ");
         root.icalDraftUrl = Config.icalUrl;
         icalUrlInput.text = Config.icalUrl;
         root.obsDraftPort = String(Config.obsPort);
@@ -247,6 +269,7 @@ PanelWindow {
             root.confirmingReset = false;
             root.weatherSearchSubmitted = false;
             profileNameInput.text = Config.profileName;
+            tilingExcludedInput.text = (Config.tilingExcludedClasses || []).join(", ");
             root.icalDraftUrl = Config.icalUrl;
             icalUrlInput.text = Config.icalUrl;
             root.obsDraftPort = String(Config.obsPort);
@@ -1290,6 +1313,186 @@ PanelWindow {
                                             ]
                                             currentValue: Config.launcherLayout
                                             onOptionSelected: function(val) { Config.setLauncherLayout(val); }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard {
+                                    title: "Tiling dinámico (estilo Hyprland)"
+                                    badgeText: Config.tilingEnabled ? "Activo" : "Flotante"
+
+                                    SettingsRow {
+                                        title: "Activar tiling automático"
+                                        description: Config.tilingEnabled
+                                            ? "Layout Dwindle activo en KWin 6 · respeta barra y dock"
+                                            : "Las ventanas se mantienen flotantes (0% overhead en KWin)"
+
+                                        SettingsSwitch {
+                                            checked: Config.tilingEnabled
+                                            onToggled: function(nextValue) { Config.setTilingEnabled(nextValue); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Espacio interno (Inner gap)"
+                                        description: "Separación entre ventanas divididas (0–32 px)"
+
+                                        ControlSlider {
+                                            Layout.preferredWidth: Math.round(Theme.settingsSliderWidth * Config.uiScale)
+                                            value: root.normalizedTilingInnerGap
+                                            onValueEdited: function(newVal) {
+                                                Config.setTilingInnerGap(Math.round(newVal * 32));
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: Math.round(Theme.settingsValueBadgeWidth * Config.uiScale)
+                                            implicitHeight: Math.round(24 * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.settingsBadgeBg
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: `${Config.tilingInnerGap} px`
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Margen exterior (Outer gap)"
+                                        description: "Separación entre las ventanas y los bordes útiles de la pantalla (0–32 px)"
+
+                                        ControlSlider {
+                                            Layout.preferredWidth: Math.round(Theme.settingsSliderWidth * Config.uiScale)
+                                            value: root.normalizedTilingOuterGap
+                                            onValueEdited: function(newVal) {
+                                                Config.setTilingOuterGap(Math.round(newVal * 32));
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: Math.round(Theme.settingsValueBadgeWidth * Config.uiScale)
+                                            implicitHeight: Math.round(24 * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.settingsBadgeBg
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: `${Config.tilingOuterGap} px`
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Proporción principal"
+                                        description: "Tamaño relativo de la ventana maestra en el primer corte Dwindle (35%–70%)"
+
+                                        ControlSlider {
+                                            Layout.preferredWidth: Math.round(Theme.settingsSliderWidth * Config.uiScale)
+                                            value: root.normalizedTilingMasterRatio
+                                            onValueEdited: function(newVal) {
+                                                Config.setTilingMasterRatio(root.minTilingRatio + newVal * root.tilingRatioSpan);
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: Math.round(Theme.settingsValueBadgeWidth * Config.uiScale)
+                                            implicitHeight: Math.round(24 * Config.uiScale)
+                                            radius: Theme.radiusSm
+                                            color: Theme.settingsBadgeBg
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: `${Math.round(Config.tilingMasterRatio * 100)}%`
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textPrimary
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Apps excluidas (siempre flotantes)"
+                                        description: "Clases o nombres de ventana (resourceClass / resourceName) separados por coma"
+                                        stackContent: true
+                                        hoverable: false
+                                        showDivider: false
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.minimumHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                            spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                implicitHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                radius: Theme.radiusSm
+                                                color: Theme.glassOverlayBackground
+                                                border.width: Theme.borderWidth
+                                                border.color: tilingExcludedInput.activeFocus ? Theme.accentBorder : Theme.glassBorderSubtle
+
+                                                TextInput {
+                                                    id: tilingExcludedInput
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textPrimary
+                                                    selectionColor: Theme.surfaceActive
+                                                    selectedTextColor: Theme.textPrimary
+                                                    font.family: Theme.monoFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    clip: true
+
+                                                    Keys.onReturnPressed: function(event) {
+                                                        root.applyTilingExcludedClasses();
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEnterPressed: function(event) {
+                                                        root.applyTilingExcludedClasses();
+                                                        event.accepted = true;
+                                                    }
+                                                    Keys.onEscapePressed: function(event) {
+                                                        card.forceActiveFocus();
+                                                        event.accepted = true;
+                                                    }
+                                                }
+
+                                                Text {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    anchors.rightMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    visible: tilingExcludedInput.text.length === 0
+                                                    text: "quickshell, kdialog, steam, gamescope"
+                                                    renderType: Text.NativeRendering
+                                                    color: Theme.textMuted
+                                                    font.family: Theme.monoFamily
+                                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            SettingsButton {
+                                                Layout.fillHeight: false
+                                                Layout.preferredHeight: Math.round(Theme.settingsInputHeight * Config.uiScale)
+                                                text: "Aplicar"
+                                                primary: true
+                                                onClicked: root.applyTilingExcludedClasses()
+                                            }
                                         }
                                     }
                                 }

@@ -323,6 +323,32 @@ Canvas {
             ctx.stroke();
             break;
 
+        case "tiling":
+            // Layout Dwindle (espiral binaria estilo Hyprland)
+            ctx.beginPath();
+            ctx.roundedRect(2.0, 2.2, 5.4, 11.6, 1.3, 1.3);
+            ctx.roundedRect(9.2, 2.2, 4.8, 5.0, 1.3, 1.3);
+            ctx.roundedRect(9.2, 9.0, 4.8, 4.8, 1.3, 1.3);
+            ctx.stroke();
+            break;
+
+        case "float_window":
+            // Ventana flotante superpuesta
+            ctx.beginPath();
+            ctx.roundedRect(2.2, 5.2, 8.8, 8.4, 1.4, 1.4);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(5.6, 5.2);
+            ctx.lineTo(5.6, 3.6);
+            ctx.quadraticCurveTo(5.6, 2.4, 6.8, 2.4);
+            ctx.lineTo(12.6, 2.4);
+            ctx.quadraticCurveTo(13.8, 2.4, 13.8, 3.6);
+            ctx.lineTo(13.8, 9.4);
+            ctx.quadraticCurveTo(13.8, 10.6, 12.6, 10.6);
+            ctx.lineTo(11.0, 10.6);
+            ctx.stroke();
+            break;
+
         case "calendar":
             ctx.beginPath();
             ctx.roundedRect(2.2, 3.6, 11.6, 10.2, 1.8, 1.8);

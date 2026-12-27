@@ -192,7 +192,7 @@ Item {
                             return NetworkService.statusSummary;
                         if (root.activeSubView === "bluetooth")
                             return BluetoothService.statusSummary;
-                        return "Audio, conectividad, energía y OBS Studio";
+                        return "Audio, conectividad, tiling y OBS Studio";
                     }
                     renderType: Text.NativeRendering
                     color: Theme.textMuted
@@ -1850,6 +1850,221 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.wallpaperPickerRequested()
+                        }
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // 3b. TILING DINÁMICO ESTILO HYPRLAND (Dwindle en KWin 6)
+                // -------------------------------------------------------------
+                Rectangle {
+                    id: tilingCard
+                    readonly property int padH: Math.round(Theme.spacingMd * Config.uiScale)
+                    readonly property int cardH: Math.round(Theme.hubQuickActionHeight * Config.uiScale + Math.round(4 * Config.uiScale))
+                    readonly property bool isOn: WindowService.tilingEnabled
+                    Layout.fillWidth: true
+                    Layout.fillHeight: false
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: cardH
+                    Layout.maximumHeight: cardH
+                    implicitHeight: cardH
+                    radius: Theme.radiusMd
+                    color: tilingCard.isOn ? Theme.hubAccentPillBg : Theme.glassCardBackground
+                    border.width: Theme.borderWidth
+                    border.color: tilingCard.isOn ? Theme.hubAccentPillBorder : Theme.glassBorderSubtle
+                    clip: true
+
+                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: tilingCard.padH
+                        anchors.rightMargin: tilingCard.padH
+                        spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                        // Área clicable izquierda para encender/apagar Tiling
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumWidth: 0
+
+                            RowLayout {
+                                anchors.fill: parent
+                                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                                ControlGlyph {
+                                    name: "tiling"
+                                    size: Math.round(Theme.iconSize * Config.uiScale)
+                                    strokeColor: tilingCard.isOn ? Theme.surfaceAccent : Theme.textPrimary
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 0
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Tiling"
+                                        renderType: Text.NativeRendering
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: tilingCard.isOn
+                                            ? (`Hyprland · ${Config.tilingInnerGap} px` + (WindowService.tilingFloatingCount > 0 ? ` · ${WindowService.tilingFloatingCount} flot.` : ""))
+                                            : "Flotante"
+                                        renderType: Text.NativeRendering
+                                        color: tilingCard.isOn ? Theme.surfaceAccent : Theme.textMuted
+                                        font.family: tilingCard.isOn ? Theme.monoFamily : Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: WindowService.toggleTiling()
+                            }
+                        }
+
+                        // Acción inline: Reordenar escritorio actual
+                        Rectangle {
+                            visible: tilingCard.isOn
+                            readonly property int btnH: Math.round(28 * Config.uiScale)
+                            Layout.fillHeight: false
+                            Layout.preferredHeight: btnH
+                            Layout.maximumHeight: btnH
+                            Layout.preferredWidth: Math.round(retileRow.implicitWidth + Math.round(18 * Config.uiScale))
+                            implicitHeight: btnH
+                            implicitWidth: Layout.preferredWidth
+                            radius: Math.round(height / 2)
+                            color: retileMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
+                            border.width: Theme.borderWidth
+                            border.color: retileMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+                            clip: true
+
+                            RowLayout {
+                                id: retileRow
+                                anchors.centerIn: parent
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                ControlGlyph {
+                                    name: "refresh"
+                                    size: Math.round(11 * Config.uiScale)
+                                    strokeColor: retileMouse.containsMouse ? Theme.surfaceAccent : Theme.textSecondary
+                                }
+
+                                Text {
+                                    text: "Reordenar"
+                                    renderType: Text.NativeRendering
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: retileMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: WindowService.retile()
+                            }
+                        }
+
+                        // Acción inline: Flotar/volver al tiling la ventana activa
+                        Rectangle {
+                            id: floatActiveBtn
+                            visible: tilingCard.isOn
+                            readonly property int btnH: Math.round(28 * Config.uiScale)
+                            readonly property bool activeFloating: WindowService.activeWindowIsFloating
+                            Layout.fillHeight: false
+                            Layout.preferredHeight: btnH
+                            Layout.maximumHeight: btnH
+                            Layout.preferredWidth: Math.round(floatActiveRow.implicitWidth + Math.round(18 * Config.uiScale))
+                            implicitHeight: btnH
+                            implicitWidth: Layout.preferredWidth
+                            radius: Math.round(height / 2)
+                            color: floatActiveBtn.activeFloating
+                                ? Theme.hubAccentPillBg
+                                : (floatActiveMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground)
+                            border.width: Theme.borderWidth
+                            border.color: floatActiveBtn.activeFloating
+                                ? Theme.surfaceAccent
+                                : (floatActiveMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
+                            clip: true
+
+                            RowLayout {
+                                id: floatActiveRow
+                                anchors.centerIn: parent
+                                spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                ControlGlyph {
+                                    name: "float_window"
+                                    size: Math.round(11 * Config.uiScale)
+                                    strokeColor: floatActiveBtn.activeFloating ? Theme.surfaceAccent : Theme.textSecondary
+                                }
+
+                                Text {
+                                    text: "Flotar ventana activa"
+                                    renderType: Text.NativeRendering
+                                    color: floatActiveBtn.activeFloating ? Theme.surfaceAccent : Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: floatActiveMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: WindowService.toggleFloatActive()
+                            }
+                        }
+
+                        // Toggle explícito Activo / Apagado
+                        Rectangle {
+                            readonly property int togH: Math.round(28 * Config.uiScale)
+                            Layout.fillHeight: false
+                            Layout.preferredHeight: togH
+                            Layout.maximumHeight: togH
+                            Layout.preferredWidth: Math.round(tilingStateLabel.implicitWidth + Math.round(22 * Config.uiScale))
+                            implicitHeight: togH
+                            implicitWidth: Layout.preferredWidth
+                            radius: Math.round(height / 2)
+                            color: tilingCard.isOn ? Theme.surfaceAccent : Theme.glassOverlayBackground
+                            border.width: Theme.borderWidth
+                            border.color: tilingCard.isOn ? Theme.surfaceAccent : Theme.glassBorderSubtle
+
+                            Text {
+                                id: tilingStateLabel
+                                anchors.centerIn: parent
+                                text: tilingCard.isOn ? "Activo" : "Apagado"
+                                renderType: Text.NativeRendering
+                                color: tilingCard.isOn ? Theme.textInverse : Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: WindowService.toggleTiling()
+                            }
                         }
                     }
                 }
