@@ -22,14 +22,26 @@ Singleton {
     property bool historyOpen: false
 
     property int _nextEntryId: 1
-    // Referencias a objetos Notification vivos solo mientras su toast está activo
+    // Referencias a objetos Notification vivos (mientras sigan en historial o toast)
     property var _liveObjects: ({})
     // Estado temporal de auto-cierre por entryId (evita bugs de reciclado de Repeater)
     property var _popupTimers: ({})
+    // Cola de acciones post-invocación (foco en KWin + dismiss diferido ~75 ms)
+    property var _pendingPostActions: []
     property double _lastTickMs: 0
     property int timerTick: 0
 
     signal historyToggled(bool isOpen)
+    signal notificationActivated(int entryId)
+
+    // Delay breve tras default.invoke() / action.invoke() para que la app emita su cambio
+    // de pestaña o ventana antes de garantizar el foco en KWin y enviar NotificationClosed.
+    Timer {
+        id: postActionTimer
+        interval: 75
+        repeat: false
+        onTriggered: root._flushPendingPostActions()
+    }
 
     // Tick liviano solo mientras haya toasts activos (0% CPU en reposo)
     Timer {
@@ -56,13 +68,14 @@ Singleton {
                 root.daemonActive = false;
                 root.conflictOwner = "";
                 root.historyOpen = false;
-                root._clearAllPopups(false);
+                root._clearAllPopups();
+                root._releaseAllLiveObjects("dismiss");
             }
         }
 
         function onDoNotDisturbChanged() {
             if (Config.doNotDisturb && root.popups.length > 0)
-                root._clearAllPopups(false);
+                root._clearAllPopups();
         }
     }
 
@@ -206,10 +219,10 @@ Singleton {
                 persistenceSupported: true
                 bodySupported: true
                 bodyMarkupSupported: false
-                bodyHyperlinksSupported: false
+                bodyHyperlinksSupported: true
                 bodyImagesSupported: false
                 actionsSupported: true
-                actionIconsSupported: false
+                actionIconsSupported: true
                 imageSupported: true
                 inlineReplySupported: false
 
@@ -258,8 +271,9 @@ Singleton {
         return hh + ":" + mm;
     }
 
-    function _extractActions(notification) {
-        const out = [];
+    function _extractActionsInfo(notification) {
+        const visibleActions = [];
+        let hasDefaultAction = false;
         const rawActions = notification && notification.actions ? notification.actions : [];
         for (let i = 0; i < rawActions.length; i++) {
             const act = rawActions[i];
@@ -267,16 +281,23 @@ Singleton {
                 continue;
             const label = String(act.text || "").trim();
             const id = String(act.identifier || "").trim();
-            if (id.length === 0 || label.length === 0)
+            if (id.length === 0)
                 continue;
-            if (id === "default")
+            if (id === "default") {
+                hasDefaultAction = true;
                 continue;
-            out.push({
+            }
+            if (label.length === 0)
+                continue;
+            visibleActions.push({
                 identifier: id,
                 text: label
             });
         }
-        return out;
+        return {
+            hasDefaultAction: hasDefaultAction,
+            actions: visibleActions
+        };
     }
 
     function _resolveTimeoutMs(rawExpireTimeout, urgency) {
@@ -372,17 +393,22 @@ Singleton {
         const entryId = root._nextEntryId++;
         const now = new Date();
         const appName = String(n.appName || "").trim() || "Sistema";
+        const desktopEntry = String(n.desktopEntry || "").trim();
+        const appIcon = String(n.appIcon || "").trim();
         const summary = String(n.summary || "").trim() || appName;
         const body = String(n.body || "").trim();
         const urgency = root._urgencyKey(n.urgency);
-        const iconSource = root._resolveIcon(n.image, n.appIcon, n.desktopEntry);
-        const actions = root._extractActions(n);
+        const iconSource = root._resolveIcon(n.image, appIcon, desktopEntry);
+        const actionInfo = root._extractActionsInfo(n);
         const timeoutMs = root._resolveTimeoutMs(n.expireTimeout, urgency);
 
         const entry = {
+            id: entryId,
             entryId: entryId,
             notifId: Number(n.id || 0),
             appName: appName,
+            desktopEntry: desktopEntry,
+            appIcon: appIcon,
             iconSource: iconSource,
             initial: appName.charAt(0).toUpperCase(),
             summary: summary,
@@ -391,49 +417,54 @@ Singleton {
             timestamp: now.getTime(),
             timeText: root._formatClock(now),
             read: root.historyOpen,
-            actions: actions,
+            hasDefaultAction: actionInfo.hasDefaultAction,
+            actions: actionInfo.actions,
             timeoutMs: timeoutMs,
-            resident: Boolean(n.resident)
+            resident: Boolean(n.resident),
+            alive: true
         };
 
-        // Guardar siempre en el historial (si no es puramente transitoria sin texto)
-        const nextHistory = [entry].concat(root.history);
-        const maxHist = Math.max(10, Config.notificationMaxHistory);
-        if (nextHistory.length > maxHist)
-            nextHistory.length = maxHist;
-        root.history = nextHistory;
-
-        if (!root.historyOpen)
-            root.unreadCount = root.unreadCount + 1;
-
-        // Si No molestar está activo, silenciar popup pero mantener en historial
-        if (Config.doNotDisturb) {
-            try {
-                n.expire();
-            } catch (err) {
-                // Ignorar si ya estaba cerrada
-            }
-            return;
-        }
-
-        // Mostrar toast y rastrear el objeto vivo para acciones / cierre real
+        // Mantener vivo el objeto D-Bus mientras permanezca en el historial
+        // (permite invocar default/acciones al hacer clic desde el Hub incluso tras expirar el toast).
         n.tracked = true;
         const liveMap = Object.assign({}, root._liveObjects);
         liveMap[entryId] = n;
         root._liveObjects = liveMap;
 
         n.closed.connect(function() {
-            root._removePopupOnly(entryId);
+            root._handleNotificationClosed(entryId);
         });
+
+        // Guardar siempre en el historial y liberar solo los que excedan el máximo
+        const nextHistory = [entry].concat(root.history);
+        const maxHist = Math.max(10, Config.notificationMaxHistory);
+        const evicted = [];
+        while (nextHistory.length > maxHist)
+            evicted.push(nextHistory.pop());
+        root.history = nextHistory;
+        for (let e = 0; e < evicted.length; e++) {
+            const drop = evicted[e];
+            if (!drop)
+                continue;
+            if (!drop.read && root.unreadCount > 0)
+                root.unreadCount = root.unreadCount - 1;
+            root._removePopupOnly(drop.entryId);
+            root._releaseLiveObject(drop.entryId, "dismiss");
+        }
+
+        if (!root.historyOpen)
+            root.unreadCount = root.unreadCount + 1;
+
+        // Si No molestar está activo, silenciar popup pero mantener viva en el historial
+        if (Config.doNotDisturb)
+            return;
 
         root._popupTimers[entryId] = {
             totalMs: timeoutMs,
             remainingMs: timeoutMs,
             paused: false
         };
-        if (root.popups.length === 0)
-            root._lastTickMs = Date.now();
-        else if (root._lastTickMs <= 0)
+        if (root.popups.length === 0 || root._lastTickMs <= 0)
             root._lastTickMs = Date.now();
 
         const nextPopups = [entry].concat(root.popups);
@@ -441,12 +472,51 @@ Singleton {
         while (nextPopups.length > maxVis) {
             const dropped = nextPopups.pop();
             delete root._popupTimers[dropped.entryId];
-            root._releaseLiveObject(dropped.entryId, "expire");
+            // No matamos la notificación viva: sigue disponible en el historial del Hub
         }
         root.popups = nextPopups;
         root.timerTick = root.timerTick + 1;
         if (!popupTickTimer.running)
             popupTickTimer.restart();
+    }
+
+    function _findEntry(entryId) {
+        for (let i = 0; i < root.history.length; i++) {
+            if (root.history[i].entryId === entryId)
+                return root.history[i];
+        }
+        for (let j = 0; j < root.popups.length; j++) {
+            if (root.popups[j].entryId === entryId)
+                return root.popups[j];
+        }
+        return null;
+    }
+
+    function _handleNotificationClosed(entryId) {
+        root._removePopupOnly(entryId);
+        if (root._liveObjects[entryId]) {
+            const nextMap = Object.assign({}, root._liveObjects);
+            delete nextMap[entryId];
+            root._liveObjects = nextMap;
+        }
+        // Si sigue en el historial (cerrada externamente por la app), ocultar acciones muertas
+        let updated = false;
+        const nextHistory = [];
+        for (let i = 0; i < root.history.length; i++) {
+            const item = root.history[i];
+            if (item.entryId === entryId && (item.alive || item.hasDefaultAction || (item.actions && item.actions.length > 0))) {
+                nextHistory.push(Object.assign({}, item, {
+                    alive: false,
+                    hasDefaultAction: false,
+                    actions: []
+                }));
+                updated = true;
+            } else {
+                nextHistory.push(item);
+            }
+        }
+        if (updated)
+            root.history = nextHistory;
     }
 
     function _releaseLiveObject(entryId, mode) {
@@ -467,6 +537,12 @@ Singleton {
         }
     }
 
+    function _releaseAllLiveObjects(mode) {
+        const keys = Object.keys(root._liveObjects);
+        for (let i = 0; i < keys.length; i++)
+            root._releaseLiveObject(Number(keys[i]), mode);
+    }
+
     function _removePopupOnly(entryId) {
         if (root._popupTimers[entryId])
             delete root._popupTimers[entryId];
@@ -482,46 +558,194 @@ Singleton {
         }
         if (found)
             root.popups = next;
-        if (root._liveObjects[entryId]) {
-            const nextMap = Object.assign({}, root._liveObjects);
-            delete nextMap[entryId];
-            root._liveObjects = nextMap;
-        }
         if (root.popups.length === 0) {
             root._lastTickMs = 0;
             popupTickTimer.stop();
         }
     }
 
-    function _clearAllPopups(dismissLive) {
-        const list = root.popups;
+    function _removeHistoryEntryOnly(entryId) {
+        const next = [];
+        let foundUnread = false;
+        let found = false;
+        for (let i = 0; i < root.history.length; i++) {
+            const item = root.history[i];
+            if (item.entryId === entryId) {
+                found = true;
+                if (!item.read)
+                    foundUnread = true;
+                continue;
+            }
+            next.push(item);
+        }
+        if (found) {
+            root.history = next;
+            if (foundUnread && root.unreadCount > 0)
+                root.unreadCount = root.unreadCount - 1;
+        }
+    }
+
+    function _clearAllPopups() {
         root._popupTimers = ({});
         root._lastTickMs = 0;
         popupTickTimer.stop();
         root.popups = [];
-        for (let i = 0; i < list.length; i++) {
-            root._releaseLiveObject(list[i].entryId, dismissLive ? "dismiss" : "expire");
+    }
+
+    function _shouldFocusForAction(actionIdentifier, actionText) {
+        const idNorm = String(actionIdentifier || "").trim().toLowerCase();
+        const txtNorm = String(actionText || "").trim().toLowerCase();
+        const noFocusTokens = [
+            "copy", "copiar", "dismiss", "descartar", "close", "cerrar",
+            "delete", "borrar", "eliminar", "mark-read", "mark_read", "markread",
+            "read", "leido", "leído", "mute", "silenciar", "snooze", "posponer",
+            "ignore", "ignorar", "archive", "archivar", "cancel", "cancelar",
+            "decline", "rechazar"
+        ];
+        for (let i = 0; i < noFocusTokens.length; i++) {
+            const tok = noFocusTokens[i];
+            if (idNorm === tok || txtNorm === tok)
+                return false;
+            if (idNorm.indexOf(tok) !== -1 && (tok === "mark" || tok === "copy" || tok === "dismiss" || tok === "delete" || tok === "archive" || tok === "snooze" || tok === "mute"))
+                return false;
+        }
+        return true;
+    }
+
+    function _focusOrLaunchForMeta(meta, allowLaunchFallback) {
+        if (!meta)
+            return;
+        const focused = WindowService.activateWindowForNotification(
+            meta.desktopEntry,
+            meta.appName,
+            meta.summary,
+            meta.appIcon
+        );
+        if (!focused && allowLaunchFallback) {
+            const app = WindowService.findAppForNotification(
+                meta.desktopEntry,
+                meta.appName,
+                meta.summary,
+                meta.appIcon
+            );
+            if (app)
+                AppsService.launch(app);
         }
     }
 
-    function dismissPopup(entryId) {
-        root._releaseLiveObject(entryId, "dismiss");
-        root._removePopupOnly(entryId);
+    function _schedulePostAction(task) {
+        const queue = root._pendingPostActions.slice();
+        queue.push(task);
+        root._pendingPostActions = queue;
+        postActionTimer.restart();
     }
 
+    function _flushPendingPostActions() {
+        const queue = root._pendingPostActions;
+        root._pendingPostActions = [];
+        for (let i = 0; i < queue.length; i++) {
+            const task = queue[i];
+            if (!task)
+                continue;
+            if (task.focusWindow)
+                root._focusOrLaunchForMeta(task.meta, Boolean(task.allowLaunchFallback));
+            if (task.dismissAfter)
+                root._releaseLiveObject(task.entryId, "dismiss");
+        }
+    }
+
+    // Oculta el toast sin matar el objeto vivo (el historial del Hub sigue pudiendo invocar acciones)
     function expirePopup(entryId) {
-        root._releaseLiveObject(entryId, "expire");
         root._removePopupOnly(entryId);
     }
 
-    function invokeAction(entryId, actionIdentifier) {
+    // Cierre explícito de toast por el usuario (ej. botón ×)
+    function dismissPopup(entryId) {
+        root._removePopupOnly(entryId);
+        root._removeHistoryEntryOnly(entryId);
+        root._releaseLiveObject(entryId, "dismiss");
+    }
+
+    // Activación en cascada (toast o historial):
+    // 1) Acción nativa "default" si sigue viva
+    // 2) Foco garantizado en KWin (delay ~75 ms si hubo default.invoke(), inmediato si no)
+    // 3) Fallback: lanzar app vía AppsService si no había default ni ventana abierta
+    // 4) Limpieza post-clic y señal notificationActivated para cerrar el Hub
+    function activateNotification(entryId) {
+        const entry = root._findEntry(entryId);
         const live = root._liveObjects[entryId];
+        if (!entry && !live)
+            return;
+
+        const meta = {
+            entryId: entryId,
+            desktopEntry: entry ? String(entry.desktopEntry || "") : String(live.desktopEntry || ""),
+            appName: entry ? String(entry.appName || "") : String(live.appName || ""),
+            summary: entry ? String(entry.summary || "") : String(live.summary || ""),
+            appIcon: entry ? String(entry.appIcon || "") : String(live.appIcon || "")
+        };
+
+        let invokedDefault = false;
         if (live && live.actions) {
             for (let i = 0; i < live.actions.length; i++) {
                 const act = live.actions[i];
-                if (act && String(act.identifier) === String(actionIdentifier)) {
+                if (act && String(act.identifier || "").trim() === "default") {
                     try {
                         act.invoke();
+                        invokedDefault = true;
+                    } catch (err) {
+                        // Ignorar errores si la app emisora ya cerró la notificación
+                    }
+                    break;
+                }
+            }
+        }
+
+        root._removePopupOnly(entryId);
+        root._removeHistoryEntryOnly(entryId);
+        root.notificationActivated(entryId);
+
+        if (invokedDefault) {
+            root._schedulePostAction({
+                entryId: entryId,
+                meta: meta,
+                focusWindow: true,
+                allowLaunchFallback: false,
+                dismissAfter: true
+            });
+        } else {
+            root._focusOrLaunchForMeta(meta, true);
+            root._releaseLiveObject(entryId, "dismiss");
+        }
+    }
+
+    function invokeAction(entryId, actionIdentifier) {
+        const targetId = String(actionIdentifier || "").trim();
+        if (targetId === "default") {
+            root.activateNotification(entryId);
+            return;
+        }
+
+        const entry = root._findEntry(entryId);
+        const live = root._liveObjects[entryId];
+        const meta = {
+            entryId: entryId,
+            desktopEntry: entry ? String(entry.desktopEntry || "") : (live ? String(live.desktopEntry || "") : ""),
+            appName: entry ? String(entry.appName || "") : (live ? String(live.appName || "") : ""),
+            summary: entry ? String(entry.summary || "") : (live ? String(live.summary || "") : ""),
+            appIcon: entry ? String(entry.appIcon || "") : (live ? String(live.appIcon || "") : "")
+        };
+
+        let actionText = "";
+        let invoked = false;
+        if (live && live.actions) {
+            for (let i = 0; i < live.actions.length; i++) {
+                const act = live.actions[i];
+                if (act && String(act.identifier || "").trim() === targetId) {
+                    actionText = String(act.text || "");
+                    try {
+                        act.invoke();
+                        invoked = true;
                     } catch (err) {
                         // Ignorar errores si la app ya se cerró
                     }
@@ -529,22 +753,47 @@ Singleton {
                 }
             }
         }
-        root.dismissPopup(entryId);
+        if (actionText.length === 0 && entry && entry.actions) {
+            for (let j = 0; j < entry.actions.length; j++) {
+                if (String(entry.actions[j].identifier || "").trim() === targetId) {
+                    actionText = String(entry.actions[j].text || "");
+                    break;
+                }
+            }
+        }
+
+        const shouldFocus = root._shouldFocusForAction(targetId, actionText);
+        root._removePopupOnly(entryId);
+        root._removeHistoryEntryOnly(entryId);
+        if (shouldFocus)
+            root.notificationActivated(entryId);
+
+        if (invoked) {
+            root._schedulePostAction({
+                entryId: entryId,
+                meta: meta,
+                focusWindow: shouldFocus,
+                allowLaunchFallback: false,
+                dismissAfter: true
+            });
+        } else {
+            if (shouldFocus)
+                root._focusOrLaunchForMeta(meta, true);
+            root._releaseLiveObject(entryId, "dismiss");
+        }
     }
 
     function removeHistoryItem(entryId) {
-        const next = [];
-        for (let i = 0; i < root.history.length; i++) {
-            if (root.history[i].entryId !== entryId)
-                next.push(root.history[i]);
-        }
-        root.history = next;
+        root._removePopupOnly(entryId);
+        root._removeHistoryEntryOnly(entryId);
+        root._releaseLiveObject(entryId, "dismiss");
     }
 
     function clearHistory() {
         root.history = [];
         root.unreadCount = 0;
-        root._clearAllPopups(true);
+        root._clearAllPopups();
+        root._releaseAllLiveObjects("dismiss");
     }
 
     function markAllRead() {
