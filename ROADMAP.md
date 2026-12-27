@@ -196,3 +196,19 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - **Verificación:**
   - `0` colores/fuentes hardcodeados en `modules/hub/`, `102/102` `Text`/`TextInput` con `Text.NativeRendering`, `0` errores y `0` warnings `Quick.layout-positioning` en `qmllint-qt6`.
   - Probadas por IPC todas las pestañas del Hub, alternancia sin parpadeo, compatibilidad heredada y apertura de `settings`, con `0` errores/warnings en `journalctl --user -u mi-shell-kde.service` y `log.qslog`, y memoria heap (`anon`) estable (**~108.7 MB**).
+
+## Notificaciones interactivas con redirección y foco en KWin — `v1.5.0` (Completada)
+- **Foco fiable en KWin (`native/kwin-window-bridge/src/main.rs` + `services/WindowService.qml`):**
+  - El script `activate` en Rust cambia primero al escritorio virtual destino (solo si la ventana no está en el escritorio actual), desminimiza si hace falta y aplica `workspace.activeWindow = w`, con 2 nuevos tests unitarios (`12/12` en `cargo test`, `0` warnings en release).
+  - `WindowService` añade emparejamiento puntuado de notificaciones (`findAppForNotification`, `findWindowForNotification`, `activateWindowForNotification`) usando `desktopEntry`, `resourceClass`, `resourceName`, `appName`, grupos de alias comunes (`brave`/`brave-browser`/`brave-origin`, etc.) y título de ventana como fallback para web apps/PWAs.
+- **Acciones vivas y cascada de activación (`services/NotificationService.qml`):**
+  - `NotificationServer` habilita `actionsSupported: true`, `actionIconsSupported: true` y `bodyHyperlinksSupported: true` (verificado vía `GetCapabilities`).
+  - Expirar un popup visual o recibir avisos en *No molestar* ya **no** llama a `expire()`/`dismiss()`: las notificaciones siguen vivas en `_liveObjects` mientras permanecen en el historial (liberándose al superar el máximo, descartar, limpiar o abrir).
+  - `activateNotification(id)` invoca `"default"` si sigue viva, garantiza el foco en KWin (con delay de `75 ms` tras `default.invoke()`, o inmediato sin `"default"`), lanza la app aislada vía `AppsService.launch(...)` si no hay `"default"` ni ventana abierta, y emite `notificationActivated(id)` para cerrar el Hub limpiamente.
+  - `invokeAction(id, actionIdentifier)` dispara acciones explícitas y enfoca la ventana cuando corresponde (evitando robar foco en acciones de fondo como copiar, descartar o marcar como leído).
+- **UI clickeable en toasts y Hub (`modules/notifications/NotificationToast.qml` + `modules/hub/HubCalendarView.qml` + `modules/hub/Hub.qml`):**
+  - Tarjetas clickeables con hover sutil y `Qt.PointingHandCursor`, botón `×` independiente (`z: 10`) y fila inferior compacta de botones de acción (`Layout.fillHeight: false`, altura fija, `Layout.minimumWidth: 0`, `clip: true`).
+  - `Hub.qml` escucha `NotificationService.onNotificationActivated` para cerrarse automáticamente y dejar visible la ventana enfocada.
+- **Verificación:**
+  - `0` colores/fuentes hardcodeados y `0` textos sin `Text.NativeRendering` en `modules/notifications/` y `modules/hub/`, `0` errores y `0` warnings reales en `qmllint-qt6`, `12/12` tests en Rust.
+  - Verificado en vivo en `mi-shell-kde.service` con `notify-send` y `dbus-monitor`: los avisos permanecen vivos tras expirar el toast y `notifications clear` emite `NotificationClosed` limpiamente; `0` errores/warnings en `journalctl` y `log.log`, bridge nativo en **~4.0 MB** de `VmRSS`.

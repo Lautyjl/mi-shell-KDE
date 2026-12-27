@@ -1,8 +1,8 @@
-# mi-shell-KDE `v1.4.0`
+# mi-shell-KDE `v1.5.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> Release estable **v1.4.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.5.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -303,7 +303,12 @@ Con `syncKdeAccent` activado (apagado por defecto para conservar el acento de ca
 - Antes de montar `NotificationServer`, el servicio comprueba vía D-Bus quién posee `org.freedesktop.Notifications`:
   - Si está libre (como ocurre cuando el applet de notificaciones de Plasma no está activo), toma el bus automáticamente (`daemonActive: true`).
   - Si `plasmashell` u otro daemon (`dunst`, `mako`, etc.) ya lo tiene tomado, **no cuelga ni ensucia los logs**: muestra el propietario real (`conflictOwner`) en **Configuración** y en el historial con un botón para reintentar.
-- **Popups (toasts):** esquina superior derecha con `barPosition: "top"` o esquina inferior derecha (apilado invertido sobre la barra) con `barPosition: "bottom"`, respetando `popupEdgeOffset` (máximo 4 visibles), icono real, urgencia sutil, botones de acción reales si la app los incluye, auto-cierre centralizado en `NotificationService` (normalizado entre `3 s` y `15 s`, `5 s` por defecto, conservando siempre el aviso en el historial), cierre con clic y pausa del temporizador al pasar el mouse.
+- **Notificaciones interactivas con redirección y foco real en KWin (`v1.5.0`):**
+  - `NotificationServer` anuncia `actions`, `action-icons` y `body-hyperlinks`, conservando vivo el objeto D-Bus en `_liveObjects` al expirar el temporizador visual del toast (y bajo *No molestar*) hasta que el usuario abre, descarta o limpia el historial (o supera el límite máximo).
+  - **Clic inteligente en cascada (`NotificationService.activateNotification`):** invoca primero la acción nativa `"default"` si sigue viva (ej. cambiar a la pestaña exacta en Brave/Chromium), garantiza luego el foco en KWin vía `WindowService` / `mi-shell-kde-window-bridge` (delay breve de `75 ms` si hubo `"default"`, inmediato si no), emparejando por `desktopEntry`, `resourceClass`, `resourceName`, `appName`, alias comunes (`brave`/`brave-browser`/`brave-origin`, etc.) y título de ventana para apps web/PWA; si no había `"default"` ni ventana abierta, lanza la app vía `AppsService.launch(...)`.
+  - **Foco garantizado en KWin (`native/kwin-window-bridge`):** `activate` cambia primero al escritorio virtual de la ventana (si no está ya en el actual), la desminimiza si hace falta y la enfoca.
+  - **Botones de acción vivos (`invokeAction`):** tanto en `NotificationToast.qml` como en el historial del Hub (`HubCalendarView.qml`), toda la tarjeta es clickeable (cierra el Hub automáticamente al abrir una notificación), el botón `×` permanece independiente y las acciones explícitas distintas de `"default"` se renderizan en una fila inferior compacta.
+- **Popups (toasts):** esquina superior derecha con `barPosition: "top"` o esquina inferior derecha (apilado invertido sobre la barra) con `barPosition: "bottom"`, respetando `popupEdgeOffset` (máximo 4 visibles), icono real, urgencia sutil, botones de acción reales si la app los incluye, auto-cierre centralizado en `NotificationService` (normalizado entre `3 s` y `15 s`, `5 s` por defecto, conservando siempre el aviso y su acción viva en el historial) y pausa del temporizador al pasar el mouse.
 - **No molestar (`doNotDisturb`):** toggle persistido disponible en **Ajustes Rápidos**, **Configuración** y el historial; silencia los popups pero sigue guardando las notificaciones en el historial.
 - **Cómo ceder el bus desde KDE Plasma (si en alguna sesión `plasmashell` toma `org.freedesktop.Notifications`):**
   1. Clic derecho en el panel nativo de Plasma → *Entrar en modo de edición*.
