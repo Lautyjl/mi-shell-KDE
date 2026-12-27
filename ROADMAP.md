@@ -226,3 +226,27 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - **Verificación:**
   - `0` colores/fuentes hardcodeados y `0` textos sin `Text.NativeRendering` en `modules/hub/` y `modules/settings/`, `Math.round(...)` en todas las dimensiones escaladas y `qmllint-qt6` sin errores ni warnings nuevos.
   - Reinicio limpio de `mi-shell-kde.service`, pruebas IPC de `hub open calendar`, `performance`, `music`, `quicksettings` y `settings open`/`close` con `0` errores/warnings en `journalctl --user -u mi-shell-kde.service` y memoria cgroup estable (**~133.3 MB**, pico `180.6 MB`).
+
+## Pulido estable, respaldo y empaquetado reproducible — `v1.8.0` (Completada)
+- **Retiro limpio del experimento de `v1.7.0`:**
+  - Archivado intacto en la rama local `archive/v1.7.0-tiling` antes de revertir limpiamente `v1.6.0..v1.7.0` en `main` (sin `git push --force`).
+  - Compatibilidad verificada con `user-config.json` v13: las claves `tiling*` se ignoran al leer y se normalizan a `version: 12` al guardar, preservando perfil, avatar, clima, iCal y apps fijadas.
+  - Descarga en vivo de `mi-shell-kde-tiling` en KWin, eliminación de `$XDG_RUNTIME_DIR/mi-shell-kde-tiling.js`, `cargo test` (`12/12`, `0` warnings) y reinstalación de `~/.local/bin/mi-shell-kde-window-bridge` (`1.8 MB`).
+- **Purga de deuda técnica y warnings:**
+  - Eliminados 4 componentes huérfanos ya reemplazados por el Hub Central (`CalendarPopup.qml`, `HardwarePopup.qml`, `ControlCenter.qml` y `NotificationHistory.qml`) y actualizados sus `qmldir`, conservando `ControlGlyph.qml`, `ControlSlider.qml`, `MusicPopup.qml` y `Dock.qml`.
+  - Agregado `pragma ComponentBehavior: Bound` en `HubQuickSettingsView.qml`, `Settings.qml` y `shell.qml`, y corregido `ControlService.qml` (`exitStatus === 0`), logrando **0 warnings reales** en `qmllint-qt6` sobre los archivos clave.
+  - Auditoría de `0` colores/fuentes hardcodeados y `0` `Text`/`TextInput` sin `Text.NativeRendering` en todo `modules/*/*.qml`.
+  - Auditoría de timers y memoria: `cava`, sparklines y reloj de uptime pausan cuando no corresponden; memoria en reposo **128.1 MB** cgroup (**103.8 MB** `anon`), **133.9 MB** (**109.5 MB** `anon`) tras ejercitar Hub y Configuración, y bridge nativo en **4.0 MB** (`VmRSS`).
+- **Exportar e importar configuración (`Config.qml` + `Settings.qml` + `ControlGlyph.qml` + `shell.qml`):**
+  - Nuevos métodos `exportConfigToPath(filePath)` e `importConfigFromPath(filePath)` con escritura atómica, validación estricta del JSON antes de modificar estado activo y señales de feedback (`configExportFinished` / `configImportFinished`), además de IPC `config exportConfig` / `importConfig`.
+  - Tarjeta **Respaldo de configuración** al final de *Apariencia* en `Settings.qml` usando `kdialog` nativo (ocultando temporalmente `Overlay` y soltando foco exclusivo mientras el diálogo está abierto) con glifos vectoriales `export` / `import` y aviso discreto de éxito o error.
+- **Empaquetado reproducible:**
+  - `install.sh`: chequeo de dependencias obligatorias/opcionales en Fedora con comando exacto de `dnf install`, compilación del bridge Rust, symlink idempotente (con respaldo si hubiera carpeta real) y activación de `mi-shell-kde.service`.
+  - `uninstall.sh`: detiene/deshabilita y elimina la unidad systemd, symlink y binario Rust; conserva `user-config.json` por defecto y borra config/caché solo con `--purge`.
+  - `scripts/doctor.sh`: diagnóstico en 1 comando (entorno, symlink, binario/RSS, servicio systemd, memoria cgroup `actual`/`anon`/`pico`, herramientas, `qmllint-qt6` y `journalctl` de la instancia activa).
+
+## Futuras ideas (por explorar)
+- Perfiles de tema guardables o compartibles por archivo JSON.
+- Atajos de teclado configurables desde `Settings.qml` con generador de reglas de KWin/Plasma.
+- Soporte multi-monitor pulido para posiciones independientes de barra y notificaciones.
+- Notificaciones agrupadas por aplicación con contador y expansión inline en el Hub.

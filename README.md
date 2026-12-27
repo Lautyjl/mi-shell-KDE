@@ -1,8 +1,8 @@
-# mi-shell-KDE `v1.6.0`
+# mi-shell-KDE `v1.8.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> Release estable **v1.6.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.8.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -55,8 +55,6 @@ mi-shell-KDE/
 │   │   ├── Bar.qml             # Barra única completa (apps ancladas + bandeja + música + controles)
 │   │   ├── BarPill.qml         # Contenedor interactivo reutilizable
 │   │   ├── IconGlyph.qml       # Iconos vectoriales monocromos (sin depender de Nerd Fonts)
-│   │   ├── CalendarPopup.qml   # Hub Central (calendario + clima + iCal + notificaciones)
-│   │   ├── HardwarePopup.qml   # Popup de rendimiento CPU/RAM/GPU/VRAM con gráficos en vivo
 │   │   ├── SessionPopup.qml    # Popup de sesión con confirmación (Esc + clic afuera)
 │   │   ├── TaskContextMenu.qml # Menú contextual de apps ancladas / ventanas abiertas
 │   │   ├── TrayStrip.qml       # Bandeja del sistema real (Quickshell.Services.SystemTray)
@@ -72,8 +70,7 @@ mi-shell-KDE/
 │   │   ├── qmldir
 │   │   ├── NotificationGlyph.qml   # Iconos vectoriales monocromos de notificaciones
 │   │   ├── NotificationToast.qml   # Toast individual con acciones reales y pausa en hover
-│   │   ├── NotificationPopups.qml  # Pila superior derecha respetando barPosition
-│   │   └── NotificationHistory.qml # Panel de historial con DND y "Limpiar todo"
+│   │   └── NotificationPopups.qml  # Pila superior derecha respetando barPosition
 │   ├── island/
 │   │   ├── qmldir
 │   │   └── DynamicIsland.qml   # Cápsula opcional arriba-centro (música + OSD integrado)
@@ -85,7 +82,6 @@ mi-shell-KDE/
 │   │   └── MusicPopup.qml      # Popup MPRIS compartido (anclado en barra o dock)
 │   ├── controlcenter/
 │   │   ├── qmldir
-│   │   ├── ControlCenter.qml   # Centro de Ajustes Rápidos (Overlay, Esc + clic afuera)
 │   │   ├── ControlGlyph.qml    # Iconos vectoriales monocromos de ajustes rápidos
 │   │   └── ControlSlider.qml   # Slider reutilizable con rueda del ratón
 │   ├── dock/                   # Módulo opcional apagado por defecto (enableDock: false)
@@ -117,30 +113,57 @@ mi-shell-KDE/
 │           ├── main.rs
 │           ├── obs.rs          # Cliente liviano OBS WebSocket v5 (RFC 6455 + SHA-1/SHA-256)
 │           └── telemetry.rs    # Lectura nativa de CPU, RAM, GPU y VRAM (/proc + /sys)
+├── install.sh                  # Instalador completo (dependencias, bridge Rust, symlink y systemd)
+├── uninstall.sh                # Desinstalador seguro (conserva user-config.json salvo --purge)
 ├── scripts/
 │   ├── install.sh              # Crea symlink en ~/.config/quickshell/mi-shell-KDE y compila binarios nativos
 │   ├── build-native.sh         # Compila e instala ~/.local/bin/mi-shell-kde-window-bridge (release)
+│   ├── doctor.sh               # Diagnóstico rápido (entorno, RSS, cgroup, qmllint-qt6 y logs)
 │   ├── dev.sh                  # Lanza quickshell con logs en la terminal
 │   └── autostart.sh            # Gestiona el servicio systemd de usuario (enable/disable/status)
 ├── AGENTS.md                   # Reglas permanentes para futuras sesiones
 └── ROADMAP.md                  # Plan de fases futuras
 ```
 
-## Cómo usarla
+## Instalación, diagnóstico y desinstalación
 
-1. **Enlazar el proyecto en Quickshell y compilar el puente nativo en Rust** (instala `~/.local/bin/mi-shell-kde-window-bridge`, sin copiar archivos de QML):
-   ```bash
-   ./scripts/install.sh
-   ```
-   Si solo querés recompilar el binario nativo:
-   ```bash
-   ./scripts/build-native.sh
-   ```
-2. **Probarla viendo logs en vivo en la terminal:**
-   ```bash
-   ./scripts/dev.sh
-   ```
-   Presioná `Ctrl+C` en la terminal para cerrarla.
+### Instalación en un comando (`./install.sh`)
+Verifica las dependencias obligatorias en Fedora / KDE Plasma 6 Wayland (`quickshell`, `cargo`, `rustc`, `ffmpeg`, `kdialog`, `wl-paste`, `python3`, `qdbus-qt6`, `systemctl`) e informa opcionales (`cava`, `spectacle`, `cliphist`), compila e instala `~/.local/bin/mi-shell-kde-window-bridge`, crea el symlink idempotente en `~/.config/quickshell/mi-shell-KDE` (respaldando si hubiera una carpeta no-symlink) y habilita/arranca `mi-shell-kde.service`:
+```bash
+./install.sh
+```
+Si solo querés enlazar y compilar sin tocar systemd, o solo recompilar el binario nativo:
+```bash
+./scripts/install.sh
+./scripts/build-native.sh
+```
+
+### Diagnóstico rápido (`./scripts/doctor.sh`)
+Reporta versiones del entorno, estado del symlink, binario Rust y su RSS real, `user-config.json`, estado de `mi-shell-kde.service`, memoria del cgroup (`actual`, `anon`, `pico`), herramientas instaladas, chequeo de `qmllint-qt6` y errores recientes en `journalctl`:
+```bash
+./scripts/doctor.sh
+```
+
+### Desinstalación segura (`./uninstall.sh`)
+Detiene y deshabilita `mi-shell-kde.service`, elimina la unidad systemd, el symlink en `~/.config/quickshell/mi-shell-KDE` y `~/.local/bin/mi-shell-kde-window-bridge`. Por defecto **conserva** `~/.config/mi-shell-KDE/user-config.json` (agregá `--purge` si querés borrar también configuración y caché):
+```bash
+./uninstall.sh
+# o para borrar todo:
+./uninstall.sh --purge
+```
+
+### Respaldo de configuración (Exportar / Importar)
+En **Configuración → Apariencia → Respaldo de configuración** podés exportar todas tus preferencias a un archivo `.json` o importar un respaldo previo usando el diálogo nativo `kdialog`. La importación valida y sanitiza el JSON antes de aplicarlo (ignorando claves obsoletas como `tiling*` de versiones anteriores). También está disponible por IPC:
+```bash
+quickshell ipc -c mi-shell-KDE call config exportConfig "$HOME/mi-shell-kde-config.json"
+quickshell ipc -c mi-shell-KDE call config importConfig "$HOME/mi-shell-kde-config.json"
+```
+
+### Modo desarrollo con logs en consola
+```bash
+./scripts/dev.sh
+```
+Presioná `Ctrl+C` en la terminal para cerrarla.
 
 ## Controles de la barra única
 - **Izquierda:**
