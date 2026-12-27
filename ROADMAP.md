@@ -212,3 +212,17 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
 - **Verificación:**
   - `0` colores/fuentes hardcodeados y `0` textos sin `Text.NativeRendering` en `modules/notifications/` y `modules/hub/`, `0` errores y `0` warnings reales en `qmllint-qt6`, `12/12` tests en Rust.
   - Verificado en vivo en `mi-shell-kde.service` con `notify-send` y `dbus-monitor`: los avisos permanecen vivos tras expirar el toast y `notifications clear` emite `NotificationClosed` limpiamente; `0` errores/warnings en `journalctl` y `log.log`, bridge nativo en **~4.0 MB** de `VmRSS`.
+
+## Perfil personalizable en el Hub Central — `v1.6.0` (Completada)
+- **Configuración y detección liviana (`config/Config.qml` + `services/SystemService.qml`):**
+  - Nuevas claves persistidas en `user-config.json` v12: `showHubProfile` (`true`), `profileName` (`""`, usa `$USER` si está vacío) y `profileAvatarPath` (`""`, usa `~/.face.icon`/`~/.face` o iniciales).
+  - Detección única al iniciar en `SystemService.qml` (sin polling ni subprocesos repetitivos) de `systemUsername`, `systemHostname` (`/proc/sys/kernel/hostname` vía `FileView`) y `defaultAvatarPath` (`~/.face.icon` / `~/.face`), junto con helpers `localPathToFileUrl`, `profileInitials`, `effectiveProfileName`, `effectiveAvatarUrl` y `profileSubtitle`.
+- **Cabecera de perfil en el Hub (`theme/Theme.qml` + `modules/hub/HubAvatar.qml` + `modules/hub/Hub.qml`):**
+  - Tokens centralizados en `Theme.qml` (`hubProfileBarHeight: 56`, `hubAvatarSize: 38`, `hubAvatarSettingsSize: 44`, `hubAvatarDecodeSize: 96`, bordes/fondos y `hubCardTotalHeight` que suma la cabecera cuando `Config.showHubProfile` es `true` para conservar intacto el alto útil de las 4 subvistas).
+  - Componente reutilizable `HubAvatar.qml` con recorte circular vía `QtQuick.Effects` `MultiEffect`, decodificación asíncrona acotada a `96×96 px`, borde hairline de acento y fallback automático a iniciales.
+  - Barra superior con avatar, nombre en negrita, subtítulo `usuario@host · uptime`, chip de pestaña activa, botón `×` de cierre y salto directo a **Configuración → Hub y Clima** al hacer clic en el bloque de perfil.
+- **Selector en Configuración (`modules/settings/Settings.qml` + `shell.qml`):**
+  - Tarjeta **Perfil del Hub** arriba de todo en la pestaña **Hub y Clima** (respetando el layout de `SettingsRow.qml` de `v1.4.1`): toggle de visibilidad, input de **Nombre visible** con botón **Aplicar** y fila **Foto de perfil** con vista previa circular en vivo (`44×44 px`), botón **Elegir foto** (`kdialog --getopenfilename` asíncrono ocultando temporalmente la superficie `Overlay` para que el diálogo nativo reciba foco/clics en Wayland) y botón **Quitar**.
+- **Verificación:**
+  - `0` colores/fuentes hardcodeados y `0` textos sin `Text.NativeRendering` en `modules/hub/` y `modules/settings/`, `Math.round(...)` en todas las dimensiones escaladas y `qmllint-qt6` sin errores ni warnings nuevos.
+  - Reinicio limpio de `mi-shell-kde.service`, pruebas IPC de `hub open calendar`, `performance`, `music`, `quicksettings` y `settings open`/`close` con `0` errores/warnings en `journalctl --user -u mi-shell-kde.service` y memoria cgroup estable (**~133.3 MB**, pico `180.6 MB`).

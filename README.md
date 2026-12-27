@@ -1,8 +1,8 @@
-# mi-shell-KDE `v1.5.0`
+# mi-shell-KDE `v1.6.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> Release estable **v1.5.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.6.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -92,9 +92,10 @@ mi-shell-KDE/
 │   │   ├── qmldir
 │   │   ├── Dock.qml            # Dock flotante configurable + cápsula compacta de música
 │   │   └── DockGlyph.qml       # Iconos vectoriales monocromos de música
-│   ├── hub/                    # Hub Central unificado v1.4.0 (carga bajo demanda)
+│   ├── hub/                    # Hub Central unificado v1.4.0–v1.6.0 (carga bajo demanda)
 │   │   ├── qmldir
-│   │   ├── Hub.qml             # Tarjeta flotante centrada (840×540) + rail izquierdo
+│   │   ├── Hub.qml             # Tarjeta flotante centrada (840×540 + cabecera de perfil 56 px) + rail izquierdo
+│   │   ├── HubAvatar.qml       # Avatar circular reutilizable (MultiEffect, 96×96 async o iniciales)
 │   │   ├── HubCalendarView.qml # Calendario mensual, reloj/uptime, clima, notificaciones y eventos
 │   │   ├── HubPerformanceView.qml # Telemetría nativa 2×2 (CPU, RAM, GPU, VRAM) con sparklines
 │   │   ├── HubMusicView.qml    # Reproductor MPRIS (modos Clásico y Ondas con cava)
@@ -161,9 +162,10 @@ mi-shell-KDE/
   - Botón de **Ajustes Rápidos** (`ControlCenter`): abre/cierra el centro de control (incluye toggle de **No molestar** y engranaje en el header para abrir la Configuración).
   - Botón de sesión: **Bloquear**, **Reiniciar** y **Apagar** (con confirmación antes de reiniciar o apagar, cierre con `Esc` o clic afuera).
 
-## Hub Central Unificado (`v1.4.0`)
-Los popups de **Calendario / Notificaciones / Eventos**, **Rendimiento**, **Música** y **Ajustes rápidos** viven ahora integrados en un único **Hub Central flotante y centrado** (`modules/hub/`, `840 × 540 px`, radio `22 px`, acabado mate denso `0.98`, borde hairline y doble halo exterior compartiendo el lenguaje visual de `Launcher.qml`).
+## Hub Central Unificado (`v1.4.0`–`v1.6.0`)
+Los popups de **Calendario / Notificaciones / Eventos**, **Rendimiento**, **Música** y **Ajustes rápidos** viven ahora integrados en un único **Hub Central flotante y centrado** (`modules/hub/`, `840 × 540 px` de área útil + `56 px` de cabecera de perfil opcional, radio `22 px`, acabado mate denso `0.98`, borde hairline y doble halo exterior compartiendo el lenguaje visual de `Launcher.qml`).
 
+- **Barra de perfil personalizable (`v1.6.0`):** visible en las 4 subvistas (`Config.showHubProfile`), con avatar circular `38 × 38 px` (`HubAvatar.qml`, decodificado asíncrono acotado a `96 × 96` con recorte `MultiEffect` y fallback automático a iniciales en color acento o `~/.face.icon` / `~/.face`), nombre visible (`Config.profileName` o `$USER`), línea `usuario@host · uptime`, chip de pestaña activa, botón `×` de cierre y clic sobre el bloque de perfil para abrir **Configuración → Hub y Clima → Perfil del Hub** (selector nativo `kdialog --getopenfilename` y vista previa circular en vivo).
 - **Carga bajo demanda (`Loader`):** solo la pestaña activa está instanciada en memoria; al cerrar el Hub o cambiar de sección se desmontan las subvistas inactivas para minimizar RAM.
 - **Rail lateral izquierdo (`54 px`):** 4 botones circulares para cambiar entre **Calendario**, **Rendimiento**, **Música** y **Ajustes rápidos** (con tooltip discreto e indicadores de notificaciones/OBS), más un botón inferior separado para abrir **Configuración** cerrando el Hub limpiamente.
 - **Secciones:**
