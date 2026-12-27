@@ -719,4 +719,26 @@ ShellRoot {
                 launcher.close();
         }
     }
+
+    // IPC para controlar el motor propio de Tiling dinámico estilo Hyprland (v1.7.0)
+    // Ej: quickshell ipc -c mi-shell-KDE call tiling toggle
+    IpcHandler {
+        target: "tiling"
+
+        function toggle(): void {
+            WindowService.toggleTiling();
+        }
+
+        function retile(): void {
+            WindowService.retile();
+        }
+
+        function floatActive(): void {
+            WindowService.toggleFloatActive();
+        }
+
+        function swapMaster(): void {
+            WindowService.swapMaster();
+        }
+    }
 }
