@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -717,6 +719,19 @@ ShellRoot {
             const launcher = root.primaryLauncher();
             if (launcher && launcher.open && launcher.activeTab === "wallpapers")
                 launcher.close();
+        }
+    }
+
+    // IPC para exportar/importar respaldo de configuración (v1.8.0)
+    IpcHandler {
+        target: "config"
+
+        function exportConfig(path: string): void {
+            Config.exportConfigToPath(path);
+        }
+
+        function importConfig(path: string): void {
+            Config.importConfigFromPath(path);
         }
     }
 }

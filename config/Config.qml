@@ -16,6 +16,13 @@ Singleton {
     readonly property string userConfigPath: root.configDir + "/user-config.json"
     property bool userConfigLoaded: false
     property bool _pendingSave: false
+    property bool backupBusy: exportConfigProcess.running || importConfigProcess.running
+    property string _importBuffer: ""
+    property string _exportTargetPath: ""
+    property string _importSourcePath: ""
+
+    signal configExportFinished(bool ok, string message)
+    signal configImportFinished(bool ok, string message)
 
     // Valores por defecto persistentes (usados al iniciar y en resetToDefaults)
     readonly property string defaultBarPosition: "top"
@@ -218,6 +225,48 @@ Singleton {
                 root._pendingSave = false;
                 root.saveUserConfig();
             }
+        }
+    }
+
+    Process {
+        id: exportConfigProcess
+        stderr: StdioCollector {
+            id: exportStderr
+        }
+        onExited: function(exitCode) {
+            if (exitCode === 0) {
+                root.configExportFinished(true, "Configuración exportada en " + root._exportTargetPath);
+            } else {
+                const errText = String(exportStderr.text || "").trim();
+                root.configExportFinished(
+                    false,
+                    errText.length > 0 ? errText.split("\n")[0] : "No se pudo exportar la configuración."
+                );
+            }
+        }
+    }
+
+    Process {
+        id: importConfigProcess
+        stdout: StdioCollector {
+            onStreamFinished: root._importBuffer = String(this.text || "")
+        }
+        stderr: StdioCollector {
+            id: importStderr
+        }
+        onExited: function(exitCode) {
+            if (exitCode !== 0) {
+                const errText = String(importStderr.text || "").trim();
+                root._importBuffer = "";
+                root.configImportFinished(
+                    false,
+                    errText.length > 0 ? errText.split("\n")[0] : "No se pudo leer el archivo seleccionado."
+                );
+                return;
+            }
+            const raw = root._importBuffer;
+            root._importBuffer = "";
+            root._processImportedConfigJson(raw);
         }
     }
 
@@ -1013,5 +1062,100 @@ Singleton {
             jsonText
         ];
         saveConfigProcess.running = true;
+    }
+
+    function _normalizeLocalPath(rawPath) {
+        let p = String(rawPath || "").trim();
+        if (p.startsWith("file://")) {
+            try {
+                p = decodeURIComponent(p.slice(7));
+            } catch (err) {
+                p = p.slice(7);
+            }
+        }
+        return p;
+    }
+
+    function _isValidConfigObject(obj) {
+        if (!obj || typeof obj !== "object" || Array.isArray(obj))
+            return false;
+        const knownKeys = Object.keys(root.buildUserConfigPayload());
+        const inputKeys = Object.keys(obj);
+        for (let i = 0; i < inputKeys.length; i++) {
+            if (inputKeys[i] !== "version" && knownKeys.indexOf(inputKeys[i]) !== -1)
+                return true;
+        }
+        return false;
+    }
+
+    function _processImportedConfigJson(rawText) {
+        if (!rawText || rawText.trim().length === 0) {
+            root.configImportFinished(false, "El archivo está vacío o no contiene JSON.");
+            return;
+        }
+        let parsed = null;
+        try {
+            parsed = JSON.parse(rawText);
+        } catch (err) {
+            root.configImportFinished(false, "El archivo no es un JSON válido.");
+            return;
+        }
+        if (!root._isValidConfigObject(parsed)) {
+            root.configImportFinished(false, "El archivo no corresponde a una configuración válida de mi-shell-KDE.");
+            return;
+        }
+        root._applyUserConfigJson(rawText);
+        root.saveUserConfig();
+        root.configImportFinished(true, "Configuración importada y guardada.");
+    }
+
+    function exportConfigToPath(filePath) {
+        const cleanPath = root._normalizeLocalPath(filePath);
+        if (cleanPath.length === 0) {
+            root.configExportFinished(false, "Ruta de exportación vacía.");
+            return false;
+        }
+        if (exportConfigProcess.running) {
+            root.configExportFinished(false, "Ya hay una exportación en curso.");
+            return false;
+        }
+        root._exportTargetPath = cleanPath;
+        const jsonText = JSON.stringify(root.buildUserConfigPayload(), null, 2) + "\n";
+        exportConfigProcess.command = [
+            "python3", "-c",
+            "import os, sys, tempfile; " +
+            "p = os.path.abspath(os.path.expanduser(sys.argv[1])); data = sys.argv[2]; " +
+            "d = os.path.dirname(p) or '.'; os.makedirs(d, exist_ok=True); " +
+            "fd, tmp = tempfile.mkstemp(prefix='.mi-shell-export-', dir=d); " +
+            "os.write(fd, data.encode('utf-8')); os.close(fd); os.replace(tmp, p)",
+            cleanPath,
+            jsonText
+        ];
+        exportConfigProcess.running = true;
+        return true;
+    }
+
+    function importConfigFromPath(filePath) {
+        const cleanPath = root._normalizeLocalPath(filePath);
+        if (cleanPath.length === 0) {
+            root.configImportFinished(false, "Ruta de importación vacía.");
+            return false;
+        }
+        if (importConfigProcess.running) {
+            root.configImportFinished(false, "Ya hay una importación en curso.");
+            return false;
+        }
+        root._importBuffer = "";
+        root._importSourcePath = cleanPath;
+        importConfigProcess.command = [
+            "python3", "-c",
+            "import os, sys; " +
+            "p = os.path.abspath(os.path.expanduser(sys.argv[1])); " +
+            "sys.exit('El archivo seleccionado no existe.') if not os.path.isfile(p) else None; " +
+            "sys.stdout.write(open(p, 'r', encoding='utf-8').read())",
+            cleanPath
+        ];
+        importConfigProcess.running = true;
+        return true;
     }
 }

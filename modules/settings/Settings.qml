@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -18,6 +20,10 @@ PanelWindow {
     property string requestedCategory: ""
     property bool pickingAvatar: false
     property string _pickedAvatarPath: ""
+    property bool pickingBackupDialog: false
+    property string _pickedBackupPath: ""
+    property string backupStatusText: ""
+    property bool backupStatusError: false
     property bool confirmingReset: false
     property string activeCategory: "appearance"
     property real openProgress: root.open ? 1.0 : 0.0
@@ -192,6 +198,70 @@ PanelWindow {
         avatarPickerProcess.running = true;
     }
 
+    function openExportBackupDialog() {
+        if (exportDialogProcess.running || root.pickingBackupDialog || Config.backupBusy)
+            return;
+        root._pickedBackupPath = "";
+        root.pickingBackupDialog = true;
+        exportDialogProcess.running = true;
+    }
+
+    function openImportBackupDialog() {
+        if (importDialogProcess.running || root.pickingBackupDialog || Config.backupBusy)
+            return;
+        root._pickedBackupPath = "";
+        root.pickingBackupDialog = true;
+        importDialogProcess.running = true;
+    }
+
+    function showBackupStatus(ok, message) {
+        root.backupStatusError = !ok;
+        root.backupStatusText = String(message || "");
+        backupStatusTimer.restart();
+    }
+
+    function syncDraftInputsFromConfig() {
+        profileNameInput.text = Config.profileName;
+        root.icalDraftUrl = Config.icalUrl;
+        icalUrlInput.text = Config.icalUrl;
+        root.obsDraftPort = String(Config.obsPort);
+        obsPortInput.text = String(Config.obsPort);
+        root.obsDraftPassword = Config.obsPassword;
+        obsPasswordInput.text = Config.obsPassword;
+    }
+
+    Timer {
+        id: backupStatusTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            root.backupStatusText = "";
+            root.backupStatusError = false;
+        }
+    }
+
+    Connections {
+        target: Config
+
+        function onConfigExportFinished(ok, message) {
+            root.showBackupStatus(ok, message);
+        }
+
+        function onConfigImportFinished(ok, message) {
+            if (ok) {
+                root.syncDraftInputsFromConfig();
+                if (Config.enableWeather)
+                    WeatherService.refresh(true);
+                if (Config.enableCalendarEvents)
+                    CalendarEventsService.refresh(true);
+                if (Config.enableWallpaperPicker)
+                    WallpaperPickerService.refresh();
+                WallpaperThemeService.refresh(false);
+            }
+            root.showBackupStatus(ok, message);
+        }
+    }
+
     Process {
         id: avatarPickerProcess
         command: [
@@ -216,8 +286,58 @@ PanelWindow {
         }
     }
 
+    Process {
+        id: exportDialogProcess
+        command: [
+            "/usr/bin/sh", "-c",
+            "exec kdialog --getsavefilename \"$HOME/mi-shell-kde-config.json\" \"JSON (*.json)\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root._pickedBackupPath = String(this.text || "").trim();
+            }
+        }
+        onExited: function(exitCode) {
+            const targetPath = root._pickedBackupPath;
+            root._pickedBackupPath = "";
+            root.pickingBackupDialog = false;
+            if (exitCode === 0 && targetPath.length > 0)
+                Config.exportConfigToPath(targetPath);
+            if (root.open) {
+                Qt.callLater(function() {
+                    card.forceActiveFocus();
+                });
+            }
+        }
+    }
+
+    Process {
+        id: importDialogProcess
+        command: [
+            "/usr/bin/sh", "-c",
+            "exec kdialog --getopenfilename \"$HOME\" \"JSON (*.json)\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root._pickedBackupPath = String(this.text || "").trim();
+            }
+        }
+        onExited: function(exitCode) {
+            const sourcePath = root._pickedBackupPath;
+            root._pickedBackupPath = "";
+            root.pickingBackupDialog = false;
+            if (exitCode === 0 && sourcePath.length > 0)
+                Config.importConfigFromPath(sourcePath);
+            if (root.open) {
+                Qt.callLater(function() {
+                    card.forceActiveFocus();
+                });
+            }
+        }
+    }
+
     screen: root.effectiveScreen
-    visible: root.effectiveScreen !== null && !root.pickingAvatar && (root.open || root.openProgress > 0.001)
+    visible: root.effectiveScreen !== null && !root.pickingAvatar && !root.pickingBackupDialog && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -230,7 +350,7 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-settings"
-    WlrLayershell.keyboardFocus: (root.open && !root.pickingAvatar) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.open && !root.pickingAvatar && !root.pickingBackupDialog) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     onRequestedCategoryChanged: {
         if (root.open && root.requestedCategory.length > 0)
@@ -1059,6 +1179,44 @@ PanelWindow {
                                                 SystemService.openKdeEffects();
                                             }
                                         }
+                                    }
+                                }
+
+                                SettingsCard {
+                                    title: "Respaldo de configuración"
+
+                                    SettingsRow {
+                                        title: "Exportar o importar ajustes"
+                                        description: "Guardá una copia en JSON de todas tus preferencias o restaurá un respaldo previo"
+                                        showDivider: false
+
+                                        SettingsButton {
+                                            iconName: "export"
+                                            text: exportDialogProcess.running ? "Abriendo..." : "Exportar"
+                                            busy: exportDialogProcess.running || Config.backupBusy
+                                            onClicked: root.openExportBackupDialog()
+                                        }
+
+                                        SettingsButton {
+                                            iconName: "import"
+                                            text: importDialogProcess.running ? "Abriendo..." : "Importar"
+                                            busy: importDialogProcess.running || Config.backupBusy
+                                            onClicked: root.openImportBackupDialog()
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: root.backupStatusText.length > 0
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                                        Layout.rightMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                                        Layout.bottomMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                                        wrapMode: Text.WordWrap
+                                        text: root.backupStatusText
+                                        renderType: Text.NativeRendering
+                                        color: root.backupStatusError ? Theme.danger : Theme.surfaceAccent
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                                     }
                                 }
                             }

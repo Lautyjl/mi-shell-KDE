@@ -386,6 +386,42 @@ Canvas {
             ctx.lineTo(8.0, 13.8);
             ctx.stroke();
             break;
+
+        case "export":
+            ctx.beginPath();
+            ctx.moveTo(8.0, 10.2);
+            ctx.lineTo(8.0, 2.6);
+            ctx.moveTo(5.0, 5.4);
+            ctx.lineTo(8.0, 2.4);
+            ctx.lineTo(11.0, 5.4);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.8, 9.8);
+            ctx.lineTo(2.8, 12.2);
+            ctx.lineTo(4.0, 13.4);
+            ctx.lineTo(12.0, 13.4);
+            ctx.lineTo(13.2, 12.2);
+            ctx.lineTo(13.2, 9.8);
+            ctx.stroke();
+            break;
+
+        case "import":
+            ctx.beginPath();
+            ctx.moveTo(8.0, 2.4);
+            ctx.lineTo(8.0, 10.0);
+            ctx.moveTo(5.0, 7.2);
+            ctx.lineTo(8.0, 10.2);
+            ctx.lineTo(11.0, 7.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2.8, 9.8);
+            ctx.lineTo(2.8, 12.2);
+            ctx.lineTo(4.0, 13.4);
+            ctx.lineTo(12.0, 13.4);
+            ctx.lineTo(13.2, 12.2);
+            ctx.lineTo(13.2, 9.8);
+            ctx.stroke();
+            break;
         }
 
         ctx.restore();
