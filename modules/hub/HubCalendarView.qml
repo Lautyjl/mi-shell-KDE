@@ -865,144 +865,238 @@ Item {
                             id: histRow
                             required property var modelData
                             readonly property bool isCritical: histRow.modelData.urgency === "critical"
+                            readonly property bool hasActions: Array.isArray(histRow.modelData.actions) && histRow.modelData.actions.length > 0
 
                             width: historyList.width
-                            height: Math.round(rowContent.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
+                            height: Math.round(rowCol.implicitHeight + Math.round(Theme.spacingSm * Config.uiScale) * 2)
                             radius: Theme.radiusSm
                             color: rowHover.hovered ? Theme.glassCardHoverBackground : Theme.glassOverlayBackground
                             border.width: Theme.borderWidth
-                            border.color: histRow.isCritical ? Theme.dangerBorder : Theme.glassBorderSubtle
+                            border.color: histRow.isCritical
+                                ? Theme.dangerBorder
+                                : (rowHover.hovered ? Theme.glassBorderStrong : Theme.glassBorderSubtle)
+                            clip: true
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
+
+                            Behavior on border.color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
 
                             HoverHandler {
                                 id: rowHover
                             }
 
-                            RowLayout {
-                                id: rowContent
+                            // Clic en la tarjeta para activar la notificación y cerrar el Hub
+                            MouseArea {
+                                anchors.fill: parent
+                                z: 0
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    NotificationService.activateNotification(histRow.modelData.entryId);
+                                    root.closeRequested();
+                                }
+                            }
+
+                            ColumnLayout {
+                                id: rowCol
+                                z: 1
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
                                 anchors.margins: Math.round(Theme.spacingSm * Config.uiScale)
                                 spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                                Item {
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.preferredWidth: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
-                                    Layout.preferredHeight: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
-                                    implicitWidth: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
-                                    implicitHeight: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: false
+                                    Layout.minimumWidth: 0
+                                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
-                                    IconImage {
-                                        anchors.fill: parent
-                                        visible: histRow.modelData.iconSource.length > 0
-                                        source: histRow.modelData.iconSource
-                                        asynchronous: true
-                                        mipmap: true
-                                        backer.cache: true
-                                    }
+                                    Item {
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.preferredWidth: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
+                                        Layout.preferredHeight: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
+                                        implicitWidth: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
+                                        implicitHeight: Math.round((Theme.notifIconSize - 4) * Config.uiScale)
 
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        visible: histRow.modelData.iconSource.length === 0
-                                        radius: Theme.radiusSm
-                                        color: histRow.isCritical ? Theme.dangerSurface : Theme.surface
-                                        border.width: Theme.borderWidth
-                                        border.color: histRow.isCritical ? Theme.dangerBorder : Theme.glassBorderSubtle
+                                        IconImage {
+                                            anchors.fill: parent
+                                            visible: histRow.modelData.iconSource.length > 0
+                                            source: histRow.modelData.iconSource
+                                            asynchronous: true
+                                            mipmap: true
+                                            backer.cache: true
+                                        }
 
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: histRow.modelData.initial || "N"
-                                            renderType: Text.NativeRendering
-                                            color: histRow.isCritical ? Theme.danger : Theme.textSecondary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                            font.weight: Font.DemiBold
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            visible: histRow.modelData.iconSource.length === 0
+                                            radius: Theme.radiusSm
+                                            color: histRow.isCritical ? Theme.dangerSurface : Theme.surface
+                                            border.width: Theme.borderWidth
+                                            border.color: histRow.isCritical ? Theme.dangerBorder : Theme.glassBorderSubtle
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: histRow.modelData.initial || "N"
+                                                renderType: Text.NativeRendering
+                                                color: histRow.isCritical ? Theme.danger : Theme.textSecondary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                                font.weight: Font.DemiBold
+                                            }
                                         }
                                     }
-                                }
 
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    spacing: Math.round(2 * Config.uiScale)
-
-                                    RowLayout {
+                                    ColumnLayout {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        spacing: Math.round(Theme.spacingXs * Config.uiScale)
+                                        spacing: Math.round(2 * Config.uiScale)
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.minimumWidth: 0
+                                            spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: histRow.modelData.appName
+                                                renderType: Text.NativeRendering
+                                                color: histRow.isCritical ? Theme.danger : Theme.textMuted
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Text {
+                                                text: histRow.modelData.timeText
+                                                renderType: Text.NativeRendering
+                                                color: Theme.textMuted
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            }
+
+                                            Rectangle {
+                                                readonly property int delS: Math.round(18 * Config.uiScale)
+                                                z: 10
+                                                Layout.preferredWidth: delS
+                                                Layout.preferredHeight: delS
+                                                Layout.maximumHeight: delS
+                                                Layout.fillHeight: false
+                                                implicitWidth: delS
+                                                implicitHeight: delS
+                                                radius: Theme.radiusSm
+                                                opacity: (rowHover.hovered || delItemMouse.containsMouse) ? 1.0 : 0.0
+                                                color: delItemMouse.containsMouse ? Theme.glassCardActiveBackground : Theme.transparent
+
+                                                IconGlyph {
+                                                    anchors.centerIn: parent
+                                                    name: "close"
+                                                    size: Math.round(9 * Config.uiScale)
+                                                    strokeColor: delItemMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                                                }
+
+                                                MouseArea {
+                                                    id: delItemMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: NotificationService.removeHistoryItem(histRow.modelData.entryId)
+                                                }
+                                            }
+                                        }
 
                                         Text {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
-                                            text: histRow.modelData.appName
+                                            text: histRow.modelData.summary
                                             renderType: Text.NativeRendering
-                                            color: histRow.isCritical ? Theme.danger : Theme.textMuted
+                                            color: Theme.textPrimary
                                             font.family: Theme.fontFamily
-                                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                                            font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                         }
 
                                         Text {
-                                            text: histRow.modelData.timeText
+                                            visible: histRow.modelData.body.length > 0
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: histRow.modelData.body
                                             renderType: Text.NativeRendering
-                                            color: Theme.textMuted
-                                            font.family: Theme.monoFamily
+                                            color: Theme.textSecondary
+                                            font.family: Theme.fontFamily
                                             font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                            wrapMode: Text.Wrap
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 2
                                         }
+                                    }
+                                }
+
+                                // Botones de acción vivos (excluye "default")
+                                Flow {
+                                    visible: histRow.hasActions
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: false
+                                    Layout.minimumWidth: 0
+                                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+                                    clip: true
+
+                                    Repeater {
+                                        model: histRow.modelData.actions
 
                                         Rectangle {
-                                            readonly property int delS: Math.round(18 * Config.uiScale)
-                                            Layout.preferredWidth: delS
-                                            Layout.preferredHeight: delS
-                                            Layout.maximumHeight: delS
-                                            Layout.fillHeight: false
-                                            implicitWidth: delS
-                                            implicitHeight: delS
+                                            id: histActionBtn
+                                            required property var modelData
+                                            readonly property int actionH: Math.round(Theme.notifActionHeight * Config.uiScale)
+                                            height: actionH
+                                            width: Math.min(
+                                                Math.round(rowCol.width),
+                                                Math.round(histActionLabel.implicitWidth + Math.round(16 * Config.uiScale))
+                                            )
+                                            implicitHeight: actionH
+                                            implicitWidth: width
                                             radius: Theme.radiusSm
-                                            opacity: (rowHover.hovered || delItemMouse.containsMouse) ? 1.0 : 0.0
-                                            color: delItemMouse.containsMouse ? Theme.glassCardActiveBackground : Theme.transparent
+                                            color: histActionMouse.containsMouse ? Theme.glassCardActiveBackground : Theme.glassCardBackground
+                                            border.width: Theme.borderWidth
+                                            border.color: histActionMouse.containsMouse ? Theme.accentBorder : Theme.glassBorderSubtle
+                                            clip: true
 
-                                            IconGlyph {
+                                            Behavior on color {
+                                                ColorAnimation { duration: Theme.animFast }
+                                            }
+
+                                            Text {
+                                                id: histActionLabel
                                                 anchors.centerIn: parent
-                                                name: "close"
-                                                size: Math.round(9 * Config.uiScale)
-                                                strokeColor: delItemMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                                                width: Math.min(implicitWidth, Math.max(0, parent.width - Math.round(10 * Config.uiScale)))
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: histActionBtn.modelData.text
+                                                renderType: Text.NativeRendering
+                                                color: histActionMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideRight
                                             }
 
                                             MouseArea {
-                                                id: delItemMouse
+                                                id: histActionMouse
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: NotificationService.removeHistoryItem(histRow.modelData.entryId)
+                                                onClicked: NotificationService.invokeAction(
+                                                    histRow.modelData.entryId,
+                                                    histActionBtn.modelData.identifier
+                                                )
                                             }
                                         }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        text: histRow.modelData.summary
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        visible: histRow.modelData.body.length > 0
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        text: histRow.modelData.body
-                                        renderType: Text.NativeRendering
-                                        color: Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
-                                        wrapMode: Text.Wrap
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 2
                                     }
                                 }
                             }

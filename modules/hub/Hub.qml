@@ -153,6 +153,15 @@ PanelWindow {
         }
     }
 
+    Connections {
+        target: NotificationService
+
+        function onNotificationActivated() {
+            if (root.open)
+                root.closeRequested();
+        }
+    }
+
     screen: root.targetScreen
     visible: root.targetScreen !== null && root.isActiveSurface
     color: Theme.transparent

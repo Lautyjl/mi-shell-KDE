@@ -127,6 +127,10 @@ Rectangle {
         ColorAnimation { duration: Theme.animFast }
     }
 
+    Behavior on border.color {
+        ColorAnimation { duration: Theme.animFast }
+    }
+
     // Franja lateral sutil únicamente en urgencia crítica
     Rectangle {
         visible: root.isCritical
@@ -135,17 +139,20 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: Math.round(Theme.notifUrgencyBarWidth * Config.uiScale)
         color: Theme.danger
+        z: 1
     }
 
-    // Clic en el cuerpo de la notificación para descartarla
+    // Clic en toda la tarjeta para activar la notificación (default + foco KWin)
     MouseArea {
         anchors.fill: parent
+        z: 0
         cursorShape: Qt.PointingHandCursor
-        onClicked: NotificationService.dismissPopup(root.notificationData.entryId)
+        onClicked: NotificationService.activateNotification(root.notificationData.entryId)
     }
 
     ColumnLayout {
         id: contentCol
+        z: 2
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -155,11 +162,15 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.minimumWidth: 0
             spacing: Math.round(Theme.spacingMd * Config.uiScale)
 
             // Icono de la aplicación o inicial
             Item {
                 Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: Math.round(Theme.notifIconSize * Config.uiScale)
+                Layout.preferredHeight: Math.round(Theme.notifIconSize * Config.uiScale)
                 implicitWidth: Math.round(Theme.notifIconSize * Config.uiScale)
                 implicitHeight: Math.round(Theme.notifIconSize * Config.uiScale)
 
@@ -194,14 +205,18 @@ Rectangle {
 
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 spacing: Math.round(2 * Config.uiScale)
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
+                    Layout.minimumWidth: 0
                     spacing: Math.round(Theme.spacingXs * Config.uiScale)
 
                     Text {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: root.notificationData.appName
                         renderType: Text.NativeRendering
                         color: root.isCritical ? Theme.danger : Theme.textMuted
@@ -220,10 +235,16 @@ Rectangle {
                     }
 
                     Rectangle {
-                        implicitWidth: Math.round(18 * Config.uiScale)
-                        implicitHeight: Math.round(18 * Config.uiScale)
+                        readonly property int closeBtnSize: Math.round(18 * Config.uiScale)
+                        z: 10
+                        Layout.fillHeight: false
+                        Layout.preferredWidth: closeBtnSize
+                        Layout.preferredHeight: closeBtnSize
+                        Layout.maximumHeight: closeBtnSize
+                        implicitWidth: closeBtnSize
+                        implicitHeight: closeBtnSize
                         radius: Theme.radiusSm
-                        color: closeMouse.containsMouse ? Theme.glassCardHoverBackground : Theme.transparent
+                        color: closeMouse.containsMouse ? Theme.glassCardActiveBackground : Theme.transparent
 
                         NotificationGlyph {
                             anchors.centerIn: parent
@@ -244,6 +265,7 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.notificationData.summary
                     renderType: Text.NativeRendering
                     color: root.isLow ? Theme.textSecondary : Theme.textPrimary
@@ -257,6 +279,7 @@ Rectangle {
                 Text {
                     visible: root.notificationData.body.length > 0
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.notificationData.body
                     renderType: Text.NativeRendering
                     color: Theme.textSecondary
@@ -269,11 +292,14 @@ Rectangle {
             }
         }
 
-        // Botones de acción reales cuando la notificación los provee
+        // Botones de acción reales cuando la notificación los provee (excluye "default")
         Flow {
             visible: root.hasActions
             Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.minimumWidth: 0
             spacing: Math.round(Theme.spacingXs * Config.uiScale)
+            clip: true
 
             Repeater {
                 model: root.notificationData.actions
@@ -281,12 +307,19 @@ Rectangle {
                 Rectangle {
                     id: actionBtn
                     required property var modelData
-                    implicitHeight: Math.round(Theme.notifActionHeight * Config.uiScale)
-                    implicitWidth: Math.round(actionLabel.implicitWidth + Math.round(18 * Config.uiScale))
+                    readonly property int actionH: Math.round(Theme.notifActionHeight * Config.uiScale)
+                    height: actionH
+                    width: Math.min(
+                        Math.round(contentCol.width),
+                        Math.round(actionLabel.implicitWidth + Math.round(18 * Config.uiScale))
+                    )
+                    implicitHeight: actionH
+                    implicitWidth: width
                     radius: Theme.radiusSm
                     color: actionMouse.containsMouse ? Theme.glassCardActiveBackground : Theme.glassCardBackground
                     border.width: Theme.borderWidth
-                    border.color: actionMouse.containsMouse ? Theme.glassBorderStrong : Theme.glassBorderSubtle
+                    border.color: actionMouse.containsMouse ? Theme.accentBorder : Theme.glassBorderSubtle
+                    clip: true
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.animFast }
@@ -295,12 +328,15 @@ Rectangle {
                     Text {
                         id: actionLabel
                         anchors.centerIn: parent
+                        width: Math.min(implicitWidth, Math.max(0, parent.width - Math.round(12 * Config.uiScale)))
+                        horizontalAlignment: Text.AlignHCenter
                         text: actionBtn.modelData.text
                         renderType: Text.NativeRendering
-                        color: Theme.textPrimary
+                        color: actionMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
                         font.family: Theme.fontFamily
                         font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                         font.weight: Font.Medium
+                        elide: Text.ElideRight
                     }
 
                     MouseArea {
