@@ -22,9 +22,13 @@ if [[ -L "$TARGET_PATH" ]]; then
         echo "  $TARGET_PATH -> $REPO_DIR"
     fi
 elif [[ -e "$TARGET_PATH" ]]; then
-    echo "ERROR: '$TARGET_PATH' ya existe y no es un enlace simbólico." >&2
-    echo "Por seguridad no se modificó ni borró nada. Revisalo manualmente." >&2
-    exit 1
+    BACKUP_PATH="${TARGET_PATH}.bak.$(date +%Y%m%d-%H%M%S)"
+    echo "AVISO: '$TARGET_PATH' ya existe y no es un enlace simbólico. Respaldando en:"
+    echo "  $BACKUP_PATH"
+    mv "$TARGET_PATH" "$BACKUP_PATH"
+    ln -s "$REPO_DIR" "$TARGET_PATH"
+    echo "OK: Enlace creado correctamente:"
+    echo "  $TARGET_PATH -> $REPO_DIR"
 else
     ln -s "$REPO_DIR" "$TARGET_PATH"
     echo "OK: Enlace creado correctamente:"
