@@ -696,7 +696,7 @@ PanelWindow {
         // --- Sección derecha: bandeja del sistema, CPU/RAM, volumen, Ajustes Rápidos y sesión ---
         RowLayout {
             id: rightSection
-            anchors.right: parent.right
+            anchors.right: showDesktopBtn.left
             anchors.rightMargin: Math.round(Theme.barPaddingHorizontal * Config.uiScale)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Math.round(Theme.spacingSm * Config.uiScale)
@@ -1220,6 +1220,84 @@ PanelWindow {
                     name: "power"
                     size: Math.round(Theme.iconSize * Config.uiScale)
                     strokeColor: Theme.textPrimary
+                }
+            }
+        }
+
+        // Franja minimalista en el borde derecho absoluto para "Mostrar escritorio" (Meta+D)
+        Rectangle {
+            id: showDesktopBtn
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: Math.round(Theme.barShowDesktopWidth * Config.uiScale)
+            topRightRadius: Config.barFloating ? Theme.radiusLg : 0
+            bottomRightRadius: Config.barFloating ? Theme.radiusLg : 0
+            color: showDesktopMouse.pressed
+                ? Theme.surfaceActive
+                : (showDesktopMouse.containsMouse ? Theme.surfaceHover : Theme.transparent)
+
+            Behavior on color {
+                ColorAnimation { duration: Theme.animFast }
+            }
+
+            // Separador vertical sutil a la izquierda de la franja
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                anchors.bottomMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                width: Theme.borderWidth
+                color: showDesktopMouse.containsMouse ? Theme.borderStrong : Theme.divider
+
+                Behavior on color {
+                    ColorAnimation { duration: Theme.animFast }
+                }
+            }
+
+            MouseArea {
+                id: showDesktopMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    barWindow.closeLocalPopups();
+                    KWinService.toggleShowDesktop();
+                }
+            }
+
+            PopupWindow {
+                visible: barWindow.screen !== null && showDesktopMouse.containsMouse && !showDesktopMouse.pressed
+                color: Theme.transparent
+                implicitWidth: Math.round(showDesktopTipText.implicitWidth + Math.round(16 * Config.uiScale))
+                implicitHeight: Math.round(showDesktopTipText.implicitHeight + Math.round(10 * Config.uiScale))
+
+                anchor.window: barWindow
+                anchor.item: showDesktopBtn
+                anchor.edges: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                anchor.gravity: barWindow.isBottom ? Edges.Top : Edges.Bottom
+                anchor.adjustment: PopupAdjustment.Slide
+                anchor.margins.top: barWindow.isBottom ? 0 : Math.round(Theme.spacingSm * Config.uiScale)
+                anchor.margins.bottom: barWindow.isBottom ? Math.round(Theme.spacingSm * Config.uiScale) : 0
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.radiusSm
+                    color: Theme.popupBackground
+                    border.width: Theme.borderWidth
+                    border.color: Theme.borderStrong
+
+                    Text {
+                        id: showDesktopTipText
+                        anchors.centerIn: parent
+                        text: "Mostrar escritorio (Meta+D)"
+                        renderType: Text.NativeRendering
+                        color: Theme.textPrimary
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    }
                 }
             }
         }

@@ -391,6 +391,7 @@ Singleton {
     readonly property int barMediaButtonSize: 22
     readonly property int barMediaTitleMaxWidth: 132
     readonly property int barMediaMaxWidth: 236
+    readonly property int barShowDesktopWidth: 12
 
     // Ecualizador de música (Fase 6)
     readonly property int vizBarWidth: 3

@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 Singleton {
     id: root
@@ -59,6 +60,14 @@ Singleton {
         root.switchDesktop(root.desktops[nextIdx].id);
     }
 
+    Process {
+        id: showDesktopProcess
+        command: [
+            "/usr/bin/sh", "-c",
+            "if command -v qdbus6 >/dev/null 2>&1; then exec qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut \"Show Desktop\"; else exec qdbus-qt6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut \"Show Desktop\"; fi"
+        ]
+    }
+
     function toggleOverview() {
         Quickshell.execDetached([
             "qdbus-qt6",
@@ -67,5 +76,11 @@ Singleton {
             "org.kde.kglobalaccel.Component.invokeShortcut",
             "Overview"
         ]);
+    }
+
+    function toggleShowDesktop() {
+        if (showDesktopProcess.running)
+            return;
+        showDesktopProcess.running = true;
     }
 }
