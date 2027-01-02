@@ -360,6 +360,7 @@ ShellRoot {
             delegate: Launcher {
                 required property var modelData
                 targetScreen: modelData
+                barWindow: root.barForScreen(modelData)
             }
         }
     }
@@ -529,6 +530,13 @@ ShellRoot {
                 launcher.toggleLayout();
             else
                 Config.toggleLauncherLayout();
+        }
+
+        function setStyle(style: string): void {
+            const norm = String(style || "").trim().toLowerCase();
+            if (norm !== "center" && norm !== "kde")
+                return;
+            Config.setLauncherStyle(norm);
         }
 
         function close(): void {

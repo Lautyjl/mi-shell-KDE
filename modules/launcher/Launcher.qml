@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -11,11 +13,16 @@ PanelWindow {
     id: root
 
     property var targetScreen: null
+    property var barWindow: null
     property bool open: false
     property real openProgress: root.open ? 1.0 : 0.0
 
     readonly property bool isGridLayout: Config.launcherLayout === "grid"
+    readonly property bool isKdeStyle: Config.launcherStyle === "kde"
     readonly property bool isActiveSurface: root.open || root.openProgress > 0.001
+    readonly property bool isAppsGridActive: !root.isKdeStyle && root.activeTab === "apps" && root.isGridLayout
+    readonly property bool isAppsListActive: !root.isKdeStyle && root.activeTab === "apps" && !root.isGridLayout
+    readonly property bool isKdeAppsActive: root.isKdeStyle && root.activeTab === "apps"
 
     Behavior on openProgress {
         NumberAnimation {
@@ -27,6 +34,8 @@ PanelWindow {
     // "apps" | "emojis" | "clipboard" | "wallpapers"
     property string activeTab: "apps"
     property string activeCategory: "all"
+    // Solo usado en launcherStyle === "kde": "all" | "pinned" | "recent"
+    property string kdeSection: "all"
     property bool showHiddenApps: false
     property string emojiCategory: "all"
     property string wallpaperFilter: "all"
@@ -34,6 +43,8 @@ PanelWindow {
     property string wallpaperNotice: ""
     property int selectedIndex: 0
     property bool confirmClearClipboard: false
+    property string pendingPowerAction: ""
+    property string hoveredPowerLabel: ""
 
     // Menú contextual de clic derecho sobre apps
     property bool contextMenuOpen: false
@@ -80,6 +91,33 @@ PanelWindow {
 
     readonly property var emojiCategories: EmojiData.categories((Config.recentEmojis || []).length > 0)
 
+    readonly property var _kdeSections: [
+        { id: "all", label: "Aplicaciones" },
+        { id: "pinned", label: "Fijadas" },
+        { id: "recent", label: "Recientes" }
+    ]
+
+    readonly property var _kdeSectionApps: {
+        const _hiddenDep = Config.hiddenApps;
+        const _pinnedDep = Config.pinnedApps;
+        const _recentDep = Config.recentApps;
+        void _hiddenDep;
+        void _pinnedDep;
+        void _recentDep;
+        if (!root.isKdeStyle || root.activeTab !== "apps")
+            return [];
+        const ids = root.kdeSection === "pinned"
+            ? (Config.pinnedApps || [])
+            : (root.kdeSection === "recent" ? (Config.recentApps || []) : []);
+        const out = [];
+        for (let i = 0; i < ids.length; i++) {
+            const found = AppsService.findById(ids[i]);
+            if (found && (root.showHiddenApps || !Config.isHiddenApp(found.id)))
+                out.push(found);
+        }
+        return out;
+    }
+
     readonly property var results: {
         const q = searchInput ? searchInput.text : "";
         if (root.activeTab === "clipboard")
@@ -91,7 +129,13 @@ PanelWindow {
         // Dependencia reactiva explícita de hiddenApps
         const _hiddenDep = Config.hiddenApps;
         void _hiddenDep;
-        return AppsService.filter(q, root.activeCategory, root.showHiddenApps);
+        if (root.isKdeStyle && q.length === 0 && (root.kdeSection === "pinned" || root.kdeSection === "recent"))
+            return root._kdeSectionApps;
+        return AppsService.filter(
+            q,
+            (root.isKdeStyle && q.length > 0) ? "all" : root.activeCategory,
+            root.showHiddenApps
+        );
     }
 
     readonly property string activeNotice: {
@@ -102,8 +146,9 @@ PanelWindow {
         return "";
     }
 
-    readonly property bool showCategoryRail: root.activeTab === "apps"
-    readonly property bool showAlphaRail: root.activeTab === "apps"
+    readonly property bool showCategoryRail: !root.isKdeStyle && root.activeTab === "apps"
+    readonly property bool showAlphaRail: !root.isKdeStyle
+        && root.activeTab === "apps"
         && root.isGridLayout
         && (!searchInput || searchInput.text.length === 0)
         && root.results.length > 0
@@ -118,15 +163,49 @@ PanelWindow {
         Math.max(Math.round(340 * Config.uiScale), root.height - Math.round(Theme.spacingLg * 2 * Config.uiScale))
     )
 
+    readonly property int _barBottomOffset: (Config.barPosition === "bottom" && root.barWindow)
+        ? root.barWindow.popupEdgeOffset
+        : (Config.barPosition === "bottom" ? Math.round(Theme.barHeight * Config.uiScale) : 0)
+    readonly property int _barTopOffset: (Config.barPosition !== "bottom" && root.barWindow)
+        ? root.barWindow.popupEdgeOffset
+        : (Config.barPosition !== "bottom" ? Math.round(Theme.barHeight * Config.uiScale) : 0)
+    readonly property int _dockBottomFootprint: (Config.enableDock && Config.dockPosition === "bottom" && !Config.dockAutoHide)
+        ? Math.round((Config.dockBottomOffset + Theme.dockButtonSize + Theme.dockPadding * 2) * Config.uiScale)
+        : 0
+    readonly property int _dockLeftFootprint: (Config.enableDock && Config.dockPosition === "left" && !Config.dockAutoHide)
+        ? Math.round((Theme.dockMarginSide + Theme.dockButtonSize + Theme.dockPadding * 2) * Config.uiScale)
+        : 0
+    readonly property int kdeMarginLeft: Math.round(Theme.launcherKdeMarginLeft * Config.uiScale) + root._dockLeftFootprint
+    readonly property int kdeMarginBottom: Math.max(root._barBottomOffset, root._dockBottomFootprint) + Math.round(Theme.launcherKdeMarginBottom * Config.uiScale)
+    readonly property int kdeMarginTop: root._barTopOffset + Math.round(Theme.launcherKdeMarginBottom * Config.uiScale)
+
+    readonly property int kdeCardWidth: Math.min(
+        Math.round(Theme.launcherKdeWidth * Config.uiScale),
+        Math.max(
+            Math.round(Theme.launcherKdeMinWidth * Config.uiScale),
+            root.width - root.kdeMarginLeft - Math.round(Theme.launcherKdeMarginLeft * Config.uiScale)
+        )
+    )
+
+    readonly property int kdeCardHeight: Math.min(
+        Math.round(Theme.launcherKdeHeight * Config.uiScale),
+        Math.max(
+            Math.round(Theme.launcherKdeMinHeight * Config.uiScale),
+            root.height - root.kdeMarginBottom - root.kdeMarginTop
+        )
+    )
+
     readonly property var _availableLetters: {
-        if (root.showAlphaRail && appGridLoader.item && appGridLoader.item.availableLetters)
-            return appGridLoader.item.availableLetters;
+        const view = appGridLoader.item as LauncherAppGrid;
+        if (root.showAlphaRail && view && view.availableLetters)
+            return view.availableLetters;
         return ({});
     }
 
     readonly property string _activeLetter: {
-        if (root.showAlphaRail && appGridLoader.item && appGridLoader.item.activeLetter)
-            return String(appGridLoader.item.activeLetter);
+        const view = appGridLoader.item as LauncherAppGrid;
+        if (root.showAlphaRail && view && view.activeLetter)
+            return String(view.activeLetter);
         return "";
     }
 
@@ -138,6 +217,19 @@ PanelWindow {
         }
         function onLauncherLayoutChanged() {
             root.closeContextMenu();
+            if (root.open) {
+                Qt.callLater(function() {
+                    root._resetScrollPositions();
+                    searchInput.forceActiveFocus();
+                });
+            }
+        }
+        function onLauncherStyleChanged() {
+            root.closeContextMenu();
+            root.hoveredCategoryLabel = "";
+            root.hoveredPowerLabel = "";
+            root.pendingPowerAction = "";
+            root.selectedIndex = 0;
             if (root.open) {
                 Qt.callLater(function() {
                     root._resetScrollPositions();
@@ -242,6 +334,8 @@ PanelWindow {
             return clipboardGridLoader.item;
         if (root.activeTab === "wallpapers")
             return wallpaperGridLoader.item;
+        if (root.isKdeStyle)
+            return kdeAppListLoader.item;
         if (root.isGridLayout)
             return appGridLoader.item;
         return appListLoader.item;
@@ -298,9 +392,13 @@ PanelWindow {
         wallpaperNoticeTimer.stop();
         root.closeContextMenu();
         root.hoveredCategoryLabel = "";
+        root.hoveredPowerLabel = "";
+        root.pendingPowerAction = "";
         root.copiedEmojiNotice = "";
         root.wallpaperNotice = "";
         root.activeTab = root._resolveTab(tabName);
+        if (root.activeTab === "apps")
+            root.kdeSection = "all";
         if (root.activeTab === "emojis" && root.emojiCategory === "recent" && (Config.recentEmojis || []).length === 0)
             root.emojiCategory = "all";
         if (root.activeTab === "wallpapers")
@@ -340,6 +438,8 @@ PanelWindow {
         wallpaperNoticeTimer.stop();
         root.closeContextMenu();
         root.hoveredCategoryLabel = "";
+        root.hoveredPowerLabel = "";
+        root.pendingPowerAction = "";
         root.copiedEmojiNotice = "";
         root.wallpaperNotice = "";
         root.open = false;
@@ -373,6 +473,8 @@ PanelWindow {
         wallpaperNoticeTimer.stop();
         root.closeContextMenu();
         root.hoveredCategoryLabel = "";
+        root.hoveredPowerLabel = "";
+        root.pendingPowerAction = "";
         root.copiedEmojiNotice = "";
         root.wallpaperNotice = "";
         root.activeTab = target;
@@ -388,6 +490,38 @@ PanelWindow {
             root._resetScrollPositions();
             searchInput.forceActiveFocus();
         });
+    }
+
+    function setKdeSection(sectionId) {
+        const next = (sectionId === "pinned" || sectionId === "recent") ? sectionId : "all";
+        if (root.kdeSection === next)
+            return;
+        root.closeContextMenu();
+        root.kdeSection = next;
+        root.selectedIndex = 0;
+        Qt.callLater(function() {
+            root._resetScrollPositions();
+            searchInput.forceActiveFocus();
+        });
+    }
+
+    function triggerPowerAction(actionId) {
+        if (actionId === "lock") {
+            root.close();
+            SystemService.lockSession();
+            return;
+        }
+        if (actionId === "reboot" || actionId === "poweroff") {
+            if (root.pendingPowerAction === actionId) {
+                root.close();
+                if (actionId === "reboot")
+                    SystemService.rebootSystem();
+                else
+                    SystemService.powerOffSystem();
+            } else {
+                root.pendingPowerAction = actionId;
+            }
+        }
     }
 
     function setCategory(catId) {
@@ -485,13 +619,14 @@ PanelWindow {
     }
 
     function _jumpToAlphaY(localY, railHeight) {
-        if (!appGridLoader.item || typeof appGridLoader.item.scrollToLetter !== "function")
+        const view = appGridLoader.item as LauncherAppGrid;
+        if (!view || typeof view.scrollToLetter !== "function")
             return;
         const count = root._alphabet.length;
         if (count === 0 || railHeight <= 0)
             return;
         const idx = Math.max(0, Math.min(count - 1, Math.floor((localY / railHeight) * count)));
-        appGridLoader.item.scrollToLetter(root._alphabet[idx]);
+        view.scrollToLetter(root._alphabet[idx]);
     }
 
     onResultsChanged: {
@@ -541,7 +676,7 @@ PanelWindow {
         y: Math.round(stage.y - Math.round(8 * Config.uiScale))
         width: Math.round(stage.width + Math.round(28 * Config.uiScale))
         height: Math.round(stage.height + Math.round(24 * Config.uiScale))
-        radius: Math.round(Theme.launcherCardRadius * Config.uiScale + Math.round(12 * Config.uiScale))
+        radius: Math.round(stage.radius + Math.round(12 * Config.uiScale))
         color: Theme.launcherShadowOuter
         opacity: root.openProgress
         scale: stage.scale
@@ -557,7 +692,7 @@ PanelWindow {
         y: Math.round(stage.y - Math.round(2 * Config.uiScale))
         width: Math.round(stage.width + Math.round(10 * Config.uiScale))
         height: Math.round(stage.height + Math.round(8 * Config.uiScale))
-        radius: Math.round(Theme.launcherCardRadius * Config.uiScale + Math.round(4 * Config.uiScale))
+        radius: Math.round(stage.radius + Math.round(4 * Config.uiScale))
         color: Theme.launcherShadowInner
         opacity: root.openProgress
         scale: stage.scale
@@ -568,14 +703,20 @@ PanelWindow {
         }
     }
 
-    // Tarjeta flotante grande, centrada, opaca y limpia (880 × 560)
+    // Tarjeta flotante: centrada ("center", 880×560) o esquina inferior izquierda estilo KDE ("kde", 640×520)
     Rectangle {
         id: stage
-        width: root.cardWidth
-        height: root.cardHeight
-        x: Math.round((root.width - width) / 2)
-        y: Math.round((root.height - height) / 2)
-        radius: Math.round(Theme.launcherCardRadius * Config.uiScale)
+        width: root.isKdeStyle ? root.kdeCardWidth : root.cardWidth
+        height: root.isKdeStyle ? root.kdeCardHeight : root.cardHeight
+        x: root.isKdeStyle
+            ? root.kdeMarginLeft
+            : Math.round((root.width - width) / 2)
+        y: root.isKdeStyle
+            ? Math.max(root.kdeMarginTop, Math.round(root.height - root.kdeMarginBottom - height))
+            : Math.round((root.height - height) / 2)
+        radius: root.isKdeStyle
+            ? Math.round(Theme.launcherKdeRadius * Config.uiScale)
+            : Math.round(Theme.launcherCardRadius * Config.uiScale)
         color: Theme.launcherCardBg
         border.width: Theme.borderWidth
         border.color: Theme.launcherCardBorder
@@ -601,6 +742,11 @@ PanelWindow {
         Keys.onEscapePressed: function(event) {
             if (root.contextMenuOpen) {
                 root.closeContextMenu();
+                event.accepted = true;
+                return;
+            }
+            if (root.pendingPowerAction.length > 0) {
+                root.pendingPowerAction = "";
                 event.accepted = true;
                 return;
             }
@@ -631,24 +777,24 @@ PanelWindow {
             spacing: 0
 
             // =================================================================
-            // CABECERA UNIFICADA EN 1 SOLA FILA (Buscador + Toggle + Pestañas)
+            // CABECERA UNIFICADA (Buscador + Toggle/Pestañas en center; Buscador en kde)
             // =================================================================
             RowLayout {
-                readonly property int headerH: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                readonly property int headerH: Math.round((root.isKdeStyle ? Theme.launcherKdeHeaderHeight : Theme.launcherHeaderHeight) * Config.uiScale)
                 Layout.fillWidth: true
                 Layout.fillHeight: false
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: headerH
                 Layout.maximumHeight: headerH
-                Layout.leftMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
-                Layout.rightMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
-                Layout.topMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
-                Layout.bottomMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                Layout.leftMargin: Math.round((root.isKdeStyle ? Theme.launcherKdePadding : Theme.launcherCardPadding) * Config.uiScale)
+                Layout.rightMargin: Math.round((root.isKdeStyle ? Theme.launcherKdePadding : Theme.launcherCardPadding) * Config.uiScale)
+                Layout.topMargin: Math.round((root.isKdeStyle ? Theme.launcherKdePadding : Theme.launcherCardPadding) * Config.uiScale)
+                Layout.bottomMargin: Math.round((root.isKdeStyle ? Theme.spacingSm : Theme.spacingMd) * Config.uiScale)
                 spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                 // 1) Buscador tipo píldora a la izquierda
                 Rectangle {
-                    readonly property int searchH: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    readonly property int searchH: Math.round((root.isKdeStyle ? Theme.launcherKdeHeaderHeight : Theme.launcherHeaderHeight) * Config.uiScale)
                     Layout.fillWidth: true
                     Layout.fillHeight: false
                     Layout.minimumWidth: 0
@@ -713,6 +859,11 @@ PanelWindow {
                                         event.accepted = true;
                                         return;
                                     }
+                                    if (root.pendingPowerAction.length > 0) {
+                                        root.pendingPowerAction = "";
+                                        event.accepted = true;
+                                        return;
+                                    }
                                     root.close();
                                     event.accepted = true;
                                 }
@@ -725,7 +876,7 @@ PanelWindow {
                                     event.accepted = true;
                                 }
                                 Keys.onLeftPressed: function(event) {
-                                    const gridMode = (root.activeTab === "apps" && root.isGridLayout)
+                                    const gridMode = (!root.isKdeStyle && root.activeTab === "apps" && root.isGridLayout)
                                         || root.activeTab === "emojis"
                                         || root.activeTab === "clipboard"
                                         || root.activeTab === "wallpapers";
@@ -735,7 +886,7 @@ PanelWindow {
                                     }
                                 }
                                 Keys.onRightPressed: function(event) {
-                                    const gridMode = (root.activeTab === "apps" && root.isGridLayout)
+                                    const gridMode = (!root.isKdeStyle && root.activeTab === "apps" && root.isGridLayout)
                                         || root.activeTab === "emojis"
                                         || root.activeTab === "clipboard"
                                         || root.activeTab === "wallpapers";
@@ -856,10 +1007,11 @@ PanelWindow {
                     }
                 }
 
-                // 2) Botón compacto de alternancia Cuadrícula / Lista
+                // 2) Botón compacto de alternancia Cuadrícula / Lista (solo en modo centrado)
                 Rectangle {
                     id: layoutToggleBtn
                     readonly property int toggleSize: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    visible: !root.isKdeStyle
                     Layout.fillWidth: false
                     Layout.fillHeight: false
                     Layout.preferredWidth: toggleSize
@@ -896,9 +1048,10 @@ PanelWindow {
                     }
                 }
 
-                // 3) Pestañas tipo píldora a la derecha en la misma fila
+                // 3) Pestañas tipo píldora a la derecha en la misma fila (solo en modo centrado)
                 Rectangle {
                     readonly property int tabsTrackH: Math.round(Theme.launcherHeaderHeight * Config.uiScale)
+                    visible: !root.isKdeStyle
                     Layout.fillWidth: false
                     Layout.fillHeight: false
                     Layout.preferredHeight: tabsTrackH
@@ -971,6 +1124,161 @@ PanelWindow {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.switchTab(tabBtn.modelData.id)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sub-barra compacta de pestañas estilo KDE (Aplicaciones / Fijadas / Recientes + accesos rápidos)
+            RowLayout {
+                readonly property int kdeTabH: Math.round(Theme.launcherKdeTabHeight * Config.uiScale)
+                visible: root.isKdeStyle
+                Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: kdeTabH
+                Layout.maximumHeight: kdeTabH
+                Layout.leftMargin: Math.round(Theme.launcherKdePadding * Config.uiScale)
+                Layout.rightMargin: Math.round(Theme.launcherKdePadding * Config.uiScale)
+                Layout.bottomMargin: Math.round(Theme.spacingSm * Config.uiScale)
+                spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                Rectangle {
+                    readonly property int trackH: Math.round(Theme.launcherKdeTabHeight * Config.uiScale)
+                    visible: root.activeTab === "apps"
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    Layout.preferredHeight: trackH
+                    Layout.maximumHeight: trackH
+                    implicitHeight: trackH
+                    implicitWidth: Math.round(kdeSectionRow.implicitWidth + Math.round(Theme.settingsSegmentPadding * 2 * Config.uiScale))
+                    radius: Math.round(height / 2)
+                    color: Theme.launcherTabTrackBg
+                    border.width: Theme.borderWidth
+                    border.color: Theme.launcherDivider
+
+                    RowLayout {
+                        id: kdeSectionRow
+                        anchors.centerIn: parent
+                        spacing: Math.round(2 * Config.uiScale)
+
+                        Repeater {
+                            model: root._kdeSections
+
+                            Rectangle {
+                                id: kdeSecBtn
+                                required property var modelData
+                                readonly property bool isActive: root.kdeSection === modelData.id
+                                readonly property int btnH: Math.round((Theme.launcherKdeTabHeight - Theme.settingsSegmentPadding * 2) * Config.uiScale)
+
+                                Layout.fillWidth: false
+                                Layout.fillHeight: false
+                                Layout.preferredHeight: btnH
+                                Layout.maximumHeight: btnH
+                                implicitHeight: btnH
+                                implicitWidth: Math.round(kdeSecLabel.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                                radius: Math.round(height / 2)
+                                color: kdeSecBtn.isActive
+                                    ? Theme.surfaceAccent
+                                    : (kdeSecMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.animFast }
+                                }
+
+                                Text {
+                                    id: kdeSecLabel
+                                    anchors.centerIn: parent
+                                    text: kdeSecBtn.modelData.label
+                                    renderType: Text.NativeRendering
+                                    color: kdeSecBtn.isActive
+                                        ? Theme.textInverse
+                                        : (kdeSecMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                                    font.weight: kdeSecBtn.isActive ? Font.DemiBold : Font.Medium
+                                }
+
+                                MouseArea {
+                                    id: kdeSecMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.setKdeSection(kdeSecBtn.modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: root.activeTab !== "apps"
+                    Layout.fillWidth: false
+                    text: {
+                        if (root.activeTab === "emojis")
+                            return "Emojis";
+                        if (root.activeTab === "clipboard")
+                            return "Portapapeles";
+                        if (root.activeTab === "wallpapers")
+                            return "Fondos";
+                        return "Aplicaciones";
+                    }
+                    renderType: Text.NativeRendering
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                    font.weight: Font.DemiBold
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+
+                // Selector compacto de iconos para alternar entre Apps / Emojis / Portapapeles / Fondos
+                RowLayout {
+                    Layout.fillWidth: false
+                    Layout.fillHeight: false
+                    spacing: Math.round(Theme.spacingXs * Config.uiScale)
+
+                    Repeater {
+                        model: root._tabItems
+
+                        Rectangle {
+                            id: kdeTabIconBtn
+                            required property var modelData
+                            readonly property bool isActive: root.activeTab === modelData.id
+                            readonly property int btnSz: Math.round(Theme.launcherKdeTabIconSize * Config.uiScale)
+
+                            Layout.fillWidth: false
+                            Layout.fillHeight: false
+                            Layout.preferredWidth: btnSz
+                            Layout.preferredHeight: btnSz
+                            implicitWidth: btnSz
+                            implicitHeight: btnSz
+                            radius: Theme.radiusSm
+                            color: kdeTabIconBtn.isActive
+                                ? Theme.accentSubtle
+                                : (kdeTabIconMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent)
+                            border.width: Theme.borderWidth
+                            border.color: kdeTabIconBtn.isActive ? Theme.accentBorder : Theme.transparent
+
+                            LauncherGlyph {
+                                anchors.centerIn: parent
+                                name: kdeTabIconBtn.modelData.icon
+                                size: Math.round((Theme.iconSize - 1) * Config.uiScale)
+                                strokeColor: kdeTabIconBtn.isActive
+                                    ? Theme.surfaceAccent
+                                    : (kdeTabIconMouse.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                            }
+
+                            MouseArea {
+                                id: kdeTabIconMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.switchTab(kdeTabIconBtn.modelData.id)
                             }
                         }
                     }
@@ -1094,12 +1402,20 @@ PanelWindow {
                     Layout.minimumWidth: 0
                     Layout.minimumHeight: 0
                     clip: true
-                    Layout.leftMargin: Math.round(Theme.launcherCardPadding * Config.uiScale)
-                    Layout.rightMargin: root.showAlphaRail
-                        ? Math.round(Theme.spacingXs * Config.uiScale)
-                        : Math.round(Theme.launcherCardPadding * Config.uiScale)
-                    Layout.topMargin: Math.round(Theme.spacingMd * Config.uiScale)
-                    Layout.bottomMargin: Math.round(Theme.spacingMd * Config.uiScale)
+                    Layout.leftMargin: root.isKdeAppsActive
+                        ? 0
+                        : Math.round((root.isKdeStyle ? Theme.launcherKdePadding : Theme.launcherCardPadding) * Config.uiScale)
+                    Layout.rightMargin: root.isKdeAppsActive
+                        ? 0
+                        : (root.showAlphaRail
+                            ? Math.round(Theme.spacingXs * Config.uiScale)
+                            : Math.round((root.isKdeStyle ? Theme.launcherKdePadding : Theme.launcherCardPadding) * Config.uiScale))
+                    Layout.topMargin: root.isKdeAppsActive
+                        ? 0
+                        : Math.round((root.isKdeStyle ? Theme.spacingSm : Theme.spacingMd) * Config.uiScale)
+                    Layout.bottomMargin: root.isKdeAppsActive
+                        ? 0
+                        : Math.round((root.isKdeStyle ? Theme.spacingSm : Theme.spacingMd) * Config.uiScale)
                     spacing: Math.round(Theme.spacingSm * Config.uiScale)
 
                     // Sub-barra contextual: Portapapeles
@@ -1442,10 +1758,10 @@ PanelWindow {
                         Loader {
                             id: appGridLoader
                             anchors.fill: parent
-                            active: root.isActiveSurface && root.activeTab === "apps" && root.isGridLayout
+                            active: root.isActiveSurface && root.isAppsGridActive
 
                             sourceComponent: LauncherAppGrid {
-                                model: (root.activeTab === "apps" && root.isGridLayout) ? root.results : []
+                                model: root.isAppsGridActive ? root.results : []
                                 searchQuery: searchInput.text
                                 categoryId: root.activeCategory
                                 selectedIndex: root.selectedIndex
@@ -1467,10 +1783,10 @@ PanelWindow {
                         Loader {
                             id: appListLoader
                             anchors.fill: parent
-                            active: root.isActiveSurface && root.activeTab === "apps" && !root.isGridLayout
+                            active: root.isActiveSurface && root.isAppsListActive
 
                             sourceComponent: LauncherAppList {
-                                model: (root.activeTab === "apps" && !root.isGridLayout) ? root.results : []
+                                model: root.isAppsListActive ? root.results : []
                                 selectedIndex: root.selectedIndex
                                 showHiddenApps: root.showHiddenApps
                                 onIndexHovered: function(idx) { root.selectedIndex = idx; }
@@ -1485,6 +1801,33 @@ PanelWindow {
                                 }
                                 onContextMenuRequested: function(item, lx, ly) {
                                     const pt = appListLoader.mapToItem(stage, lx, ly);
+                                    root.openContextMenu(item, pt.x, pt.y);
+                                }
+                                onToggleShowHiddenRequested: {
+                                    root.showHiddenApps = !root.showHiddenApps;
+                                    searchInput.forceActiveFocus();
+                                }
+                            }
+                        }
+
+                        // 2b) Apps — Modo KDE (esquina inferior izquierda estilo Kickoff)
+                        Loader {
+                            id: kdeAppListLoader
+                            anchors.fill: parent
+                            active: root.isActiveSurface && root.isKdeAppsActive
+
+                            sourceComponent: LauncherKdeAppList {
+                                model: root.isKdeAppsActive ? root.results : []
+                                selectedIndex: root.selectedIndex
+                                categoryId: root.activeCategory
+                                kdeSection: root.kdeSection
+                                searchQuery: searchInput.text
+                                showHiddenApps: root.showHiddenApps
+                                onIndexHovered: function(idx) { root.selectedIndex = idx; }
+                                onItemActivated: function(item) { root.activateItem(item); }
+                                onCategorySelected: function(catId) { root.setCategory(catId); }
+                                onContextMenuRequested: function(item, lx, ly) {
+                                    const pt = kdeAppListLoader.mapToItem(stage, lx, ly);
                                     root.openContextMenu(item, pt.x, pt.y);
                                 }
                                 onToggleShowHiddenRequested: {
@@ -1541,7 +1884,9 @@ PanelWindow {
                         // Estado vacío contextual
                         Text {
                             anchors.centerIn: parent
-                            visible: root.results.length === 0 && !(root.activeTab === "wallpapers" && WallpaperPickerService.scanning)
+                            visible: !root.isKdeAppsActive
+                                && root.results.length === 0
+                                && !(root.activeTab === "wallpapers" && WallpaperPickerService.scanning)
                             horizontalAlignment: Text.AlignHCenter
                             renderType: Text.NativeRendering
                             color: Theme.textMuted
@@ -1636,6 +1981,284 @@ PanelWindow {
                     }
                 }
             }
+
+            // =================================================================
+            // BARRA INFERIOR DISCRETA (solo en modo "kde" estilo Kickoff)
+            // =================================================================
+            Rectangle {
+                visible: root.isKdeStyle
+                Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.preferredHeight: Theme.borderWidth
+                Layout.maximumHeight: Theme.borderWidth
+                implicitHeight: Theme.borderWidth
+                color: Theme.launcherDivider
+            }
+
+            Rectangle {
+                readonly property int footerH: Math.round(Theme.launcherKdeFooterHeight * Config.uiScale)
+                visible: root.isKdeStyle
+                Layout.fillWidth: true
+                Layout.fillHeight: false
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: footerH
+                Layout.maximumHeight: footerH
+                implicitHeight: footerH
+                color: Theme.launcherKdeFooterBg
+                clip: true
+
+                // Vista normal: perfil + acciones rápidas de sesión/energía
+                RowLayout {
+                    visible: root.pendingPowerAction.length === 0
+                    anchors.fill: parent
+                    anchors.leftMargin: Math.round(Theme.launcherKdePadding * Config.uiScale)
+                    anchors.rightMargin: Math.round(Theme.launcherKdePadding * Config.uiScale)
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                    Rectangle {
+                        readonly property int avSize: Math.round(Theme.launcherKdeAvatarSize * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.preferredWidth: avSize
+                        Layout.preferredHeight: avSize
+                        implicitWidth: avSize
+                        implicitHeight: avSize
+                        radius: Theme.radiusPill
+                        color: Theme.accentSubtle
+                        border.width: Theme.borderWidth
+                        border.color: Theme.accentBorder
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: SystemService.profileInitialsText
+                            renderType: Text.NativeRendering
+                            color: Theme.surfaceAccent
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: SystemService.effectiveProfileName
+                        renderType: Text.NativeRendering
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        visible: root.hoveredPowerLabel.length > 0
+                        Layout.fillWidth: false
+                        text: root.hoveredPowerLabel
+                        renderType: Text.NativeRendering
+                        color: Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                    }
+
+                    // Bloquear
+                    Rectangle {
+                        readonly property int btnSz: Math.round(Theme.launcherKdePowerBtnSize * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.preferredWidth: btnSz
+                        Layout.preferredHeight: btnSz
+                        implicitWidth: btnSz
+                        implicitHeight: btnSz
+                        radius: Theme.radiusSm
+                        color: lockBtnMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent
+                        border.width: Theme.borderWidth
+                        border.color: lockBtnMouse.containsMouse ? Theme.launcherChipBorder : Theme.transparent
+
+                        LauncherGlyph {
+                            anchors.centerIn: parent
+                            name: "lock"
+                            size: Math.round(Theme.launcherKdePowerIconSize * Config.uiScale)
+                            strokeColor: lockBtnMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            id: lockBtnMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.hoveredPowerLabel = "Bloquear"
+                            onExited: {
+                                if (root.hoveredPowerLabel === "Bloquear")
+                                    root.hoveredPowerLabel = "";
+                            }
+                            onClicked: root.triggerPowerAction("lock")
+                        }
+                    }
+
+                    // Reiniciar
+                    Rectangle {
+                        readonly property int btnSz: Math.round(Theme.launcherKdePowerBtnSize * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.preferredWidth: btnSz
+                        Layout.preferredHeight: btnSz
+                        implicitWidth: btnSz
+                        implicitHeight: btnSz
+                        radius: Theme.radiusSm
+                        color: rebootBtnMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.transparent
+                        border.width: Theme.borderWidth
+                        border.color: rebootBtnMouse.containsMouse ? Theme.launcherChipBorder : Theme.transparent
+
+                        LauncherGlyph {
+                            anchors.centerIn: parent
+                            name: "reboot"
+                            size: Math.round(Theme.launcherKdePowerIconSize * Config.uiScale)
+                            strokeColor: rebootBtnMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            id: rebootBtnMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.hoveredPowerLabel = "Reiniciar"
+                            onExited: {
+                                if (root.hoveredPowerLabel === "Reiniciar")
+                                    root.hoveredPowerLabel = "";
+                            }
+                            onClicked: root.triggerPowerAction("reboot")
+                        }
+                    }
+
+                    // Apagar
+                    Rectangle {
+                        readonly property int btnSz: Math.round(Theme.launcherKdePowerBtnSize * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.preferredWidth: btnSz
+                        Layout.preferredHeight: btnSz
+                        implicitWidth: btnSz
+                        implicitHeight: btnSz
+                        radius: Theme.radiusSm
+                        color: powerBtnMouse.containsMouse ? Theme.dangerSurface : Theme.transparent
+                        border.width: Theme.borderWidth
+                        border.color: powerBtnMouse.containsMouse ? Theme.dangerBorder : Theme.transparent
+
+                        LauncherGlyph {
+                            anchors.centerIn: parent
+                            name: "power"
+                            size: Math.round(Theme.launcherKdePowerIconSize * Config.uiScale)
+                            strokeColor: powerBtnMouse.containsMouse ? Theme.danger : Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            id: powerBtnMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.hoveredPowerLabel = "Apagar"
+                            onExited: {
+                                if (root.hoveredPowerLabel === "Apagar")
+                                    root.hoveredPowerLabel = "";
+                            }
+                            onClicked: root.triggerPowerAction("poweroff")
+                        }
+                    }
+                }
+
+                // Confirmación inline de reinicio o apagado
+                RowLayout {
+                    visible: root.pendingPowerAction.length > 0
+                    anchors.fill: parent
+                    anchors.leftMargin: Math.round(Theme.launcherKdePadding * Config.uiScale)
+                    anchors.rightMargin: Math.round(Theme.launcherKdePadding * Config.uiScale)
+                    spacing: Math.round(Theme.spacingSm * Config.uiScale)
+
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: root.pendingPowerAction === "reboot"
+                            ? "¿Confirmar reinicio?"
+                            : "¿Confirmar apagado?"
+                        renderType: Text.NativeRendering
+                        color: Theme.danger
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Math.round(Theme.fontSizeSm * Config.uiScale)
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+
+                    Rectangle {
+                        readonly property int pillH: Math.round(28 * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.preferredHeight: pillH
+                        Layout.maximumHeight: pillH
+                        implicitHeight: pillH
+                        implicitWidth: Math.round(pwrCancelLabel.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                        radius: Theme.radiusSm
+                        color: pwrCancelMouse.containsMouse ? Theme.launcherTileHoverBg : Theme.launcherChipBg
+                        border.width: Theme.borderWidth
+                        border.color: Theme.launcherChipBorder
+
+                        Text {
+                            id: pwrCancelLabel
+                            anchors.centerIn: parent
+                            text: "Cancelar"
+                            renderType: Text.NativeRendering
+                            color: Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.Medium
+                        }
+
+                        MouseArea {
+                            id: pwrCancelMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.pendingPowerAction = "";
+                                searchInput.forceActiveFocus();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        readonly property int pillH: Math.round(28 * Config.uiScale)
+                        Layout.fillWidth: false
+                        Layout.fillHeight: false
+                        Layout.preferredHeight: pillH
+                        Layout.maximumHeight: pillH
+                        implicitHeight: pillH
+                        implicitWidth: Math.round(pwrConfirmLabel.implicitWidth + Math.round(Theme.spacingMd * 2 * Config.uiScale))
+                        radius: Theme.radiusSm
+                        color: pwrConfirmMouse.containsMouse ? Theme.danger : Theme.dangerSurface
+                        border.width: Theme.borderWidth
+                        border.color: Theme.dangerBorder
+
+                        Text {
+                            id: pwrConfirmLabel
+                            anchors.centerIn: parent
+                            text: "Confirmar"
+                            renderType: Text.NativeRendering
+                            color: pwrConfirmMouse.containsMouse ? Theme.background : Theme.danger
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            id: pwrConfirmMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.triggerPowerAction(root.pendingPowerAction)
+                        }
+                    }
+                }
+            }
         }
 
         // =================================================================
@@ -1673,7 +2296,9 @@ PanelWindow {
             visible: root.activeNotice.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Math.round(Theme.spacingLg * Config.uiScale)
+            anchors.bottomMargin: root.isKdeStyle
+                ? Math.round((Theme.launcherKdeFooterHeight + Theme.spacingMd) * Config.uiScale)
+                : Math.round(Theme.spacingLg * Config.uiScale)
             implicitHeight: noticeH
             implicitWidth: Math.round(noticeRow.implicitWidth + Math.round(Theme.spacingLg * 2 * Config.uiScale))
             height: noticeH

@@ -235,6 +235,39 @@ Canvas {
             ctx.stroke();
             break;
 
+        case "lock":
+            ctx.beginPath();
+            ctx.roundedRect(3.2, 7.2, 9.6, 6.6, 1.6, 1.6);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8.0, 6.2, 2.8, Math.PI, 0, false);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8.0, 10.4, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+
+        case "reboot":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.0, 5.0, -Math.PI * 0.65, Math.PI * 1.05);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(5.6, 2.6);
+            ctx.lineTo(5.3, 5.6);
+            ctx.lineTo(8.3, 5.2);
+            ctx.stroke();
+            break;
+
+        case "power":
+            ctx.beginPath();
+            ctx.arc(8.0, 8.6, 5.0, -Math.PI * 0.28, Math.PI * 1.28);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8.0, 2.2);
+            ctx.lineTo(8.0, 7.6);
+            ctx.stroke();
+            break;
+
         // Glifos del rail vertical de categorías
         case "cat_internet":
             ctx.beginPath();

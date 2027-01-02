@@ -22,6 +22,11 @@ PanelWindow {
     property string _pickedAvatarPath: ""
     property bool pickingBackupDialog: false
     property string _pickedBackupPath: ""
+    property bool pickingWallpaperDir: false
+    property string _pickingWallpaperKind: ""
+    property string _pickedWallpaperDir: ""
+    property string wallpaperDirStatusText: ""
+    property bool wallpaperDirStatusError: false
     property string backupStatusText: ""
     property bool backupStatusError: false
     property bool confirmingReset: false
@@ -153,12 +158,12 @@ PanelWindow {
     }
 
     function addWallpaperDirectory(rawDir) {
-        const trimmed = String(rawDir || "").trim();
-        if (trimmed.length === 0)
+        const cleaned = Config.normalizeWallpaperDirectory(rawDir);
+        if (cleaned.length === 0)
             return;
         const next = (Config.wallpaperDirectories || []).slice();
-        if (next.indexOf(trimmed) === -1)
-            next.push(trimmed);
+        if (next.indexOf(cleaned) === -1)
+            next.push(cleaned);
         Config.setWallpaperDirectories(next);
         wallpaperDirInput.text = "";
         if (Config.enableWallpaperPicker)
@@ -175,6 +180,50 @@ PanelWindow {
         Config.setWallpaperDirectories(next);
         if (Config.enableWallpaperPicker)
             WallpaperPickerService.refresh();
+    }
+
+    function showWallpaperDirStatus(isError, message) {
+        root.wallpaperDirStatusError = Boolean(isError);
+        root.wallpaperDirStatusText = String(message || "");
+        wallpaperDirStatusTimer.restart();
+    }
+
+    function openWallpaperDirPicker(kind) {
+        if (wallpaperDirPickerProcess.running || root.pickingWallpaperDir || root.pickingAvatar || root.pickingBackupDialog)
+            return;
+        const targetKind = kind === "video" ? "video" : "image";
+        const currentDir = targetKind === "video"
+            ? Config.wallpaperVideoDir
+            : Config.wallpaperImageDir;
+        const title = targetKind === "video"
+            ? "Elegir carpeta de fondos animados"
+            : "Elegir carpeta de fondos de imagen";
+        root._pickingWallpaperKind = targetKind;
+        root._pickedWallpaperDir = "";
+        root.activeCategory = "integrations";
+        root.pickingWallpaperDir = true;
+        wallpaperDirPickerProcess.command = [
+            "/usr/bin/sh", "-c",
+            "cand=\"$1\"; kind=\"$2\"; title=\"$3\"; "
+            + "case \"$cand\" in file://*) cand=\"${cand#file://}\" ;; esac; "
+            + "case \"$cand\" in \"~\") cand=\"$HOME\" ;; \"~/\"*) cand=\"$HOME/${cand#~/}\" ;; esac; "
+            + "if [ -n \"$cand\" ] && [ -d \"$cand\" ]; then dir=\"$cand\"; "
+            + "elif [ \"$kind\" = \"video\" ] && [ -d \"$HOME/Vídeos/fondos animados\" ]; then dir=\"$HOME/Vídeos/fondos animados\"; "
+            + "elif [ \"$kind\" = \"video\" ] && [ -d \"$HOME/Vídeos\" ]; then dir=\"$HOME/Vídeos\"; "
+            + "elif [ \"$kind\" = \"video\" ] && [ -d \"$HOME/Videos\" ]; then dir=\"$HOME/Videos\"; "
+            + "elif [ -d \"$HOME/Imágenes\" ]; then dir=\"$HOME/Imágenes\"; "
+            + "elif [ -d \"$HOME/Pictures\" ]; then dir=\"$HOME/Pictures\"; "
+            + "else dir=\"$HOME\"; fi; "
+            + "exec kdialog --getexistingdirectory \"$dir\" --title \"$title\"",
+            "--",
+            String(currentDir || ""),
+            targetKind,
+            title
+        ];
+        Qt.callLater(function() {
+            if (root.pickingWallpaperDir && !wallpaperDirPickerProcess.running)
+                wallpaperDirPickerProcess.running = true;
+        });
     }
 
     function applyResetDefaults() {
@@ -237,6 +286,16 @@ PanelWindow {
         onTriggered: {
             root.backupStatusText = "";
             root.backupStatusError = false;
+        }
+    }
+
+    Timer {
+        id: wallpaperDirStatusTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            root.wallpaperDirStatusText = "";
+            root.wallpaperDirStatusError = false;
         }
     }
 
@@ -336,8 +395,59 @@ PanelWindow {
         }
     }
 
+    Process {
+        id: wallpaperDirPickerProcess
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = String(this.text || "").split(/\r?\n/);
+                let picked = "";
+                for (let i = 0; i < lines.length; i++) {
+                    const candidate = lines[i].trim();
+                    if (candidate.length > 0) {
+                        picked = candidate;
+                        break;
+                    }
+                }
+                root._pickedWallpaperDir = picked;
+            }
+        }
+        onExited: function(exitCode) {
+            const pickedRaw = root._pickedWallpaperDir;
+            const kind = root._pickingWallpaperKind;
+            root._pickedWallpaperDir = "";
+            root._pickingWallpaperKind = "";
+            root.pickingWallpaperDir = false;
+            if (exitCode === 0 && pickedRaw.length > 0) {
+                const cleanPath = Config.normalizeWallpaperDirectory(pickedRaw);
+                if (cleanPath.length > 0) {
+                    const saved = kind === "video"
+                        ? Config.setWallpaperVideoDir(cleanPath)
+                        : Config.setWallpaperImageDir(cleanPath);
+                    if (saved) {
+                        if (Config.enableWallpaperPicker)
+                            WallpaperPickerService.refresh();
+                        root.showWallpaperDirStatus(
+                            false,
+                            (kind === "video" ? "Carpeta de fondos animados aplicada: " : "Carpeta de fondos de imagen aplicada: ") + cleanPath
+                        );
+                    } else {
+                        root.showWallpaperDirStatus(true, "La carpeta seleccionada no es válida.");
+                    }
+                } else {
+                    root.showWallpaperDirStatus(true, "La carpeta seleccionada no es válida.");
+                }
+            }
+            root.activeCategory = "integrations";
+            if (root.open) {
+                Qt.callLater(function() {
+                    card.forceActiveFocus();
+                });
+            }
+        }
+    }
+
     screen: root.effectiveScreen
-    visible: root.effectiveScreen !== null && !root.pickingAvatar && !root.pickingBackupDialog && (root.open || root.openProgress > 0.001)
+    visible: root.effectiveScreen !== null && !root.pickingAvatar && !root.pickingBackupDialog && !root.pickingWallpaperDir && (root.open || root.openProgress > 0.001)
     color: Theme.transparent
     exclusionMode: ExclusionMode.Ignore
 
@@ -350,7 +460,7 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mi-shell-settings"
-    WlrLayershell.keyboardFocus: (root.open && !root.pickingAvatar && !root.pickingBackupDialog) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.open && !root.pickingAvatar && !root.pickingBackupDialog && !root.pickingWallpaperDir) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     onRequestedCategoryChanged: {
         if (root.open && root.requestedCategory.length > 0)
@@ -1439,7 +1549,6 @@ PanelWindow {
                                     SettingsRow {
                                         title: "Estilo del Launcher"
                                         description: "Alterná entre cuadrícula de iconos o lista con panel de detalle (también desde Ajustes rápidos)"
-                                        showDivider: false
 
                                         SettingsSegmented {
                                             model: [
@@ -1448,6 +1557,23 @@ PanelWindow {
                                             ]
                                             currentValue: Config.launcherLayout
                                             onOptionSelected: function(val) { Config.setLauncherLayout(val); }
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        title: "Estilo del menú de aplicaciones"
+                                        description: "Mostrá el Launcher centrado o anclado en la esquina inferior izquierda estilo KDE"
+                                        stackContent: true
+                                        hoverable: false
+                                        showDivider: false
+
+                                        SettingsSegmented {
+                                            model: [
+                                                { label: "Centrado", value: "center" },
+                                                { label: "Esquina inferior izquierda (estilo KDE)", value: "kde" }
+                                            ]
+                                            currentValue: Config.launcherStyle
+                                            onOptionSelected: function(val) { Config.setLauncherStyle(val); }
                                         }
                                     }
                                 }
@@ -2239,6 +2365,57 @@ PanelWindow {
                                             checked: Config.enableWallpaperPicker
                                             onToggled: function(nextValue) { Config.setEnableWallpaperPicker(nextValue); }
                                         }
+                                    }
+
+                                    SettingsRow {
+                                        visible: Config.enableWallpaperPicker
+                                        title: "Carpeta de fondos de imagen"
+                                        description: Config.wallpaperImageDir.length > 0
+                                            ? Config.wallpaperImageDir
+                                            : "Sin carpeta asignada"
+                                        descriptionMono: Config.wallpaperImageDir.length > 0
+
+                                        SettingsButton {
+                                            iconName: "folder"
+                                            text: (wallpaperDirPickerProcess.running && root._pickingWallpaperKind === "image")
+                                                ? "Abriendo..."
+                                                : "Elegir carpeta"
+                                            busy: root.pickingWallpaperDir
+                                            onClicked: root.openWallpaperDirPicker("image")
+                                        }
+                                    }
+
+                                    SettingsRow {
+                                        visible: Config.enableWallpaperPicker
+                                        title: "Carpeta de fondos animados"
+                                        description: Config.wallpaperVideoDir.length > 0
+                                            ? Config.wallpaperVideoDir
+                                            : "Sin carpeta asignada"
+                                        descriptionMono: Config.wallpaperVideoDir.length > 0
+
+                                        SettingsButton {
+                                            iconName: "folder"
+                                            text: (wallpaperDirPickerProcess.running && root._pickingWallpaperKind === "video")
+                                                ? "Abriendo..."
+                                                : "Elegir carpeta"
+                                            busy: root.pickingWallpaperDir
+                                            onClicked: root.openWallpaperDirPicker("video")
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: Config.enableWallpaperPicker && root.wallpaperDirStatusText.length > 0
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                                        Layout.rightMargin: Math.round(Theme.spacingLg * Config.uiScale)
+                                        Layout.topMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                        Layout.bottomMargin: Math.round(Theme.spacingXs * Config.uiScale)
+                                        wrapMode: Text.WordWrap
+                                        text: root.wallpaperDirStatusText
+                                        renderType: Text.NativeRendering
+                                        color: root.wallpaperDirStatusError ? Theme.danger : Theme.surfaceAccent
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Math.round(Theme.fontSizeXs * Config.uiScale)
                                     }
 
                                     SettingsRow {
