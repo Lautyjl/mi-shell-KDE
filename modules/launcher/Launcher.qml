@@ -370,7 +370,7 @@ PanelWindow {
             target: root
             property: "kdeOpacityProgress"
             to: 0.0
-            easing.type: Easing.InCubic
+            easing.type: Easing.InQuad
         }
 
         onFinished: {
@@ -487,7 +487,7 @@ PanelWindow {
         kdeCloseSlideAnim.duration = Math.max(1, Math.round(Theme.launcherKdeCloseAnimMs * root.kdeSlideProgress));
         kdeCloseOpacityAnim.from = root.kdeOpacityProgress;
         kdeCloseOpacityAnim.to = 0.0;
-        kdeCloseOpacityAnim.duration = Math.max(1, Math.round(Theme.launcherKdeCloseAnimMs * root.kdeOpacityProgress));
+        kdeCloseOpacityAnim.duration = Math.max(1, Math.round(Theme.launcherKdeCloseOpacityMs * root.kdeOpacityProgress));
         kdeCloseAnim.start();
     }
 
@@ -640,6 +640,8 @@ PanelWindow {
     }
 
     function close() {
+        if (root.isKdeStyle && !root.open && root._kdeClosing)
+            return;
         emojiCloseTimer.stop();
         wallpaperNoticeTimer.stop();
         root.closeContextMenu();
@@ -892,61 +894,69 @@ PanelWindow {
             : root.height
         clip: root.isKdeStyle
 
-        // Doble sombra / halo discreto exterior para profundidad flotante limpia
-        Rectangle {
-            x: Math.round(stage.x - Math.round(14 * Config.uiScale))
-            y: Math.round(stage.y - Math.round(8 * Config.uiScale))
-            width: Math.round(stage.width + Math.round(28 * Config.uiScale))
-            height: Math.round(stage.height + Math.round(24 * Config.uiScale))
-            radius: Math.round(stage.radius + Math.round(12 * Config.uiScale))
-            color: Theme.launcherShadowOuter
-            opacity: root.visualOpacity
-            scale: stage.scale
-            transformOrigin: stage.transformOrigin
-            transform: Translate {
-                y: root.stageSlideY
-            }
-        }
+        // Bloque compuesto (sombras + tarjeta): en modo "kde" se aplica una sola opacidad con textura temporal
+        Item {
+            id: cardComposite
+            readonly property int padL: Math.round(14 * Config.uiScale)
+            readonly property int padT: Math.round(8 * Config.uiScale)
+            readonly property int padW: Math.round(28 * Config.uiScale)
+            readonly property int padH: Math.round(24 * Config.uiScale)
+            readonly property int cardW: root.isKdeStyle ? root.kdeCardWidth : root.cardWidth
+            readonly property int cardH: root.isKdeStyle ? root.kdeCardHeight : root.cardHeight
 
-        Rectangle {
-            x: Math.round(stage.x - Math.round(5 * Config.uiScale))
-            y: Math.round(stage.y - Math.round(2 * Config.uiScale))
-            width: Math.round(stage.width + Math.round(10 * Config.uiScale))
-            height: Math.round(stage.height + Math.round(8 * Config.uiScale))
-            radius: Math.round(stage.radius + Math.round(4 * Config.uiScale))
-            color: Theme.launcherShadowInner
-            opacity: root.visualOpacity
-            scale: stage.scale
-            transformOrigin: stage.transformOrigin
-            transform: Translate {
-                y: root.stageSlideY
-            }
-        }
-
-        // Tarjeta flotante: centrada ("center", 880×560) o esquina inferior izquierda estilo KDE ("kde", 640×520)
-        Rectangle {
-            id: stage
-            width: root.isKdeStyle ? root.kdeCardWidth : root.cardWidth
-            height: root.isKdeStyle ? root.kdeCardHeight : root.cardHeight
-            x: root.isKdeStyle
+            x: (root.isKdeStyle
                 ? root.kdeMarginLeft
-                : Math.round((stageLayer.width - width) / 2)
-            y: root.isKdeStyle
-                ? Math.max(root._kdeGapBottom, Math.round(stageLayer.height - root._kdeGapBottom - height))
-                : Math.round((stageLayer.height - height) / 2)
-            radius: root.isKdeStyle
-                ? Math.round(Theme.launcherKdeRadius * Config.uiScale)
-                : Math.round(Theme.launcherCardRadius * Config.uiScale)
-            color: Theme.launcherCardBg
-            border.width: Theme.borderWidth
-            border.color: Theme.launcherCardBorder
-            clip: true
-            opacity: root.visualOpacity
+                : Math.round((stageLayer.width - cardW) / 2)) - padL
+            y: (root.isKdeStyle
+                ? Math.max(root._kdeGapBottom, Math.round(stageLayer.height - root._kdeGapBottom - cardH))
+                : Math.round((stageLayer.height - cardH) / 2)) - padT
+            width: cardW + padW
+            height: cardH + padH
+            opacity: root.isKdeStyle ? root.kdeOpacityProgress : 1.0
             scale: root.visualScale
             transformOrigin: root.isKdeStyle ? Item.Bottom : Item.Center
             transform: Translate {
                 y: root.stageSlideY
             }
+            layer.enabled: root.isKdeStyle && (kdeOpenAnim.running || kdeCloseAnim.running)
+            layer.smooth: true
+
+            // Doble sombra / halo discreto exterior (en modo "kde" sin opacidad duplicada ni traslucidez al cerrar)
+            Rectangle {
+                x: 0
+                y: 0
+                width: cardComposite.width
+                height: cardComposite.height
+                radius: Math.round(stage.radius + Math.round(12 * Config.uiScale))
+                color: Theme.launcherShadowOuter
+                opacity: root.isKdeStyle ? (root._kdeClosing ? 0.0 : 1.0) : root.openProgress
+            }
+
+            Rectangle {
+                x: Math.round(9 * Config.uiScale)
+                y: Math.round(6 * Config.uiScale)
+                width: Math.round(stage.width + Math.round(10 * Config.uiScale))
+                height: Math.round(stage.height + Math.round(8 * Config.uiScale))
+                radius: Math.round(stage.radius + Math.round(4 * Config.uiScale))
+                color: Theme.launcherShadowInner
+                opacity: root.isKdeStyle ? (root._kdeClosing ? 0.0 : 1.0) : root.openProgress
+            }
+
+            // Tarjeta flotante: centrada ("center", 880×560) o esquina inferior izquierda estilo KDE ("kde", 640×520)
+            Rectangle {
+                id: stage
+                x: cardComposite.padL
+                y: cardComposite.padT
+                width: cardComposite.cardW
+                height: cardComposite.cardH
+                radius: root.isKdeStyle
+                    ? Math.round(Theme.launcherKdeRadius * Config.uiScale)
+                    : Math.round(Theme.launcherCardRadius * Config.uiScale)
+                color: Theme.launcherCardBg
+                border.width: Theme.borderWidth
+                border.color: Theme.launcherCardBorder
+                clip: true
+                opacity: root.isKdeStyle ? 1.0 : root.openProgress
 
         // Absorbe clics dentro de la tarjeta para evitar click-away accidental
         MouseArea {
@@ -2726,6 +2736,7 @@ PanelWindow {
                 }
             }
         }
+    }
     }
     }
 }

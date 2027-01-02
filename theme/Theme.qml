@@ -339,11 +339,18 @@ Singleton {
         if (Config.animationPreset === "none")
             return 0;
         if (Config.animationPreset === "snappy")
-            return 125;
-        return 150;
+            return 120;
+        return 140;
     }
-    readonly property int launcherKdeOpenDelayMs: animationsEnabled ? 24 : 0
-    readonly property real launcherKdeSlideRatio: 0.22
+    readonly property int launcherKdeCloseOpacityMs: {
+        if (Config.animationPreset === "none")
+            return 0;
+        if (Config.animationPreset === "snappy")
+            return 75;
+        return 90;
+    }
+    readonly property int launcherKdeOpenDelayMs: animationsEnabled ? 36 : 0
+    readonly property real launcherKdeSlideRatio: 0.35
     readonly property real launcherKdeStartScale: 0.985
     readonly property int launcherKdeShadowPad: 24
     readonly property int dockButtonSize: 46
