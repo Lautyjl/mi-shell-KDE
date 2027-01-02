@@ -295,6 +295,22 @@ Canvas {
             ctx.stroke();
             break;
 
+        case "folder":
+            ctx.beginPath();
+            ctx.moveTo(2.0, 4.4);
+            ctx.quadraticCurveTo(2.0, 3.0, 3.4, 3.0);
+            ctx.lineTo(6.4, 3.0);
+            ctx.lineTo(8.0, 4.8);
+            ctx.lineTo(12.6, 4.8);
+            ctx.quadraticCurveTo(14.0, 4.8, 14.0, 6.2);
+            ctx.lineTo(14.0, 11.6);
+            ctx.quadraticCurveTo(14.0, 13.0, 12.6, 13.0);
+            ctx.lineTo(3.4, 13.0);
+            ctx.quadraticCurveTo(2.0, 13.0, 2.0, 11.6);
+            ctx.closePath();
+            ctx.stroke();
+            break;
+
         case "palette":
             ctx.beginPath();
             ctx.arc(8.0, 8.0, 5.8, Math.PI * 0.36, Math.PI * 1.94, false);
