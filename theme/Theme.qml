@@ -319,6 +319,33 @@ Singleton {
     readonly property int launcherKdePowerIconSize: 14
     readonly property color launcherKdeSidebarBg: Qt.rgba(background.r, background.g, background.b, 0.28)
     readonly property color launcherKdeFooterBg: Qt.rgba(background.r, background.g, background.b, 0.36)
+
+    // Animación estilo Windows 11 para Launcher en modo "kde" (emerger desde la barra/borde inferior)
+    readonly property int launcherKdeOpenSlideMs: {
+        if (Config.animationPreset === "none")
+            return 0;
+        if (Config.animationPreset === "snappy")
+            return 190;
+        return 240;
+    }
+    readonly property int launcherKdeOpenOpacityMs: {
+        if (Config.animationPreset === "none")
+            return 0;
+        if (Config.animationPreset === "snappy")
+            return 100;
+        return 120;
+    }
+    readonly property int launcherKdeCloseAnimMs: {
+        if (Config.animationPreset === "none")
+            return 0;
+        if (Config.animationPreset === "snappy")
+            return 125;
+        return 150;
+    }
+    readonly property int launcherKdeOpenDelayMs: animationsEnabled ? 24 : 0
+    readonly property real launcherKdeSlideRatio: 0.22
+    readonly property real launcherKdeStartScale: 0.985
+    readonly property int launcherKdeShadowPad: 24
     readonly property int dockButtonSize: 46
     readonly property int dockIconSize: 34
     readonly property int dockPadding: 6

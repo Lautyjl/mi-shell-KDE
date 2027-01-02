@@ -17,14 +17,36 @@ PanelWindow {
     property bool open: false
     property real openProgress: root.open ? 1.0 : 0.0
 
+    // Estado explícito de animación estilo Windows 11 para modo "kde"
+    property real kdeSlideProgress: 0.0
+    property real kdeOpacityProgress: 0.0
+    property bool _kdeClosing: false
+    property bool _kdeWaitingFirstFrame: false
+
     readonly property bool isGridLayout: Config.launcherLayout === "grid"
     readonly property bool isKdeStyle: Config.launcherStyle === "kde"
-    readonly property bool isActiveSurface: root.open || root.openProgress > 0.001
+    readonly property bool isActiveSurface: root.isKdeStyle
+        ? (root.open || root._kdeWaitingFirstFrame || root._kdeClosing || root.kdeSlideProgress > 0.001 || root.kdeOpacityProgress > 0.001)
+        : (root.open || root.openProgress > 0.001)
     readonly property bool isAppsGridActive: !root.isKdeStyle && root.activeTab === "apps" && root.isGridLayout
     readonly property bool isAppsListActive: !root.isKdeStyle && root.activeTab === "apps" && !root.isGridLayout
     readonly property bool isKdeAppsActive: root.isKdeStyle && root.activeTab === "apps"
 
+    readonly property real visualOpacity: root.isKdeStyle ? root.kdeOpacityProgress : root.openProgress
+    readonly property real visualScale: Theme.animationsEnabled
+        ? (root.isKdeStyle
+            ? (Theme.launcherKdeStartScale + (1.0 - Theme.launcherKdeStartScale) * root.kdeSlideProgress)
+            : (0.975 + 0.025 * root.openProgress))
+        : 1.0
+    readonly property int kdeSlideDistance: Math.round(root.kdeCardHeight * Theme.launcherKdeSlideRatio)
+    readonly property int stageSlideY: Theme.animationsEnabled
+        ? (root.isKdeStyle
+            ? Math.round((1.0 - root.kdeSlideProgress) * root.kdeSlideDistance)
+            : Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale))
+        : 0
+
     Behavior on openProgress {
+        enabled: !root.isKdeStyle
         NumberAnimation {
             duration: root.open ? Theme.launcherOpenAnimMs : Theme.launcherCloseAnimMs
             easing.type: Easing.OutCubic
@@ -175,9 +197,12 @@ PanelWindow {
     readonly property int _dockLeftFootprint: (Config.enableDock && Config.dockPosition === "left" && !Config.dockAutoHide)
         ? Math.round((Theme.dockMarginSide + Theme.dockButtonSize + Theme.dockPadding * 2) * Config.uiScale)
         : 0
+    readonly property int _kdeBarDockBottom: Math.max(root._barBottomOffset, root._dockBottomFootprint)
+    readonly property int _kdeGapBottom: Math.round(Theme.launcherKdeMarginBottom * Config.uiScale)
+    readonly property int _kdeShadowPad: Math.round(Theme.launcherKdeShadowPad * Config.uiScale)
     readonly property int kdeMarginLeft: Math.round(Theme.launcherKdeMarginLeft * Config.uiScale) + root._dockLeftFootprint
-    readonly property int kdeMarginBottom: Math.max(root._barBottomOffset, root._dockBottomFootprint) + Math.round(Theme.launcherKdeMarginBottom * Config.uiScale)
-    readonly property int kdeMarginTop: root._barTopOffset + Math.round(Theme.launcherKdeMarginBottom * Config.uiScale)
+    readonly property int kdeMarginBottom: root._kdeBarDockBottom + root._kdeGapBottom
+    readonly property int kdeMarginTop: root._barTopOffset + root._kdeGapBottom
 
     readonly property int kdeCardWidth: Math.min(
         Math.round(Theme.launcherKdeWidth * Config.uiScale),
@@ -230,6 +255,7 @@ PanelWindow {
             root.hoveredPowerLabel = "";
             root.pendingPowerAction = "";
             root.selectedIndex = 0;
+            root._syncKdeAnimToOpenState();
             if (root.open) {
                 Qt.callLater(function() {
                     root._resetScrollPositions();
@@ -286,6 +312,183 @@ PanelWindow {
         onTriggered: {
             root.wallpaperNotice = "";
         }
+    }
+
+    // Espera 1 frame tras mapear PanelWindow en Wayland para que el inicio 0 → 1 siempre se anime
+    Timer {
+        id: kdeStartAnimTimer
+        interval: Math.max(1, Theme.launcherKdeOpenDelayMs)
+        repeat: false
+        onTriggered: {
+            if (!root._kdeWaitingFirstFrame || !root.open || !root.isKdeStyle) {
+                root._kdeWaitingFirstFrame = false;
+                return;
+            }
+            root._kdeWaitingFirstFrame = false;
+            if (!Theme.animationsEnabled) {
+                root.kdeSlideProgress = 1.0;
+                root.kdeOpacityProgress = 1.0;
+                return;
+            }
+            root._startKdeOpenAnim();
+        }
+    }
+
+    ParallelAnimation {
+        id: kdeOpenAnim
+
+        NumberAnimation {
+            id: kdeOpenSlideAnim
+            target: root
+            property: "kdeSlideProgress"
+            to: 1.0
+            easing.type: Easing.OutQuint
+        }
+
+        NumberAnimation {
+            id: kdeOpenOpacityAnim
+            target: root
+            property: "kdeOpacityProgress"
+            to: 1.0
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    ParallelAnimation {
+        id: kdeCloseAnim
+
+        NumberAnimation {
+            id: kdeCloseSlideAnim
+            target: root
+            property: "kdeSlideProgress"
+            to: 0.0
+            easing.type: Easing.InCubic
+        }
+
+        NumberAnimation {
+            id: kdeCloseOpacityAnim
+            target: root
+            property: "kdeOpacityProgress"
+            to: 0.0
+            easing.type: Easing.InCubic
+        }
+
+        onFinished: {
+            if (root._kdeClosing && !root.open) {
+                root.kdeSlideProgress = 0.0;
+                root.kdeOpacityProgress = 0.0;
+                root._kdeClosing = false;
+            }
+        }
+    }
+
+    function _syncKdeAnimToOpenState() {
+        kdeStartAnimTimer.stop();
+        kdeOpenAnim.stop();
+        kdeCloseAnim.stop();
+        root._kdeWaitingFirstFrame = false;
+        root._kdeClosing = false;
+        root.kdeSlideProgress = root.open ? 1.0 : 0.0;
+        root.kdeOpacityProgress = root.open ? 1.0 : 0.0;
+    }
+
+    function _startKdeOpenAnim() {
+        kdeCloseAnim.stop();
+        kdeOpenAnim.stop();
+        const slideRemain = Math.max(0.0, 1.0 - root.kdeSlideProgress);
+        const opacityRemain = Math.max(0.0, 1.0 - root.kdeOpacityProgress);
+        if (slideRemain <= 0.001 && opacityRemain <= 0.001) {
+            root.kdeSlideProgress = 1.0;
+            root.kdeOpacityProgress = 1.0;
+            return;
+        }
+        kdeOpenSlideAnim.from = root.kdeSlideProgress;
+        kdeOpenSlideAnim.to = 1.0;
+        kdeOpenSlideAnim.duration = Math.max(1, Math.round(Theme.launcherKdeOpenSlideMs * slideRemain));
+        kdeOpenOpacityAnim.from = root.kdeOpacityProgress;
+        kdeOpenOpacityAnim.to = 1.0;
+        kdeOpenOpacityAnim.duration = Math.max(1, Math.round(Theme.launcherKdeOpenOpacityMs * opacityRemain));
+        kdeOpenAnim.start();
+    }
+
+    function _beginKdeOpen() {
+        const wasVisible = root._kdeClosing || root.kdeSlideProgress > 0.001 || root.kdeOpacityProgress > 0.001;
+        kdeCloseAnim.stop();
+        root._kdeClosing = false;
+
+        if (!Theme.animationsEnabled) {
+            kdeStartAnimTimer.stop();
+            kdeOpenAnim.stop();
+            root._kdeWaitingFirstFrame = false;
+            root.kdeSlideProgress = 1.0;
+            root.kdeOpacityProgress = 1.0;
+            root.open = true;
+            return;
+        }
+
+        if (wasVisible && root.visible) {
+            // Reversión inmediata si se reabre a mitad del cierre (sin parpadeo ni espera)
+            kdeStartAnimTimer.stop();
+            root._kdeWaitingFirstFrame = false;
+            root.open = true;
+            root._startKdeOpenAnim();
+            return;
+        }
+
+        // Superficie recién mapeada en Wayland: arrancar en 0 y animar en el siguiente frame
+        kdeOpenAnim.stop();
+        root.kdeSlideProgress = 0.0;
+        root.kdeOpacityProgress = 0.0;
+        root._kdeWaitingFirstFrame = true;
+        root.open = true;
+        kdeStartAnimTimer.restart();
+    }
+
+    function _beginKdeClose() {
+        kdeStartAnimTimer.stop();
+        kdeOpenAnim.stop();
+
+        if (!Theme.animationsEnabled) {
+            kdeCloseAnim.stop();
+            root._kdeWaitingFirstFrame = false;
+            root._kdeClosing = false;
+            root.kdeSlideProgress = 0.0;
+            root.kdeOpacityProgress = 0.0;
+            root.open = false;
+            return;
+        }
+
+        if (!root.open && root._kdeClosing)
+            return;
+
+        if (root._kdeWaitingFirstFrame && root.kdeSlideProgress <= 0.001 && root.kdeOpacityProgress <= 0.001) {
+            kdeCloseAnim.stop();
+            root._kdeWaitingFirstFrame = false;
+            root._kdeClosing = false;
+            root.open = false;
+            return;
+        }
+
+        root._kdeWaitingFirstFrame = false;
+        root.open = false;
+
+        if (root.kdeSlideProgress <= 0.001 && root.kdeOpacityProgress <= 0.001) {
+            kdeCloseAnim.stop();
+            root._kdeClosing = false;
+            root.kdeSlideProgress = 0.0;
+            root.kdeOpacityProgress = 0.0;
+            return;
+        }
+
+        root._kdeClosing = true;
+        kdeCloseAnim.stop();
+        kdeCloseSlideAnim.from = root.kdeSlideProgress;
+        kdeCloseSlideAnim.to = 0.0;
+        kdeCloseSlideAnim.duration = Math.max(1, Math.round(Theme.launcherKdeCloseAnimMs * root.kdeSlideProgress));
+        kdeCloseOpacityAnim.from = root.kdeOpacityProgress;
+        kdeCloseOpacityAnim.to = 0.0;
+        kdeCloseOpacityAnim.duration = Math.max(1, Math.round(Theme.launcherKdeCloseAnimMs * root.kdeOpacityProgress));
+        kdeCloseAnim.start();
     }
 
     function _isMetaKey(key) {
@@ -409,7 +612,10 @@ PanelWindow {
         root._metaOnlyPressed = false;
         if (searchInput)
             searchInput.text = "";
-        root.open = true;
+        if (root.isKdeStyle)
+            root._beginKdeOpen();
+        else
+            root.open = true;
         deferredRefreshTimer.restart();
         Qt.callLater(function() {
             searchInput.forceActiveFocus();
@@ -442,7 +648,10 @@ PanelWindow {
         root.pendingPowerAction = "";
         root.copiedEmojiNotice = "";
         root.wallpaperNotice = "";
-        root.open = false;
+        if (root.isKdeStyle)
+            root._beginKdeClose();
+        else
+            root.open = false;
         root.confirmClearClipboard = false;
         root._metaOnlyPressed = false;
     }
@@ -661,7 +870,7 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Theme.launcherScrimBg
-        opacity: root.openProgress
+        opacity: root.visualOpacity
 
         MouseArea {
             anchors.fill: parent
@@ -670,64 +879,74 @@ PanelWindow {
         }
     }
 
-    // Doble sombra / halo discreto exterior para profundidad flotante limpia
-    Rectangle {
-        x: Math.round(stage.x - Math.round(14 * Config.uiScale))
-        y: Math.round(stage.y - Math.round(8 * Config.uiScale))
-        width: Math.round(stage.width + Math.round(28 * Config.uiScale))
-        height: Math.round(stage.height + Math.round(24 * Config.uiScale))
-        radius: Math.round(stage.radius + Math.round(12 * Config.uiScale))
-        color: Theme.launcherShadowOuter
-        opacity: root.openProgress
-        scale: stage.scale
-        transform: Translate {
-            y: Theme.animationsEnabled
-                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
-                : 0
-        }
-    }
+    // Contenedor de recorte: en modo "kde" enmascara exactamente en el borde superior de la barra/dock
+    Item {
+        id: stageLayer
+        x: 0
+        y: root.isKdeStyle ? root._barTopOffset : 0
+        width: root.isKdeStyle
+            ? Math.min(root.width, root.kdeMarginLeft + root.kdeCardWidth + root._kdeShadowPad)
+            : root.width
+        height: root.isKdeStyle
+            ? Math.max(0, root.height - root._barTopOffset - root._kdeBarDockBottom)
+            : root.height
+        clip: root.isKdeStyle
 
-    Rectangle {
-        x: Math.round(stage.x - Math.round(5 * Config.uiScale))
-        y: Math.round(stage.y - Math.round(2 * Config.uiScale))
-        width: Math.round(stage.width + Math.round(10 * Config.uiScale))
-        height: Math.round(stage.height + Math.round(8 * Config.uiScale))
-        radius: Math.round(stage.radius + Math.round(4 * Config.uiScale))
-        color: Theme.launcherShadowInner
-        opacity: root.openProgress
-        scale: stage.scale
-        transform: Translate {
-            y: Theme.animationsEnabled
-                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
-                : 0
+        // Doble sombra / halo discreto exterior para profundidad flotante limpia
+        Rectangle {
+            x: Math.round(stage.x - Math.round(14 * Config.uiScale))
+            y: Math.round(stage.y - Math.round(8 * Config.uiScale))
+            width: Math.round(stage.width + Math.round(28 * Config.uiScale))
+            height: Math.round(stage.height + Math.round(24 * Config.uiScale))
+            radius: Math.round(stage.radius + Math.round(12 * Config.uiScale))
+            color: Theme.launcherShadowOuter
+            opacity: root.visualOpacity
+            scale: stage.scale
+            transformOrigin: stage.transformOrigin
+            transform: Translate {
+                y: root.stageSlideY
+            }
         }
-    }
 
-    // Tarjeta flotante: centrada ("center", 880×560) o esquina inferior izquierda estilo KDE ("kde", 640×520)
-    Rectangle {
-        id: stage
-        width: root.isKdeStyle ? root.kdeCardWidth : root.cardWidth
-        height: root.isKdeStyle ? root.kdeCardHeight : root.cardHeight
-        x: root.isKdeStyle
-            ? root.kdeMarginLeft
-            : Math.round((root.width - width) / 2)
-        y: root.isKdeStyle
-            ? Math.max(root.kdeMarginTop, Math.round(root.height - root.kdeMarginBottom - height))
-            : Math.round((root.height - height) / 2)
-        radius: root.isKdeStyle
-            ? Math.round(Theme.launcherKdeRadius * Config.uiScale)
-            : Math.round(Theme.launcherCardRadius * Config.uiScale)
-        color: Theme.launcherCardBg
-        border.width: Theme.borderWidth
-        border.color: Theme.launcherCardBorder
-        clip: true
-        opacity: root.openProgress
-        scale: Theme.animationsEnabled ? (0.975 + 0.025 * root.openProgress) : 1.0
-        transform: Translate {
-            y: Theme.animationsEnabled
-                ? Math.round((1.0 - root.openProgress) * Theme.animSlideOffset * Config.uiScale)
-                : 0
+        Rectangle {
+            x: Math.round(stage.x - Math.round(5 * Config.uiScale))
+            y: Math.round(stage.y - Math.round(2 * Config.uiScale))
+            width: Math.round(stage.width + Math.round(10 * Config.uiScale))
+            height: Math.round(stage.height + Math.round(8 * Config.uiScale))
+            radius: Math.round(stage.radius + Math.round(4 * Config.uiScale))
+            color: Theme.launcherShadowInner
+            opacity: root.visualOpacity
+            scale: stage.scale
+            transformOrigin: stage.transformOrigin
+            transform: Translate {
+                y: root.stageSlideY
+            }
         }
+
+        // Tarjeta flotante: centrada ("center", 880×560) o esquina inferior izquierda estilo KDE ("kde", 640×520)
+        Rectangle {
+            id: stage
+            width: root.isKdeStyle ? root.kdeCardWidth : root.cardWidth
+            height: root.isKdeStyle ? root.kdeCardHeight : root.cardHeight
+            x: root.isKdeStyle
+                ? root.kdeMarginLeft
+                : Math.round((stageLayer.width - width) / 2)
+            y: root.isKdeStyle
+                ? Math.max(root._kdeGapBottom, Math.round(stageLayer.height - root._kdeGapBottom - height))
+                : Math.round((stageLayer.height - height) / 2)
+            radius: root.isKdeStyle
+                ? Math.round(Theme.launcherKdeRadius * Config.uiScale)
+                : Math.round(Theme.launcherCardRadius * Config.uiScale)
+            color: Theme.launcherCardBg
+            border.width: Theme.borderWidth
+            border.color: Theme.launcherCardBorder
+            clip: true
+            opacity: root.visualOpacity
+            scale: root.visualScale
+            transformOrigin: root.isKdeStyle ? Item.Bottom : Item.Center
+            transform: Translate {
+                y: root.stageSlideY
+            }
 
         // Absorbe clics dentro de la tarjeta para evitar click-away accidental
         MouseArea {
@@ -2507,5 +2726,6 @@ PanelWindow {
                 }
             }
         }
+    }
     }
 }
