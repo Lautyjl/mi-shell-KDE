@@ -296,6 +296,29 @@ Singleton {
     readonly property int launcherWallpaperCardFooterHeight: 30
     readonly property int launcherWallpaperPreviewHeight: 38
     readonly property int launcherWallpaperBadgeHeight: 18
+
+    // Launcher modo "kde" (esquina inferior izquierda estilo Kickoff)
+    readonly property int launcherKdeWidth: 640
+    readonly property int launcherKdeHeight: 520
+    readonly property int launcherKdeMinWidth: 340
+    readonly property int launcherKdeMinHeight: 360
+    readonly property int launcherKdeRadius: 16
+    readonly property int launcherKdePadding: 12
+    readonly property int launcherKdeMarginLeft: 10
+    readonly property int launcherKdeMarginBottom: 8
+    readonly property int launcherKdeSidebarWidth: 168
+    readonly property int launcherKdeHeaderHeight: 36
+    readonly property int launcherKdeTabHeight: 30
+    readonly property int launcherKdeTabIconSize: 28
+    readonly property int launcherKdeFooterHeight: 46
+    readonly property int launcherKdeCategoryRowHeight: 32
+    readonly property int launcherKdeAppRowHeight: 44
+    readonly property int launcherKdeAppIconSize: 28
+    readonly property int launcherKdeAvatarSize: 26
+    readonly property int launcherKdePowerBtnSize: 32
+    readonly property int launcherKdePowerIconSize: 14
+    readonly property color launcherKdeSidebarBg: Qt.rgba(background.r, background.g, background.b, 0.28)
+    readonly property color launcherKdeFooterBg: Qt.rgba(background.r, background.g, background.b, 0.36)
     readonly property int dockButtonSize: 46
     readonly property int dockIconSize: 34
     readonly property int dockPadding: 6

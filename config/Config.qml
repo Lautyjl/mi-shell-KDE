@@ -62,13 +62,16 @@ Singleton {
     readonly property string defaultMusicPopupMode: "classic"
     readonly property string defaultSessionMenuStyle: "compact"
     readonly property string defaultLauncherLayout: "grid"
+    readonly property string defaultLauncherStyle: "center"
     readonly property var defaultRecentApps: []
     readonly property var defaultHiddenApps: []
     readonly property var defaultRecentEmojis: []
     readonly property bool defaultEnableWallpaperPicker: true
+    readonly property string defaultWallpaperVideoDir: "~/Vídeos/fondos animados"
+    readonly property string defaultWallpaperImageDir: "~/Imágenes"
     readonly property var defaultWallpaperDirectories: [
-        "~/Vídeos/fondos animados",
-        "~/Imágenes"
+        root.defaultWallpaperVideoDir,
+        root.defaultWallpaperImageDir
     ]
     readonly property var defaultPinnedApps: [
         "brave-origin.desktop",          // Navegador (alternativa: "org.mozilla.firefox.desktop")
@@ -139,6 +142,8 @@ Singleton {
     // Configuración del launcher (v1.3.0: tarjeta flotante "grid" | "list")
     // Valores soportados para launcherLayout: "grid" | "list" (migra "fullscreen" -> "grid", "compact" -> "list")
     property string launcherLayout: root.defaultLauncherLayout
+    // Valores soportados para launcherStyle: "center" | "kde"
+    property string launcherStyle: root.defaultLauncherStyle
     property int clipboardMaxItems: 50
     property int emojiRecentMaxItems: 18
     property int recentAppsMaxItems: 10
@@ -146,7 +151,9 @@ Singleton {
     property var hiddenApps: root.defaultHiddenApps.slice()
     property var recentEmojis: root.defaultRecentEmojis.slice()
 
-    // Selector rápido de fondos (v1.0.0)
+    // Selector rápido de fondos (v1.0.0; carpetas dedicadas de imagen y video en v1.9.0)
+    property string wallpaperVideoDir: root.defaultWallpaperVideoDir
+    property string wallpaperImageDir: root.defaultWallpaperImageDir
     property var wallpaperDirectories: root.defaultWallpaperDirectories.slice()
 
     // Configuración de OSD, notificaciones e Isla Dinámica (Fase 8)
@@ -401,6 +408,10 @@ Singleton {
         return root.defaultLauncherLayout;
     }
 
+    function _sanitizeLauncherStyle(value) {
+        return value === "kde" ? "kde" : "center";
+    }
+
     function _sanitizeRecentApps(rawList) {
         if (!Array.isArray(rawList))
             return [];
@@ -454,17 +465,83 @@ Singleton {
         return out;
     }
 
+    function normalizeWallpaperDirectory(rawPath) {
+        let val = String(rawPath || "").trim();
+        if (val.length === 0)
+            return "";
+        const lines = val.split(/\r?\n/);
+        val = "";
+        for (let i = 0; i < lines.length; i++) {
+            const candidate = root._cleanSingleWallpaperEntry(lines[i]);
+            if (candidate.length > 0) {
+                val = candidate;
+                break;
+            }
+        }
+        return val;
+    }
+
+    function _cleanSingleWallpaperEntry(rawEntry) {
+        let val = String(rawEntry || "").trim();
+        if (val.length === 0)
+            return "";
+        if (val.startsWith("file://")) {
+            val = val.slice(7);
+            try {
+                val = decodeURIComponent(val);
+            } catch (err) {
+                // Mantener ruta cruda si la codificación URI está incompleta
+            }
+            val = val.trim();
+        }
+        if (val.length === 0 || val.length > 512)
+            return "";
+        // Descartar rutas de archivo multimedia (ej. arrastrar varios archivos desde Dolphin)
+        if (/\.(mp4|webm|mkv|jpg|jpeg|png|webp)$/i.test(val))
+            return "";
+        if (val.length > 1 && val.endsWith("/"))
+            val = val.replace(/\/+$/, "");
+        return val;
+    }
+
+    function _inferWallpaperVideoDir(dirs) {
+        const list = Array.isArray(dirs) ? dirs : [];
+        for (let i = 0; i < list.length; i++) {
+            if (/(vid(eo|eos|éo|éos)|animad|live|loop)/i.test(list[i]))
+                return list[i];
+        }
+        return "";
+    }
+
+    function _inferWallpaperImageDir(dirs, videoDir) {
+        const list = Array.isArray(dirs) ? dirs : [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] === videoDir)
+                continue;
+            if (/(im(a|á)g|pict|foto|photo|fondo|wall)/i.test(list[i]))
+                return list[i];
+        }
+        for (let j = 0; j < list.length; j++) {
+            if (list[j] !== videoDir)
+                return list[j];
+        }
+        return "";
+    }
+
     function _sanitizeWallpaperDirectories(rawList) {
         if (!Array.isArray(rawList))
             return root.defaultWallpaperDirectories.slice();
         const seen = ({});
         const out = [];
         for (let i = 0; i < rawList.length; i++) {
-            const val = String(rawList[i] || "").trim();
-            if (val.length === 0 || val.length > 512 || seen[val])
-                continue;
-            seen[val] = true;
-            out.push(val);
+            const parts = String(rawList[i] || "").split(/\r?\n/);
+            for (let j = 0; j < parts.length; j++) {
+                const val = root._cleanSingleWallpaperEntry(parts[j]);
+                if (val.length === 0 || seen[val])
+                    continue;
+                seen[val] = true;
+                out.push(val);
+            }
         }
         return out;
     }
@@ -705,6 +782,11 @@ Singleton {
         root.setLauncherLayout(root.launcherLayout === "grid" ? "list" : "grid");
     }
 
+    function setLauncherStyle(style) {
+        root.launcherStyle = root._sanitizeLauncherStyle(style);
+        root.saveUserConfig();
+    }
+
     function addRecentApp(desktopId) {
         const norm = root.normalizeDesktopId(desktopId);
         if (norm.length === 0)
@@ -772,8 +854,57 @@ Singleton {
         root.saveUserConfig();
     }
 
+    function _replaceWallpaperSlot(oldDir, newDir, otherDir) {
+        const current = root._sanitizeWallpaperDirectories(root.wallpaperDirectories);
+        const next = [];
+        let replaced = false;
+        for (let i = 0; i < current.length; i++) {
+            const entry = current[i];
+            if (oldDir.length > 0 && entry === oldDir && oldDir !== otherDir) {
+                if (!replaced && newDir.length > 0) {
+                    next.push(newDir);
+                    replaced = true;
+                }
+                continue;
+            }
+            next.push(entry);
+        }
+        if (newDir.length > 0 && !replaced && next.indexOf(newDir) === -1)
+            next.push(newDir);
+        root.wallpaperDirectories = root._sanitizeWallpaperDirectories(next);
+    }
+
+    function setWallpaperImageDir(dirPath) {
+        const raw = String(dirPath || "").trim();
+        const clean = raw.length === 0 ? "" : root.normalizeWallpaperDirectory(raw);
+        if (raw.length > 0 && clean.length === 0)
+            return false;
+        const oldDir = root.wallpaperImageDir;
+        root.wallpaperImageDir = clean;
+        root._replaceWallpaperSlot(oldDir, clean, root.wallpaperVideoDir);
+        root.saveUserConfig();
+        return true;
+    }
+
+    function setWallpaperVideoDir(dirPath) {
+        const raw = String(dirPath || "").trim();
+        const clean = raw.length === 0 ? "" : root.normalizeWallpaperDirectory(raw);
+        if (raw.length > 0 && clean.length === 0)
+            return false;
+        const oldDir = root.wallpaperVideoDir;
+        root.wallpaperVideoDir = clean;
+        root._replaceWallpaperSlot(oldDir, clean, root.wallpaperImageDir);
+        root.saveUserConfig();
+        return true;
+    }
+
     function setWallpaperDirectories(dirs) {
-        root.wallpaperDirectories = root._sanitizeWallpaperDirectories(dirs);
+        const sanitized = root._sanitizeWallpaperDirectories(dirs);
+        root.wallpaperDirectories = sanitized;
+        if (root.wallpaperVideoDir.length > 0 && sanitized.indexOf(root.wallpaperVideoDir) === -1)
+            root.wallpaperVideoDir = "";
+        if (root.wallpaperImageDir.length > 0 && sanitized.indexOf(root.wallpaperImageDir) === -1)
+            root.wallpaperImageDir = "";
         root.saveUserConfig();
     }
 
@@ -879,10 +1010,13 @@ Singleton {
         root.musicPopupMode = root.defaultMusicPopupMode;
         root.sessionMenuStyle = root.defaultSessionMenuStyle;
         root.launcherLayout = root.defaultLauncherLayout;
+        root.launcherStyle = root.defaultLauncherStyle;
         root.recentApps = root.defaultRecentApps.slice();
         root.hiddenApps = root.defaultHiddenApps.slice();
         root.recentEmojis = root.defaultRecentEmojis.slice();
         root.enableWallpaperPicker = root.defaultEnableWallpaperPicker;
+        root.wallpaperVideoDir = root.defaultWallpaperVideoDir;
+        root.wallpaperImageDir = root.defaultWallpaperImageDir;
         root.wallpaperDirectories = root.defaultWallpaperDirectories.slice();
         root.pinnedApps = root.defaultPinnedApps.slice();
         root.saveUserConfig();
@@ -928,10 +1062,13 @@ Singleton {
             musicPopupMode: root._sanitizeMusicPopupMode(root.musicPopupMode),
             sessionMenuStyle: root._sanitizeSessionMenuStyle(root.sessionMenuStyle),
             launcherLayout: root._sanitizeLauncherLayout(root.launcherLayout),
+            launcherStyle: root._sanitizeLauncherStyle(root.launcherStyle),
             recentApps: root._sanitizeRecentApps(root.recentApps),
             hiddenApps: root._sanitizeHiddenApps(root.hiddenApps),
             recentEmojis: root._sanitizeRecentEmojis(root.recentEmojis),
             enableWallpaperPicker: Boolean(root.enableWallpaperPicker),
+            wallpaperVideoDir: root._cleanSingleWallpaperEntry(root.wallpaperVideoDir),
+            wallpaperImageDir: root._cleanSingleWallpaperEntry(root.wallpaperImageDir),
             wallpaperDirectories: root._sanitizeWallpaperDirectories(root.wallpaperDirectories),
             pinnedApps: root._sanitizePinnedApps(root.pinnedApps)
         };
@@ -1018,6 +1155,8 @@ Singleton {
                 root.sessionMenuStyle = root._sanitizeSessionMenuStyle(parsed.sessionMenuStyle);
             if (typeof parsed.launcherLayout === "string")
                 root.launcherLayout = root._sanitizeLauncherLayout(parsed.launcherLayout);
+            if (typeof parsed.launcherStyle === "string")
+                root.launcherStyle = root._sanitizeLauncherStyle(parsed.launcherStyle);
             if (Array.isArray(parsed.recentApps))
                 root.recentApps = root._sanitizeRecentApps(parsed.recentApps);
             if (Array.isArray(parsed.hiddenApps))
@@ -1026,8 +1165,21 @@ Singleton {
                 root.recentEmojis = root._sanitizeRecentEmojis(parsed.recentEmojis);
             if (typeof parsed.enableWallpaperPicker === "boolean")
                 root.enableWallpaperPicker = parsed.enableWallpaperPicker;
-            if (Array.isArray(parsed.wallpaperDirectories))
+            const hasWallDirs = Array.isArray(parsed.wallpaperDirectories);
+            if (hasWallDirs)
                 root.wallpaperDirectories = root._sanitizeWallpaperDirectories(parsed.wallpaperDirectories);
+            if (typeof parsed.wallpaperVideoDir === "string") {
+                const rawVid = parsed.wallpaperVideoDir.trim();
+                root.wallpaperVideoDir = rawVid.length === 0 ? "" : root.normalizeWallpaperDirectory(rawVid);
+            } else if (hasWallDirs) {
+                root.wallpaperVideoDir = root._inferWallpaperVideoDir(root.wallpaperDirectories);
+            }
+            if (typeof parsed.wallpaperImageDir === "string") {
+                const rawImg = parsed.wallpaperImageDir.trim();
+                root.wallpaperImageDir = rawImg.length === 0 ? "" : root.normalizeWallpaperDirectory(rawImg);
+            } else if (hasWallDirs) {
+                root.wallpaperImageDir = root._inferWallpaperImageDir(root.wallpaperDirectories, root.wallpaperVideoDir);
+            }
             if (Array.isArray(parsed.pinnedApps))
                 root.pinnedApps = root._sanitizePinnedApps(parsed.pinnedApps);
         } catch (err) {
