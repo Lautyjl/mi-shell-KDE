@@ -1227,6 +1227,7 @@ PanelWindow {
         // Franja minimalista en el borde derecho absoluto para "Mostrar escritorio" (Meta+D)
         Rectangle {
             id: showDesktopBtn
+            z: 10
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -1259,6 +1260,7 @@ PanelWindow {
             MouseArea {
                 id: showDesktopMouse
                 anchors.fill: parent
+                z: 1
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
                 cursorShape: Qt.PointingHandCursor

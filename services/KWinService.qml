@@ -60,12 +60,36 @@ Singleton {
         root.switchDesktop(root.desktops[nextIdx].id);
     }
 
+    property string _showDesktopState: ""
+
     Process {
-        id: showDesktopProcess
+        id: showDesktopReadProcess
         command: [
-            "/usr/bin/sh", "-c",
-            "if command -v qdbus6 >/dev/null 2>&1; then exec qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut \"Show Desktop\"; else exec qdbus-qt6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut \"Show Desktop\"; fi"
+            "qdbus-qt6",
+            "org.kde.KWin",
+            "/KWin",
+            "org.kde.KWin.showingDesktop"
         ]
+        stdout: StdioCollector {
+            id: showDesktopStdout
+            onStreamFinished: {
+                root._showDesktopState = String(this.text || "").trim().toLowerCase();
+            }
+        }
+        onExited: function(exitCode) {
+            const raw = String(root._showDesktopState || showDesktopStdout.text || "").trim().toLowerCase();
+            root._showDesktopState = "";
+            if (exitCode !== 0 || (raw !== "true" && raw !== "false"))
+                return;
+            const nextState = raw === "true" ? "false" : "true";
+            Quickshell.execDetached([
+                "qdbus-qt6",
+                "org.kde.KWin",
+                "/KWin",
+                "org.kde.KWin.showDesktop",
+                nextState
+            ]);
+        }
     }
 
     function toggleOverview() {
@@ -79,8 +103,9 @@ Singleton {
     }
 
     function toggleShowDesktop() {
-        if (showDesktopProcess.running)
+        if (showDesktopReadProcess.running)
             return;
-        showDesktopProcess.running = true;
+        root._showDesktopState = "";
+        showDesktopReadProcess.running = true;
     }
 }
