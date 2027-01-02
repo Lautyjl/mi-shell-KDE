@@ -1,8 +1,8 @@
-# mi-shell-KDE `v1.8.0`
+# mi-shell-KDE `v1.9.0`
 
 Desktop shell propia, minimalista oscura y 100% modular para **Fedora Linux + KDE Plasma 6 (Wayland)** construida con **Quickshell (QML / Qt6)**.
 
-> Release estable **v1.8.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
+> Release estable **v1.9.0**. No reemplaza ni modifica el panel nativo de KDE Plasma: convive en paralelo para probar e iterar de forma segura.
 
 ## Requisitos verificados
 - Fedora Linux 45 (KDE Plasma Desktop Edition)
@@ -103,6 +103,7 @@ mi-shell-KDE/
 │       ├── LauncherGlyph.qml      # Iconos vectoriales monocromos (categorías y controles)
 │       ├── LauncherAppGrid.qml    # Grilla 5 col. de Apps + fila Fijadas/Recientes + índice A–Z
 │       ├── LauncherAppList.qml    # Lista vertical + panel lateral de detalle y acciones
+│       ├── LauncherKdeAppList.qml # Vista compacta estilo Kickoff (categorías + lista) para modo "kde"
 │       ├── LauncherClipboardGrid.qml # Grilla 2 col. de tarjetas de Portapapeles
 │       ├── LauncherEmojiGrid.qml  # Grilla densa de Emojis + vista previa inferior
 │       └── LauncherWallpaperGrid.qml # Galería 16:9 de Fondos (3 col.)
@@ -209,8 +210,13 @@ quickshell ipc -c mi-shell-KDE call hub open performance
 quickshell ipc -c mi-shell-KDE call hub close
 ```
 
-## Launcher (`v1.3.0`): Tarjeta flotante centrada y opaca
-El launcher (`modules/launcher/`) adopta una **tarjeta flotante grande, centrada y densa/opaca** (`880 × 560 px`, esquinas `22 px`, doble halo discreto y scrim suave de cierre afuera) para que el texto de ventanas abiertas atrás nunca ensucie la lectura.
+## Launcher (`v1.3.0` / `v1.9.0`): Centrado o esquina inferior izquierda (estilo KDE)
+El launcher (`modules/launcher/`) soporta **dos estilos configurables en vivo** mediante `Config.launcherStyle` (`user-config.json` v12):
+
+- **Centrado (`"center"`, por defecto):** tarjeta flotante grande, centrada y densa/opaca (`880 × 560 px`, esquinas `22 px`, doble halo discreto y scrim suave de cierre afuera) para que el texto de ventanas abiertas atrás nunca ensucie la lectura.
+- **Esquina inferior izquierda estilo KDE (`"kde"`, `v1.9.0`):** tarjeta compacta estilo Kickoff (`640 × 520 px`, esquinas `16 px`) anclada en la esquina inferior izquierda coordinando automáticamente márgenes con la barra y el dock opcional. Incluye cabecera de búsqueda autoenfocada, pestañas **Aplicaciones / Fijadas / Recientes** (con accesos compactos a **Emojis**, **Portapapeles** y **Fondos**), panel lateral de categorías reales con lista scrolleable de apps (`LauncherKdeAppList.qml`) y barra inferior discreta con perfil y acciones rápidas de sesión (**Bloquear**, **Reiniciar** y **Apagar** con confirmación inline).
+
+Alterná el estilo en **Configuración → Interfaz y Barra → Estilo del menú de aplicaciones** o vía IPC (`launcher setStyle <center|kde>`).
 
 La vista de aplicaciones se alterna en **1 clic** desde **Ajustes rápidos (`ControlCenter`) → Launcher: Cuadrícula / Lista**, desde la cabecera del propio Launcher, desde **Configuración → Interfaz y Barra → Estilo del Launcher** o vía IPC (`launcher toggleLayout`). Los valores anteriores de `Config.launcherLayout` se migran automáticamente (`"fullscreen"` → `"grid"`, `"compact"` → `"list"`).
 
@@ -235,8 +241,12 @@ Con la shell en ejecución podés invocar el launcher desde terminal o desde **P
 # Abrir/cerrar el launcher en la pestaña Apps
 quickshell ipc -c mi-shell-KDE call launcher toggle
 
-# Alternar entre vista Cuadrícula y Lista (persistido)
+# Alternar entre vista Cuadrícula y Lista (persistido, modo centrado)
 quickshell ipc -c mi-shell-KDE call launcher toggleLayout
+
+# Cambiar el estilo del Launcher en vivo: center | kde
+quickshell ipc -c mi-shell-KDE call launcher setStyle kde
+quickshell ipc -c mi-shell-KDE call launcher setStyle center
 
 # Abrir directamente en Apps
 quickshell ipc -c mi-shell-KDE call launcher open
@@ -258,7 +268,8 @@ quickshell ipc -c mi-shell-KDE call launcher close
 Accesible como 4.ª pestaña **Fondos** del Launcher, desde el botón **Fondos** en **Ajustes Rápidos (`ControlCenter`)** o vía IPC (`launcher openWallpapers` / `wallpaper toggle`):
 - Reutiliza `WallpaperPickerService.qml` sin duplicar ventanas en `shell.qml`, escaneos ni cachés de miniaturas (ahorrando memoria).
 - Usa la misma barra de búsqueda del Launcher para filtrar fondos por nombre de archivo, con filtros compactos **Todos / Videos / Imágenes** y botón **Reescanear**.
-- Escanea automáticamente la carpeta de videos configurada en `luisbocanegra.smart.video.wallpaper.reborn` junto con `Config.wallpaperDirectories` (por defecto `~/Vídeos/fondos animados` y `~/Imágenes`), soportando videos (`.mp4`, `.webm`, `.mkv`) e imágenes (`.jpg`, `.jpeg`, `.png`, `.webp`).
+- Escanea automáticamente la carpeta de videos configurada en `luisbocanegra.smart.video.wallpaper.reborn` junto con `Config.wallpaperDirectories` (y las rutas dedicadas `Config.wallpaperImageDir` y `Config.wallpaperVideoDir`, por defecto `~/Imágenes` y `~/Vídeos/fondos animados`), soportando videos (`.mp4`, `.webm`, `.mkv`) e imágenes (`.jpg`, `.jpeg`, `.png`, `.webp`).
+- En **Configuración → Integraciones y Fondos → Selector de fondos**, ambos botones (**Carpeta de fondos de imagen** y **Carpeta de fondos animados**) ocultan temporalmente la ventana `Overlay`, sueltan el foco exclusivo y abren `kdialog --getexistingdirectory` de forma asíncrona con fallbacks seguros (`$HOME/Imágenes` → `$HOME/Pictures` → `$HOME`), saneando cualquier prefijo `file://` o salto de línea antes de persistir y refrescar la lista al instante.
 - Genera y cachea miniaturas pequeñas `320×180` en `~/.cache/mi-shell-KDE/wallpaper-thumbs/` (con `ffmpeg` para videos solo la primera vez y Pillow para imágenes; 0% CPU en reposo y carga asíncrona en QML).
 - Aplica el fondo en KDE Plasma 6 vía `qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript`, dispara `WallpaperThemeService.refresh(true)` cuando la paleta `"dynamic"` está activa, muestra un aviso discreto (`Fondo aplicado`) y mantiene el Launcher abierto para seguir probando fondos cómodamente.
 

@@ -245,6 +245,20 @@ Plan de evolución modular de la desktop shell sobre Fedora + KDE Plasma 6 (Wayl
   - `uninstall.sh`: detiene/deshabilita y elimina la unidad systemd, symlink y binario Rust; conserva `user-config.json` por defecto y borra config/caché solo con `--purge`.
   - `scripts/doctor.sh`: diagnóstico en 1 comando (entorno, symlink, binario/RSS, servicio systemd, memoria cgroup `actual`/`anon`/`pico`, herramientas, `qmllint-qt6` y `journalctl` de la instancia activa).
 
+## Selector de carpetas nativo y Launcher estilo KDE — `v1.9.0` (Completada)
+- **Fix del selector de carpetas de fondos (`config/Config.qml` + `services/WallpaperPickerService.qml` + `modules/settings/Settings.qml` + `modules/controlcenter/ControlGlyph.qml`):**
+  - Nuevas claves persistidas compatibles con `user-config.json` v12 (`wallpaperImageDir` y `wallpaperVideoDir`, sincronizadas con `wallpaperDirectories` e inferidas automáticamente desde configuraciones existentes).
+  - Saneamiento estricto (`normalizeWallpaperDirectory`, `_cleanSingleWallpaperEntry` y `_sanitizeWallpaperDirectories`): elimina `file://`, decodifica URIs, descarta saltos de línea/archivos multimedia arrastrados desde Dolphin y limpia automáticamente entradas corruptas previas (más guarda defensiva en Python dentro de `WallpaperPickerService.qml`).
+  - Flujo asíncrono idéntico al de `v1.6.0`/`v1.8.0` para **Carpeta de fondos de imagen** y **Carpeta de fondos animados** (glifo `folder`): oculta temporalmente la ventana `Overlay` de `Settings`, suelta `WlrKeyboardFocus.Exclusive`, ejecuta `kdialog --getexistingdirectory` con fallbacks seguros (`$HOME/Vídeos/fondos animados` → `$HOME/Vídeos` → `$HOME/Videos` → `$HOME/Imágenes` → `$HOME/Pictures` → `$HOME`), persiste y refresca la lista solo si `exitCode === 0`, reabre `Settings` en la categoría `integrations`, restaura foco y muestra aviso breve de la ruta aplicada.
+- **Modo de Launcher estilo KDE (`config/Config.qml` + `theme/Theme.qml` + `modules/launcher/` + `modules/settings/Settings.qml` + `shell.qml`):**
+  - Preferencia persistida `Config.launcherStyle` (`"center"` por defecto | `"kde"`, sanitizador, `setLauncherStyle`, `resetToDefaults()`, exportación/importación JSON, preservando `user-config.json` v12).
+  - Tokens dedicados en `theme/Theme.qml` (`launcherKde*`) y márgenes coordinados dinámicamente con la posición/estilo de barra y dock opcional para no encimarse ni cortarse en 1080p.
+  - Nueva vista compacta `LauncherKdeAppList.qml` (registrada en `qmldir` y cargada bajo demanda) reutilizando el 100% de `Launcher.qml`, `AppsService`, búsqueda, íconos, menú contextual y pestañas (`Emojis`, `Portapapeles`, `Fondos`). Conserva intacto el modo `"center"` y en `"kde"` ofrece cabecera autoenfocada, pestañas **Aplicaciones / Fijadas / Recientes**, panel lateral de categorías, lista scrolleable con descripción breve y barra inferior discreta con perfil y acciones rápidas de sesión (`lock`, `reboot`, `power` con confirmación inline).
+  - Selector **Estilo del menú de aplicaciones** (*Centrado* / *Esquina inferior izquierda (estilo KDE)*) en **Configuración → Interfaz y Barra** e IPC en vivo `launcher setStyle <center|kde>`.
+- **Verificación:**
+  - Auditoría estática: `0` colores/fuentes hardcodeados en `modules/launcher/`, `modules/settings/` y `ControlGlyph.qml`, `100%` de `Text`/`TextInput` con `Text.NativeRendering` y `0` warnings reales en `qmllint-qt6` tras añadir `pragma ComponentBehavior: Bound` en `Launcher.qml` y `LauncherKdeAppList.qml`.
+  - Probados por IPC `launcher open` (`center` y `kde`), `launcher setStyle`, `openWallpapers`, `openEmojis`, `openClipboard`, cambio en vivo y `settings open`/`close` en `mi-shell-kde.service`; saneamiento automático de `user-config.json` v12 verificado y `./scripts/doctor.sh` OK (`126.4 MB` cgroup, `107.4 MB` `anon`, bridge `4096 kB` RSS, `0` errores/warnings QML).
+
 ## Futuras ideas (por explorar)
 - Perfiles de tema guardables o compartibles por archivo JSON.
 - Atajos de teclado configurables desde `Settings.qml` con generador de reglas de KWin/Plasma.
