@@ -31,6 +31,10 @@ Singleton {
     property var _windowOrder: ({})
     property int _orderSeq: 0
 
+    // Estado del toggle "Mostrar escritorio" (minimizar/restaurar ventanas visibles en Wayland)
+    property var _showDesktopSavedIds: []
+    property string _showDesktopSavedActiveId: ""
+
     // Binario nativo instalado por scripts/build-native.sh fuera del repositorio
     readonly property string _bridgePath: Quickshell.env("HOME") + "/.local/bin/mi-shell-kde-window-bridge"
 
@@ -58,6 +62,8 @@ Singleton {
         onExited: function() {
             root.available = false;
             root.desktopsAvailable = false;
+            root._showDesktopSavedIds = [];
+            root._showDesktopSavedActiveId = "";
             root.obsReceived({
                 connected: false,
                 recording: false,
@@ -718,6 +724,45 @@ Singleton {
         if (!winId)
             return;
         root._sendCommand({ action: "minimize", id: String(winId) });
+    }
+
+    function toggleShowDesktop() {
+        const wins = root.windows || [];
+        const visibleIds = [];
+        let activeId = "";
+        for (let i = 0; i < wins.length; i++) {
+            const w = wins[i];
+            if (!w || !w.id || w.minimized)
+                continue;
+            const id = String(w.id);
+            visibleIds.push(id);
+            if (w.active)
+                activeId = id;
+        }
+
+        if (visibleIds.length > 0) {
+            root._showDesktopSavedIds = visibleIds;
+            root._showDesktopSavedActiveId = activeId;
+            root._sendCommand({
+                action: "set_minimized_batch",
+                ids: visibleIds,
+                minimized: true
+            });
+            return;
+        }
+
+        if (root._showDesktopSavedIds.length > 0) {
+            const toRestore = root._showDesktopSavedIds.slice();
+            const restoreActiveId = root._showDesktopSavedActiveId;
+            root._showDesktopSavedIds = [];
+            root._showDesktopSavedActiveId = "";
+            root._sendCommand({
+                action: "set_minimized_batch",
+                ids: toRestore,
+                minimized: false,
+                activeId: restoreActiveId
+            });
+        }
     }
 
     function closeWindow(winId) {

@@ -238,6 +238,12 @@ struct Command {
     #[serde(default)]
     id: Option<Value>,
     #[serde(default)]
+    ids: Option<Vec<String>>,
+    #[serde(default)]
+    minimized: Option<bool>,
+    #[serde(default, rename = "activeId")]
+    active_id: Option<String>,
+    #[serde(default)]
     host: Option<String>,
     #[serde(default)]
     port: Option<u16>,
@@ -671,6 +677,43 @@ fn build_action_js(action: &str, win_id: &str) -> Option<String> {
     }
 }
 
+fn build_batch_minimize_js(ids: &[String], minimized: bool, active_id: &str) -> Option<String> {
+    let clean_ids: Vec<&str> = ids
+        .iter()
+        .map(String::as_str)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if clean_ids.is_empty() {
+        return None;
+    }
+    let ids_json = serde_json::to_string(&clean_ids).ok()?;
+    let active_json = serde_json::to_string(active_id).unwrap_or_else(|_| "\"\"".to_string());
+    let min_literal = if minimized { "true" } else { "false" };
+    Some(format!(
+        r#"(function () {{
+    const targetIds = {ids_json};
+    const activeId = {active_json};
+    const targetSet = ({{}});
+    for (let k = 0; k < targetIds.length; k++)
+        targetSet[targetIds[k]] = true;
+    const list = workspace.windowList();
+    let focusWin = null;
+    for (let i = 0; i < list.length; i++) {{
+        const w = list[i];
+        const id = String(w.internalId || "");
+        if (!id || !targetSet[id])
+            continue;
+        w.minimized = {min_literal};
+        if (!{min_literal} && activeId && id === activeId)
+            focusWin = w;
+    }}
+    if (focusWin)
+        workspace.activeWindow = focusWin;
+}})();
+"#
+    ))
+}
+
 async fn run_action_js(conn: &Connection, state: &Arc<BridgeState>, js_code: String) {
     if state.closing.load(Ordering::Acquire) {
         return;
@@ -746,6 +789,16 @@ async fn handle_command(
         "obs_toggle_record" => obs.toggle_record(),
         "obs_toggle_pause" => obs.toggle_pause(),
         "obs_stop_record" => obs.stop_record(),
+        "set_minimized_batch" => {
+            if let Some(ids) = cmd.ids.as_deref()
+                && let Some(minimized) = cmd.minimized
+            {
+                let active_id = cmd.active_id.as_deref().unwrap_or("");
+                if let Some(js) = build_batch_minimize_js(ids, minimized, active_id) {
+                    run_action_js(conn, state, js).await;
+                }
+            }
+        }
         _ => {
             let win_id = value_id_to_string(cmd.id.as_ref());
             if let Some(js) = build_action_js(action, &win_id) {
@@ -975,5 +1028,20 @@ mod tests {
     fn activate_script_escapes_special_chars_in_id() {
         let js = build_action_js("activate", "win\"\\id").expect("script de activate");
         assert!(js.contains("const targetId = \"win\\\"\\\\id\";"));
+    }
+
+    #[test]
+    fn batch_minimize_script_sets_minimized_and_restores_focus() {
+        assert!(build_batch_minimize_js(&[], true, "").is_none());
+
+        let ids = vec!["{a}".to_string(), "{b}".to_string()];
+        let min_js = build_batch_minimize_js(&ids, true, "{a}").expect("script minimize");
+        assert!(min_js.contains("const targetIds = [\"{a}\",\"{b}\"];"));
+        assert!(min_js.contains("w.minimized = true;"));
+
+        let restore_js = build_batch_minimize_js(&ids, false, "{b}").expect("script restore");
+        assert!(restore_js.contains("w.minimized = false;"));
+        assert!(restore_js.contains("const activeId = \"{b}\";"));
+        assert!(restore_js.contains("workspace.activeWindow = focusWin;"));
     }
 }

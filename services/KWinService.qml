@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 Singleton {
     id: root
@@ -60,38 +59,6 @@ Singleton {
         root.switchDesktop(root.desktops[nextIdx].id);
     }
 
-    property string _showDesktopState: ""
-
-    Process {
-        id: showDesktopReadProcess
-        command: [
-            "qdbus-qt6",
-            "org.kde.KWin",
-            "/KWin",
-            "org.kde.KWin.showingDesktop"
-        ]
-        stdout: StdioCollector {
-            id: showDesktopStdout
-            onStreamFinished: {
-                root._showDesktopState = String(this.text || "").trim().toLowerCase();
-            }
-        }
-        onExited: function(exitCode) {
-            const raw = String(root._showDesktopState || showDesktopStdout.text || "").trim().toLowerCase();
-            root._showDesktopState = "";
-            if (exitCode !== 0 || (raw !== "true" && raw !== "false"))
-                return;
-            const nextState = raw === "true" ? "false" : "true";
-            Quickshell.execDetached([
-                "qdbus-qt6",
-                "org.kde.KWin",
-                "/KWin",
-                "org.kde.KWin.showDesktop",
-                nextState
-            ]);
-        }
-    }
-
     function toggleOverview() {
         Quickshell.execDetached([
             "qdbus-qt6",
@@ -103,9 +70,6 @@ Singleton {
     }
 
     function toggleShowDesktop() {
-        if (showDesktopReadProcess.running)
-            return;
-        root._showDesktopState = "";
-        showDesktopReadProcess.running = true;
+        WindowService.toggleShowDesktop();
     }
 }
